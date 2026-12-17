@@ -99,6 +99,17 @@ def test_profile_presets_parse_and_explicit_flags_win() -> None:
         env={},
     )
     assert_case("memory pressure guard can be requested", memory_guard.memory_pressure_guard is True)
+    assert_case("video VAE keeps the released float32 by default", memory_guard.video_vae_dtype == "float32")
+    bf16_vae = module.parse_args(
+        ["a safe prompt", "--checkpoint", "models/upstream", "--video-vae-dtype", "bfloat16"],
+        env={},
+    )
+    assert_case("bfloat16 video VAE can be requested", bf16_vae.video_vae_dtype == "bfloat16")
+    assert_parse_error(
+        module,
+        ["a safe prompt", "--checkpoint", "models/upstream", "--video-vae-dtype", "float16"],
+        env={},
+    )
     grouped_stream = module.parse_args(
         ["a safe prompt", "--checkpoint", "models/upstream", "--stream-block-group-size", "2"],
         env={},

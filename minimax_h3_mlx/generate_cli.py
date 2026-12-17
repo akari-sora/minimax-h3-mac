@@ -265,6 +265,12 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="experimental disabled-by-default guard: zero MLX cache, set memory/wired limits, and drain caches at stage boundaries",
     )
+    parser.add_argument(
+        "--video-vae-dtype",
+        choices=("float32", "bfloat16"),
+        default="float32",
+        help="video VAE decode precision; bfloat16 halves its 10.4 GB of weights (the released weights are float32)",
+    )
     parser.add_argument("--ffmpeg", default=None, help="ffmpeg executable used for MP4 muxing; may be repo-local or an absolute path")
     parser.add_argument("--require-muxed-mp4", action="store_true", help="fail instead of writing frames+WAV fallback if MP4 muxing fails")
     parser.add_argument(
@@ -450,6 +456,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             dense_dequant_ffn_fc2_tile_size=args.ffn_fc2_tile_size,
             dense_dequant_attention_out_tile_size=args.attention_out_tile_size,
             memory_pressure_guard=args.memory_pressure_guard,
+            video_vae_dtype=args.video_vae_dtype,
         )
         result = pipe(
             args.prompt,

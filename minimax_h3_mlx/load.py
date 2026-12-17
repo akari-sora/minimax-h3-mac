@@ -172,7 +172,7 @@ def read_video_vae_config(model_dir: str | Path):
     )
 
 
-def load_video_vae(model_dir: str | Path, strict: bool = True):
+def load_video_vae(model_dir: str | Path, strict: bool = True, dtype: mx.Dtype | None = None):
     """Load the video VAE from a released ``video_vae/`` directory.
 
     The weights live in ``source/model.safetensors`` under the original CompVis-style names, which
@@ -211,13 +211,22 @@ def load_video_vae(model_dir: str | Path, strict: bool = True):
 
     weights: dict[str, mx.array] = {}
     unexpected: list[str] = []
-    for key, tensor in mx.load(str(model_dir / "source" / "model.safetensors")).items():
+    arrays = mx.load(str(model_dir / "source" / "model.safetensors"))
+    for key in list(arrays):
+        # pop: once a cast copy is evaluated nothing may still hold its float32 source
+        tensor = arrays.pop(key)
         # An all-zero buffer of the masked-autoencoding objective; the decoder never reads it.
         if key == "decoder.mask_token":
             continue
         if key not in expected:
             unexpected.append(key)
             continue
+        if dtype is not None and tensor.dtype != dtype and mx.issubdtype(tensor.dtype, mx.floating):
+            # Cast one tensor at a time: the released weights are float32 (10.4 GB); casting the
+            # whole model afterwards would hold both copies (~15.6 GB) at once.
+            tensor = tensor.astype(dtype)
+            if tensor.ndim != 5:
+                mx.eval(tensor)
         if tensor.ndim == 5:
             # Channels-last conv weights, materialized one at a time **on the CPU stream**.
             #

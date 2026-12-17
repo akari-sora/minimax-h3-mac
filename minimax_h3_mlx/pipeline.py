@@ -95,6 +95,14 @@ class GenerationResult:
     block_cache_stats: dict[str, int | float] | None = None
 
 
+def _video_vae_dtype(name: str) -> mx.Dtype:
+    """Compute dtype of the video VAE decode: the released float32, or bfloat16 (half the weights)."""
+    dtypes = {"float32": mx.float32, "bfloat16": mx.bfloat16}
+    if name not in dtypes:
+        raise ValueError(f"video_vae_dtype must be one of {sorted(dtypes)}, got {name!r}")
+    return dtypes[name]
+
+
 def detach_bfloat16(array: mx.array) -> mx.array:
     """Materialize a small BF16 result independently of its phase-owned model graph."""
     host = np.array(array.astype(mx.float16), copy=True)
@@ -140,6 +148,7 @@ class MiniMaxH3Pipeline:
         self._audio_config = getattr(audio_vae, "config", None)
         self._memory_pressure_guard = False
         self._memory_limit_gb = 16.0
+        self._video_vae_dtype = mx.float32
 
     @classmethod
     def from_pretrained(
@@ -164,6 +173,7 @@ class MiniMaxH3Pipeline:
         dense_dequant_ffn_fc2_tile_size: int = 1024,
         dense_dequant_attention_out_tile_size: int = 2048,
         memory_pressure_guard: bool = False,
+        video_vae_dtype: str = "float32",
         verbose: bool = True,
     ) -> "MiniMaxH3Pipeline":
         """Load a released ``FL2VA/`` (or ``Ref2VA/``) directory.
@@ -222,6 +232,7 @@ class MiniMaxH3Pipeline:
             pipeline = cls(None, None, None, None, config)
             pipeline._memory_pressure_guard = bool(memory_pressure_guard)
             pipeline._memory_limit_gb = float(memory_limit_gb)
+            pipeline._video_vae_dtype = _video_vae_dtype(video_vae_dtype)
             pipeline._low_memory = True
             pipeline._checkpoint_root = root
             pipeline._dit_path = dit_path
@@ -278,11 +289,13 @@ class MiniMaxH3Pipeline:
         else:
             dit = step(f"transformer ({dit_path.name})", lambda: load_dit(dit_path))
             block_provider = None
-        video_vae = step("video vae", lambda: load_video_vae(root / "video_vae"))
+        vae_dtype = _video_vae_dtype(video_vae_dtype)
+        video_vae = step("video vae", lambda: load_video_vae(root / "video_vae", dtype=vae_dtype))
         audio_vae = step("audio vae", lambda: load_audio_vae(root / "audio_vae"))
         pipeline = cls(dit, text_encoder, video_vae, audio_vae, config)
         pipeline._memory_pressure_guard = bool(memory_pressure_guard)
         pipeline._memory_limit_gb = float(memory_limit_gb)
+        pipeline._video_vae_dtype = vae_dtype
         pipeline._block_provider = block_provider
         pipeline._stream_block_group_size = stream_block_group_size
         pipeline.set_dense_dequant_profile(
@@ -699,7 +712,7 @@ class MiniMaxH3Pipeline:
             self.video_vae = profiled_call(
                 "load.video_vae_low_memory",
                 "load_overhead",
-                lambda: load_video_vae(self._checkpoint_root / "video_vae"),
+                lambda: load_video_vae(self._checkpoint_root / "video_vae", dtype=self._video_vae_dtype),
                 eval_output=False,
             )
             video = profiled_call(
@@ -757,7 +770,7 @@ class MiniMaxH3Pipeline:
         std = mx.array(np.array(cfg.latents_std, np.float32)).reshape(1, -1, 1, 1, 1)
         latents = latents * std + mean
 
-        frames = np.array(self.video_vae.decode(latents.astype(mx.float32)))
+        frames = np.array(self.video_vae.decode(latents.astype(self._video_vae_dtype)).astype(mx.float32))
         # The VAE decodes into ImageNet-normalized RGB over a [0, 1] base range.
         pixel_mean = np.array(PIXEL_MEAN, np.float32).reshape(1, 3, 1, 1, 1)
         pixel_std = np.array(PIXEL_STD, np.float32).reshape(1, 3, 1, 1, 1)
