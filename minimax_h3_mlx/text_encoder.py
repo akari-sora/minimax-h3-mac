@@ -224,6 +224,9 @@ class MiniMaxH3TextEncoder:
                 remaining[bucket].discard(path)
                 loaded += 1
 
+            if self.vision is not None and updates["vision"]:
+                # the checkpoint stores patch_embed as a torch Conv3d (out, in, t, h, w); MLX wants channels last
+                updates["vision"] = list(self.vision.sanitize(dict(updates["vision"])).items())
             for bucket, module in (("language", self.language), ("vision", self.vision)):
                 if module is None or not updates[bucket]:
                     continue
