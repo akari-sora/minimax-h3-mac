@@ -33,6 +33,20 @@ from .config import TAG_TEXT, TAG_VIDEO
 from .packing import TEXT_ENCODER_LAYER
 
 
+def merge_vision_rows(inputs_embeds: mx.array, image_mask: mx.array, vision_rows: mx.array) -> mx.array:
+    """Put the vision tower's rows at the ``<|image_pad|>`` positions of ``inputs_embeds`` (batch 1).
+
+    ``vision_rows`` holds one row per pad token, in order. A plain ``mx.where(mask, rows[None], embeds)``
+    cannot express this: it broadcasts ``(1, L, 1)`` against ``(1, N, D)`` and fails whenever N != L.
+    """
+    positions = np.flatnonzero(np.array(image_mask).reshape(-1))
+    if len(positions) != vision_rows.shape[0]:
+        raise ValueError(f"{len(positions)} image pad tokens but {vision_rows.shape[0]} vision rows")
+    merged = mx.array(inputs_embeds)
+    merged[0, mx.array(positions, dtype=mx.uint32)] = vision_rows.astype(inputs_embeds.dtype)
+    return merged
+
+
 class MiniMaxH3TextEncoder:
     """Qwen3-VL-32B truncated to the layers MiniMax-H3 actually conditions on."""
 
@@ -442,7 +456,7 @@ class MiniMaxH3TextEncoder:
             )
             inputs_embeds = self.language.embed_tokens(input_ids)
             image_mask = input_ids == self.image_token_id
-            inputs_embeds = mx.where(image_mask[..., None], hidden.astype(inputs_embeds.dtype)[None], inputs_embeds)
+            inputs_embeds = merge_vision_rows(inputs_embeds, image_mask, hidden)
             visual_pos_masks = image_mask
 
         # Qwen3-VL's 3D M-RoPE index, derived from the vision-start/pad token ids.
