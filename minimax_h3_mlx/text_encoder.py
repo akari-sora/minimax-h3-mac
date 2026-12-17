@@ -266,6 +266,20 @@ class MiniMaxH3TextEncoder:
         return self._tokenizer
 
     @property
+    def image_processor(self):
+        """Keyframe preprocessing. transformers 5 maps this processor to a torchvision backend (and the full
+        Qwen3VLProcessor also builds a video processor) that need PyTorch; the PIL backend does the same
+        resize/patching with numpy, so the port stays torch-free."""
+        if getattr(self, "_image_processor", None) is None:
+            try:
+                from transformers.models.qwen2_vl.image_processing_pil_qwen2_vl import Qwen2VLImageProcessorPil
+            except ImportError:  # transformers 4.x: the processor's own (numpy) image processor
+                self._image_processor = self.processor.image_processor
+            else:
+                self._image_processor = Qwen2VLImageProcessorPil.from_pretrained(str(self._processor_dir))
+        return self._image_processor
+
+    @property
     def processor(self):
         if self._processor is None:
             from transformers import AutoProcessor
@@ -289,10 +303,10 @@ class MiniMaxH3TextEncoder:
         vision_inputs = None
 
         if images:
-            vision = self.processor.image_processor(images=images, return_tensors="np")
+            vision = self.image_processor(images=images, return_tensors="np")
             pixel_values = np.asarray(vision["pixel_values"])
             grid_thw = np.asarray(vision["image_grid_thw"])
-            merge = self.processor.image_processor.merge_size**2
+            merge = self.image_processor.merge_size**2
             start = self.tokenizer.convert_tokens_to_ids("<|vision_start|>")
             pad = self.tokenizer.convert_tokens_to_ids("<|image_pad|>")
             end = self.tokenizer.convert_tokens_to_ids("<|vision_end|>")
