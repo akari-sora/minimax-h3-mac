@@ -43,10 +43,33 @@ block loading ~1 %; the float32 video VAE decode is 74 s (53 s in bfloat16), the
 
 `--steps 3`: 92.5 s / NFE, 341 s total, 14.1 GB peak (float32 VAE).
 
-## Keyframes (FL2VA / I2VA) do not run on 24 GB
+## Keyframes (I2VA / FL2VA) on 24 GB
 
-`--no-low-memory --stream-blocks --image ... --anchor first`, 512x288, 2 s:
-with the 4-bit text encoder it stops at `vision encoder missing 351 tensors` (the 4-bit build drops the vision
-tower); with the BF16 text encoder the resident 50 layers (~49 GB) push swap past 8 GB within 8 s. The low-memory
-path refuses images, and `MiniMaxH3TextEncoder.encode` merges vision rows with an `mx.where` that cannot broadcast
-`(1, L, 1)` against `(1, N, D)`.
+As released, keyframes did not run here. The resident path (`--no-low-memory`) needs the BF16 text encoder's
+50 layers resident (~49 GB; swap passed 8 GB within 8 s), and the 4-bit build has no vision tower (`vision
+encoder missing 351 tensors`). The low-memory path refused images outright, and three bugs in the keyframe text
+path would have stopped it anyway: the `mx.where` row merge (broadcast error), the vision `patch_embed` loaded in
+torch layout, and the processor needing PyTorch under transformers 5.
+
+With the fixes on this branch, `--low-memory --image ... --anchor first|last --vision-encoder <BF16 text_encoder>`
+streams the 4-bit language layers with the BF16 vision tower and deepstack. It then encodes the keyframes with the
+float32 VAE alone in memory and only after that loads the streamed DiT.
+
+The text encoder with two 864x480 keyframes on its own: 12.4 s, peak 2.6 GB (4-bit language); 16.0 s, 4.75 GB (BF16).
+
+Full runs at 864x480, 5 s, `--steps 5`, bfloat16 VAE decode, same prompt and seed. The keyframes are frame 0 and
+frame 123 of an earlier text clip:
+
+| run | s / NFE | total | peak | first frame vs keyframe | last frame vs keyframe |
+|---|---:|---:|---:|---|---|
+| text only (no keyframe) | 92.5 | 480 s | 8.6 GB | | |
+| I2VA, 4-bit text encoder | 94.7 | 504 s | 12.2 GB | PSNR 32.4 dB, SSIM 0.861 | |
+| I2VA, BF16 text encoder | 94.6 | 508 s | 14.3 GB | PSNR 32.3 dB, SSIM 0.861 | |
+| FL2VA, 4-bit text encoder | 101.9 | 537 s | 13.0 GB | PSNR 32.6 dB, SSIM 0.875 | PSNR 34.1 dB, SSIM 0.900 |
+
+- No run increased swap.
+- Audio matches video length (5.15 s / 5.16 s). The spectrograms show the prompt's clinks and two spoken lines
+  over rain.
+- 4-bit and BF16 language layers give the same frames to the eye. The 4-bit build needs 2 GB less memory.
+- The peak rises above the text-only run's 8.6 GB because of the float32 VAE encode stage. The DiT is not loaded
+  at that point.
