@@ -488,6 +488,18 @@ class MiniMaxH3Pipeline:
         """
         run_started = time.perf_counter()
 
+        if images:
+            # As in the reference (before_encoder: keyframes "already prepared onto the target canvas"): the first
+            # keyframe is stretched onto the canvas, a later one cover-cropped, *before* the text encoder sees
+            # them. Handing the vision tower the raw file instead makes its token count follow the source
+            # (a 4000x3000 still: 11,750 vision rows instead of 405 at 864x480) and conditions on another view.
+            from .packing import prepare_keyframe_image
+
+            if height is None or width is None:
+                height, width = resolve_canvas_size(*aspect)
+            images = [prepare_keyframe_image(image, height, width, stretch=index == 0)
+                      for index, image in enumerate(images)]
+
         if self._low_memory:
             from .text_encoder import MiniMaxH3TextEncoder
 
@@ -521,8 +533,6 @@ class MiniMaxH3Pipeline:
             if images:
                 # Keyframes go through the video VAE encoder now, while nothing else is resident (float32
                 # VAE ~10.4 GB), and only their conditioning rows stay; the DiT is loaded after.
-                if height is None or width is None:
-                    height, width = resolve_canvas_size(*aspect)
                 from .load import load_video_vae
 
                 self.video_vae = profiled_call(
