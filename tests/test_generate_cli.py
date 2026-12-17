@@ -105,6 +105,13 @@ def test_profile_presets_parse_and_explicit_flags_win() -> None:
         env={},
     )
     assert_case("bfloat16 video VAE can be requested", bf16_vae.video_vae_dtype == "bfloat16")
+    assert_case("vision encoder defaults to the checkpoint's", bf16_vae.vision_encoder is None)
+    keyframes = module.parse_args(
+        ["a safe prompt", "--checkpoint", "models/upstream", "--low-memory", "--image", "a.png", "--anchor", "first",
+         "--vision-encoder", "models/upstream/text_encoder"],
+        env={},
+    )
+    assert_case("low-memory keyframes parse", keyframes.low_memory and keyframes.vision_encoder == "models/upstream/text_encoder")
     assert_parse_error(
         module,
         ["a safe prompt", "--checkpoint", "models/upstream", "--video-vae-dtype", "float16"],

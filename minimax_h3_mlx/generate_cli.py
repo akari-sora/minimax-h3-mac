@@ -266,6 +266,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="experimental disabled-by-default guard: zero MLX cache, set memory/wired limits, and drain caches at stage boundaries",
     )
     parser.add_argument(
+        "--vision-encoder",
+        default=None,
+        help="text-encoder directory that holds the Qwen3-VL vision tower for --image keyframes with --low-memory "
+        "(default <checkpoint>/text_encoder; a 4-bit --text-encoder build has none)",
+    )
+    parser.add_argument(
         "--video-vae-dtype",
         choices=("float32", "bfloat16"),
         default="float32",
@@ -457,6 +463,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             dense_dequant_attention_out_tile_size=args.attention_out_tile_size,
             memory_pressure_guard=args.memory_pressure_guard,
             video_vae_dtype=args.video_vae_dtype,
+            vision_encoder_dir=args.vision_encoder,
         )
         result = pipe(
             args.prompt,

@@ -134,6 +134,7 @@ class MiniMaxH3Pipeline:
         self._checkpoint_root: Path | None = None
         self._dit_path: Path | None = None
         self._text_encoder_path: Path | None = None
+        self._vision_encoder_path: Path | None = None
         self._turbo_lora_path: Path | None = None
         self._turbo_lora_alpha: float | None = None
         self._turbo_lora_scale = 1.0
@@ -174,6 +175,7 @@ class MiniMaxH3Pipeline:
         dense_dequant_attention_out_tile_size: int = 2048,
         memory_pressure_guard: bool = False,
         video_vae_dtype: str = "float32",
+        vision_encoder_dir: str | Path | None = None,
         verbose: bool = True,
     ) -> "MiniMaxH3Pipeline":
         """Load a released ``FL2VA/`` (or ``Ref2VA/``) directory.
@@ -237,6 +239,8 @@ class MiniMaxH3Pipeline:
             pipeline._checkpoint_root = root
             pipeline._dit_path = dit_path
             pipeline._text_encoder_path = text_path
+            # keyframes need the vision tower, which a 4-bit text-encoder build does not keep
+            pipeline._vision_encoder_path = Path(vision_encoder_dir) if vision_encoder_dir else root / "text_encoder"
             pipeline._turbo_lora_path = Path(turbo_lora_path) if turbo_lora_path else None
             pipeline._turbo_lora_alpha = turbo_lora_alpha
             pipeline._turbo_lora_scale = turbo_lora_scale
@@ -484,8 +488,6 @@ class MiniMaxH3Pipeline:
         """
         run_started = time.perf_counter()
 
-        if self._low_memory and images:
-            raise NotImplementedError("low-memory mode currently supports text-to-video only")
         if self._low_memory:
             from .text_encoder import MiniMaxH3TextEncoder
 
@@ -494,11 +496,12 @@ class MiniMaxH3Pipeline:
                 "load_overhead",
                 lambda: MiniMaxH3TextEncoder(
                     self._text_encoder_path,
-                    load_vision=False,
+                    load_vision=bool(images),
                     verbose=verbose,
                     tokenizer_dir=self._checkpoint_root / "tokenizer",
                     processor_dir=self._checkpoint_root / "processor",
                     stream_layers=True,
+                    vision_dir=self._vision_encoder_path,
                 ),
                 eval_output=False,
             )
@@ -514,6 +517,27 @@ class MiniMaxH3Pipeline:
             prompt_embeds = detach_bfloat16(prompt_embeds)
             text_token_tags = np.array(text_token_tags, copy=True)
             self._release_component("text_encoder")
+
+            if images:
+                # Keyframes go through the video VAE encoder now, while nothing else is resident (float32
+                # VAE ~10.4 GB), and only their conditioning rows stay; the DiT is loaded after.
+                if height is None or width is None:
+                    height, width = resolve_canvas_size(*aspect)
+                from .load import load_video_vae
+
+                self.video_vae = profiled_call(
+                    "load.video_vae_keyframes_low_memory",
+                    "load_overhead",
+                    lambda: load_video_vae(self._checkpoint_root / "video_vae"),
+                    eval_output=False,
+                )
+                early_condition_rows = profiled_call(
+                    "pipeline.encode_keyframes",
+                    "conditioning_encode",
+                    lambda: self._encode_keyframes(images, height, width),
+                )
+                early_condition_rows = mx.array(np.array(early_condition_rows), dtype=mx.float32)
+                self._release_component("video_vae")
 
             from .streaming import load_streaming_dit
 
@@ -569,7 +593,9 @@ class MiniMaxH3Pipeline:
 
         # 3. Keyframe conditioning rows, encoded before any request noise is drawn.
         condition_rows = None
-        if images:
+        if images and self._low_memory:
+            condition_rows = early_condition_rows  # encoded above, before the DiT was loaded
+        elif images:
             condition_rows = profiled_call(
                 "pipeline.encode_keyframes",
                 "conditioning_encode",
