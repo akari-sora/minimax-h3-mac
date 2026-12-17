@@ -49,7 +49,9 @@ As released, keyframes did not run here. The resident path (`--no-low-memory`) n
 50 layers resident (~49 GB; swap passed 8 GB within 8 s), and the 4-bit build has no vision tower (`vision
 encoder missing 351 tensors`). The low-memory path refused images outright, and three bugs in the keyframe text
 path would have stopped it anyway: the `mx.where` row merge (broadcast error), the vision `patch_embed` loaded in
-torch layout, and the processor needing PyTorch under transformers 5.
+torch layout, and the processor needing PyTorch under transformers 5. A fourth issue: the vision tower saw the raw
+file rather than the canvas-prepared keyframe the reference uses. A 4000x3000 photo then gave 11,750 vision rows
+instead of 405.
 
 With the fixes on this branch, `--low-memory --image ... --anchor first|last --vision-encoder <BF16 text_encoder>`
 streams the 4-bit language layers with the BF16 vision tower and deepstack. It then encodes the keyframes with the
