@@ -33,6 +33,15 @@ from .config import TAG_TEXT, TAG_VIDEO
 from .packing import TEXT_ENCODER_LAYER
 
 
+def add_vision_rows(hidden: mx.array, image_mask: mx.array, rows: mx.array) -> mx.array:
+    """Deepstack: add a vision-tower level to the hidden state at the image positions (batch 1), as
+    mlx-vlm's ``Qwen3VLModel._deepstack_process`` does for the resident stack."""
+    positions = mx.array(np.flatnonzero(np.array(image_mask).reshape(-1)), dtype=mx.uint32)
+    out = mx.array(hidden)
+    out[0, positions] = out[0, positions] + rows.astype(hidden.dtype)
+    return out
+
+
 def merge_vision_rows(inputs_embeds: mx.array, image_mask: mx.array, vision_rows: mx.array) -> mx.array:
     """Put the vision tower's rows at the ``<|image_pad|>`` positions of ``inputs_embeds`` (batch 1).
 
@@ -60,6 +69,7 @@ class MiniMaxH3TextEncoder:
         tokenizer_dir: str | Path | None = None,
         processor_dir: str | Path | None = None,
         stream_layers: bool = False,
+        vision_dir: str | Path | None = None,
     ):
         from mlx_vlm.models.qwen3_vl.config import ModelConfig, TextConfig, VisionConfig
         from mlx_vlm.models.qwen3_vl.language import Qwen3VLDecoderLayer, Qwen3VLModel
@@ -77,9 +87,6 @@ class MiniMaxH3TextEncoder:
                 f"{full_layers}. The last hidden state of a stack truncated to exactly {num_layers} "
                 "layers is post-norm and is not the conditioning MiniMax-H3 expects."
             )
-
-        if stream_layers and load_vision:
-            raise ValueError("streamed text-encoder loading currently supports text-only requests")
 
         self.num_layers = num_layers
         self.full_layers = full_layers
@@ -105,7 +112,12 @@ class MiniMaxH3TextEncoder:
 
         self.language = None if self.stream_layers else Qwen3VLModel(self.text_config)
         self._stream_layer = Qwen3VLDecoderLayer(self.text_config, layer_idx=0) if self.stream_layers else None
-        self.vision = VisionModel(self.vision_config) if load_vision else None
+        # Streamed mode builds the vision tower only inside encode(), for requests with keyframes, from
+        # `vision_dir` (the 4-bit build keeps no vision tensors: point it at the BF16 text_encoder), and drops
+        # it before the 50 language layers stream through.
+        self.vision = VisionModel(self.vision_config) if load_vision and not self.stream_layers else None
+        self._stream_vision = bool(load_vision and self.stream_layers)
+        self._vision_dir = Path(vision_dir) if vision_dir is not None else Path(model_dir)
         quant_path = model_dir / "quant_config.json"
         self.quantized = quant_path.exists()
         if self.quantized:
@@ -381,6 +393,41 @@ class MiniMaxH3TextEncoder:
         layer.update(tree_unflatten(updates))
         mx.eval(*(tensor for _, tensor in updates))
 
+    def _stream_vision_features(self, pixel_values: np.ndarray, grid_thw: mx.array) -> tuple[mx.array, list]:
+        """Vision tower for a streamed request: built, run and dropped here (BF16 ~1.2 GB for Qwen3-VL-32B)."""
+        from mlx.utils import tree_flatten, tree_unflatten
+        from mlx_vlm.models.qwen3_vl.vision import VisionModel
+        from .selective_loading import load_selected_mlx_tensors, load_weight_map
+
+        prefix = "model.visual."
+        keys = [key for key in load_weight_map(self._vision_dir) if key.startswith(prefix)]
+        if not keys:
+            raise FileNotFoundError(
+                f"no vision tower ({prefix}*) in {self._vision_dir}; keyframes need the BF16 text_encoder as vision_dir"
+            )
+        vision = VisionModel(self.vision_config)
+        expected = {key for key, _ in tree_flatten(vision.parameters())}
+        loaded = load_selected_mlx_tensors(self._vision_dir, keys)
+        weights = vision.sanitize({key[len(prefix):]: tensor.astype(self.dtype) for key, tensor in loaded.items()})
+        del loaded
+        missing = sorted(expected - weights.keys())
+        if missing:
+            raise KeyError(f"vision encoder missing {len(missing)} tensors, e.g. {missing[:4]}.")
+        vision.update(tree_unflatten([(key, weights[key]) for key in sorted(expected)]))
+        mx.eval(vision.parameters())
+        del weights
+        hidden, deepstack = vision(mx.array(pixel_values).astype(self.dtype), grid_thw, output_hidden_states=True)
+        mx.eval(hidden, *deepstack)
+        # host copies: nothing may keep the tower's buffers alive once it is dropped
+        hidden = mx.array(np.array(hidden.astype(mx.float32)), dtype=self.dtype)
+        deepstack = [mx.array(np.array(level.astype(mx.float32)), dtype=self.dtype) for level in deepstack]
+        del vision
+        gc.collect()
+        clear_cache = getattr(mx, "clear_cache", None)
+        if clear_cache is not None:
+            clear_cache()
+        return hidden, deepstack
+
     def _hidden_states(
         self,
         input_ids: mx.array,
@@ -388,13 +435,19 @@ class MiniMaxH3TextEncoder:
         inputs_embeds: mx.array | None = None,
         visual_pos_masks: mx.array | None = None,
         deepstack_visual_embeds: list | None = None,
+        vision_rows: mx.array | None = None,
     ) -> mx.array:
-        """Run the truncated stack and return the hidden state **before** the final norm."""
+        """Run the truncated stack and return the hidden state **before** the final norm.
+
+        Streamed mode takes the keyframes as ``vision_rows`` (placed at the image pads after the embedding
+        lookup) and ``deepstack_visual_embeds`` (added after the first layers), the same arithmetic as the
+        resident mlx-vlm stack.
+        """
         from mlx_vlm.models.base import create_attention_mask
 
         if self.stream_layers:
-            if inputs_embeds is not None or deepstack_visual_embeds is not None:
-                raise ValueError("streamed text encoder does not support vision embeddings")
+            if inputs_embeds is not None:
+                raise ValueError("streamed text encoder builds its own embeddings; pass vision_rows instead")
             embedding_key = "model.language_model.embed_tokens.weight"
             embedding = self._load_stream_tensor(embedding_key)
             if self.quantized:
@@ -417,6 +470,8 @@ class MiniMaxH3TextEncoder:
                 del aux
             else:
                 h = embedding[input_ids]
+            if vision_rows is not None:
+                h = merge_vision_rows(h, visual_pos_masks, vision_rows)
             mx.eval(h)
             del embedding
             gc.collect()
@@ -431,6 +486,8 @@ class MiniMaxH3TextEncoder:
             for layer_idx in range(self.num_layers):
                 self._load_stream_layer(layer_idx)
                 h = layer(h, mask, None, position_ids, position_embeddings)
+                if deepstack_visual_embeds is not None and layer_idx < len(deepstack_visual_embeds):
+                    h = add_vision_rows(h, visual_pos_masks, deepstack_visual_embeds[layer_idx])
                 # Materialize before replacing this slot with the next layer's weights, ensuring
                 # that at most one full decoder layer is resident.
                 mx.eval(h)
@@ -463,7 +520,15 @@ class MiniMaxH3TextEncoder:
         deepstack_embeds = None
         grid_thw = None
 
-        if vision_inputs is not None:
+        vision_rows = None
+        if vision_inputs is not None and self.stream_layers:
+            if not self._stream_vision:
+                raise ValueError("This encoder was built with `load_vision=False`; it cannot take images.")
+            pixel_values, grid_np = vision_inputs
+            grid_thw = mx.array(grid_np.astype(np.int32))
+            vision_rows, deepstack_embeds = self._stream_vision_features(pixel_values, grid_thw)
+            visual_pos_masks = input_ids == self.image_token_id
+        elif vision_inputs is not None:
             if self.vision is None:
                 raise ValueError("This encoder was built with `load_vision=False`; it cannot take images.")
             pixel_values, grid_np = vision_inputs
@@ -487,6 +552,7 @@ class MiniMaxH3TextEncoder:
             inputs_embeds=inputs_embeds,
             visual_pos_masks=visual_pos_masks,
             deepstack_visual_embeds=deepstack_embeds,
+            vision_rows=vision_rows,
         )
         mx.eval(hidden_states)
         return hidden_states, token_tags
