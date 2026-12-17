@@ -12,7 +12,6 @@ import tempfile
 from pathlib import Path
 
 import mlx.core as mx
-import numpy as np
 from mlx.utils import tree_flatten
 
 ROOT = Path(__file__).resolve().parents[1]
