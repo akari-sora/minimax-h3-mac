@@ -3,14 +3,19 @@
 Mac mini, Apple M6 (12-core GPU), 24 GB unified memory, macOS 27.3; nothing else loaded, no swap in use.
 Route: Argus calibrated INT8 DiT + 4-bit streamed text encoder + native MLX Turbo v4, `--low-memory --stream-blocks`,
 `--memory-pressure-guard`, MLX 0.32.0 (the locked version), prompt and seed 42 of `examples/int8-turbo-768x448`.
-Times are wall clock from `/usr/bin/time -l`; memory is its "peak memory footprint". Repeated runs are
-bit-identical (PSNR = inf), so differences below come from the setting, not from noise in the output.
+Times are wall clock from `/usr/bin/time -l`; memory is its "peak memory footprint"; swap stayed at 0 (the
+bfloat16-VAE rows ran with 1.2 GB left over from the keyframe test below; it did not grow). Repeated runs on this
+machine are bit-identical (PSNR = inf), so differences below come from the setting, not from noise in the output.
+
+Two flags were not measured because they cannot matter here: the `--dense-dequant-profile` variants are skipped for
+every layer that carries a LoRA (`... and lora is None` in `dit.py`), which with Turbo is all of them; and
+`--cache-text-conditioning` caches the token refiner, which takes about 0.1 s per run.
 
 ## 768x448, 5 s (124 frames, 12,923 packed rows)
 
 | setting | NFE | s / NFE | total | peak | result |
 |---|---:|---:|---:|---:|---|
-| `--steps 9` (README recipe) | 8 | 70.0 | 650 s | 13.2 GB | same clip as the README sample, frame for frame; M4 Pro needed 1,378 s |
+| `--steps 9` (README recipe) | 8 | 70.0 | 650 s | 13.2 GB | same composition and motion as the README sample (M4 Pro, 1,378 s); pixels differ, PSNR 18.6 dB / SSIM 0.57 |
 | `--steps 5` | 4 | 70.7 | 373 s | 13.4 GB | clean, softer, less motion |
 | `--steps 4` | 3 | 70.6 | 302 s | 13.4 GB | stripe artifacts in fur (below the Turbo LoRA's 4-step minimum) |
 | `--steps 13` | 12 | 69.9 | 929 s | 13.7 GB | no visible gain over 8 |
