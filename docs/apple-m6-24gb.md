@@ -111,6 +111,7 @@ with EXIF orientation 6 (4284x5712 upright), sized like ComfyUI's default (`matc
 | one picture, Turbo v4 (FL2VA LoRA) instead | 16,410 | 107.3 | 556 s | 13.0 GB* | red and green streaks across the frame: not usable |
 | picture + reference voice | 16,865 | 102.7 | 536 s | 7.5 GB | voice median F0 148 Hz vs 147 Hz in the reference (211 Hz without it) |
 | continuation of the first clip (2 pictures + 22-frame head + 1 s of sound) | 20,140 | 137.8 | 769 s | 17.8 GB* | first new frame continues the last one; speech carries on across the join (F0 151 Hz) |
+| a continuation run again after that change (2 pictures + head, other prompt) | ~20,100 | ~138 | 771 s | 8.3 GB | frames on both sides of the join continue; joined clip 9.42 s, new part 4.25 s |
 
 \* before the conditioning encode loaded the video VAE without its decoder. Encoding a picture and a 22-frame tail
 with and without the decoder gives bit-identical rows; the stage's peak drops from 16.3 GB to 6.6 GB, so the run's
