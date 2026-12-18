@@ -75,3 +75,50 @@ frame 123 of an earlier text clip:
 - 4-bit and BF16 language layers give the same frames to the eye. The 4-bit build needs 2 GB less memory.
 - The peak rises above the text-only run's 8.6 GB because of the float32 VAE encode stage. The DiT is not loaded
   at that point.
+
+## Ref2VA: reference pictures and audio, and continuing a clip
+
+The Ref2VA DiT is MiniMax's own BF16 release (`Ref2VA/transformer` of MiniMaxAI/MiniMax-H3, 66 GB), streamed block
+by block without conversion. Its text encoder, VAEs, tokenizer and processor are byte-identical to FL2VA's (same LFS
+hashes), so `--checkpoint` stays the FL2VA folder. Turbo is Comfy-Org's `minimax_h3_ref2v_turbo_4step_v0.1`,
+converted with `scripts/convert_comfy_lora_to_mlx.py`.
+
+```bash
+python scripts/convert_comfy_lora_to_mlx.py \
+  --source loras/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors \
+  --config models/MiniMax-H3/Ref2VA/transformer/config.json \
+  --output-dir models/MiniMax-H3-Ref2V-Turbo-4step-v0.1-MLX --source-repo Comfy-Org/MiniMax-H3
+
+python scripts/generate.py "$PROMPT_WITH_<Picture 1>_AND_<Audio 1>" \
+  --checkpoint models/MiniMax-H3/FL2VA --transformer models/MiniMax-H3/Ref2VA/transformer \
+  --text-encoder models/MiniMax-H3-MLX-TextEncoder-4bit --vision-encoder models/MiniMax-H3/FL2VA/text_encoder \
+  --turbo-lora models/MiniMax-H3-Ref2V-Turbo-4step-v0.1-MLX --steps 5 \
+  --low-memory --stream-blocks --memory-pressure-guard --video-vae-dtype bfloat16 \
+  --ref-image person.jpg --ref-audio voice.wav --resolution 480x864 --duration 5 --output out.mp4
+
+# continue out.mp4: its last 22 frames and last second of sound are pinned at the head, then cut off again
+python scripts/generate.py "$PROMPT" ... --ref-image person.jpg --ref-image out_last_frame.png \
+  --context-video out.mp4 --context-frames 22 --context-audio-frames 24 --output next.mp4
+```
+
+Same machine, 480x864, 5 s, `--steps 5` (4 NFE), bfloat16 VAE decode. References are iPhone photos stored landscape
+with EXIF orientation 6 (4284x5712 upright), sized like ComfyUI's default (`match`: 544x736, 391 rows).
+
+| run | packed rows | s / NFE | total | peak | result |
+|---|---:|---:|---:|---:|---|
+| one picture, Ref2V Turbo | 16,410 | 108.3 | 560 s | 13.0 GB* | face, cap, goatee and shirt of the photo; speech in the audio |
+| another picture, same settings | 16,412 | 108.9 | 563 s | 13.0 GB* | that person's outfit (pink blazer, chain, loafers) and hair |
+| one picture, Turbo v4 (FL2VA LoRA) instead | 16,410 | 107.3 | 556 s | 13.0 GB* | red and green streaks across the frame: not usable |
+| picture + reference voice | 16,865 | 102.7 | 536 s | 7.5 GB | voice median F0 148 Hz vs 147 Hz in the reference (211 Hz without it) |
+| continuation of the first clip (2 pictures + 22-frame head + 1 s of sound) | 20,140 | 137.8 | 769 s | 17.8 GB* | first new frame continues the last one; speech carries on across the join (F0 151 Hz) |
+
+\* before the conditioning encode loaded the video VAE without its decoder. Encoding a picture and a 22-frame tail
+with and without the decoder gives bit-identical rows; the stage's peak drops from 16.3 GB to 6.6 GB, so the run's
+peak is then set by the DiT (7.5 GB with one picture). No run increased swap.
+
+- BF16 streaming costs about 5 % per step against the INT8 DiT at the same row count; the SSD reads ~40 GB per step
+  at ~380 MB/s on top of the compute, so the BF16 release needs no conversion here.
+- The continuation's pinned head adds 7 latent frames (2,835 rows at 480x864) and its tail encode takes ~90 s
+  (34 frames through the float32 encoder).
+- `--ref-image-size max` (2048-pixel short edge) would add ~5,400 picture rows and as many vision tokens per photo:
+  not measured here.
