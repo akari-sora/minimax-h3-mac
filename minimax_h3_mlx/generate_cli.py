@@ -204,6 +204,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="Ref2VA reference picture (repeatable; <Picture 1>, <Picture 2>, ... in order); needs the Ref2VA --transformer",
     )
     parser.add_argument(
+        "--ref-video",
+        action="append",
+        default=None,
+        help="Ref2VA reference video (repeatable; <Video 1>, ... in order, its sound as an <Audio j> of its own), "
+        "decoded with ffmpeg at 24 fps and cut to the clip's length",
+    )
+    parser.add_argument(
+        "--ref-video-size",
+        choices=("canvas", "match"),
+        default="canvas",
+        help="reference video size: canvas (ComfyUI's: the 768-pixel canvas of its aspect ratio, its own size when "
+        "smaller) or match (scaled down to the clip's area: about half the rows on a 480P clip)",
+    )
+    parser.add_argument(
         "--ref-audio",
         action="append",
         default=None,
@@ -421,10 +435,10 @@ def parse_args(argv: Sequence[str] | None = None, *, env: Mapping[str, str] | No
         if args.width is not None or args.height is not None:
             parser.error("--resolution cannot be combined with --width or --height; use one canvas override surface")
         args.width, args.height = args.resolution
-    if (args.ref_image or args.ref_audio or args.context_video) and args.image:
-        parser.error("--image keyframes cannot be combined with --ref-image / --ref-audio / --context-video")
-    if args.ref_audio and not args.ref_image:
-        parser.error("--ref-audio needs at least one --ref-image next to it")
+    if (args.ref_image or args.ref_video or args.ref_audio or args.context_video) and args.image:
+        parser.error("--image keyframes cannot be combined with --ref-image / --ref-video / --ref-audio / --context-video")
+    if args.ref_audio and not (args.ref_image or args.ref_video):
+        parser.error("--ref-audio needs at least one --ref-image or --ref-video next to it")
     if args.context_video and (args.context_frames % 17 != 5):
         parser.error("--context-frames must be 17n+5 (5, 22, 39, 56)")
     if args.context_audio_frames < 0:
@@ -483,7 +497,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         images = [ImageOps.exif_transpose(Image.open(p).convert("RGB")) for p in args.image]
     anchors = tuple(args.anchor or ())
     references = None
-    if args.ref_image or args.ref_audio:
+    if args.ref_image or args.ref_video or args.ref_audio:
         from PIL import Image, ImageOps
 
         references = [{"kind": "image", "image": ImageOps.exif_transpose(Image.open(p)).convert("RGB")}
@@ -515,10 +529,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             vision_encoder_dir=args.vision_encoder,
         )
         motion_context = None
-        if args.ref_audio or args.context_video:
-            from minimax_h3_mlx.media_input import decode_audio, decode_clip_tail
+        if args.ref_video or args.ref_audio or args.context_video:
+            from minimax_h3_mlx.media_input import decode_audio, decode_clip_tail, decode_video, has_audio
+            from minimax_h3_mlx.packing import align_num_frames
 
             rate = pipe._audio_config.sampling_rate
+            clip_frames = align_num_frames(int(round(args.duration * 24)))
+            for path in args.ref_video or ():  # pictures, then videos, then audio clips: ComfyUI's order
+                references.append({"kind": "video", "frames": decode_video(path, clip_frames, args.ffmpeg),
+                                   "waveform": decode_audio(path, rate, args.ffmpeg) if has_audio(path, args.ffmpeg) else None,
+                                   "sample_rate": rate})
             for path in args.ref_audio or ():
                 references.append({"kind": "audio", "waveform": decode_audio(path, rate, args.ffmpeg), "sample_rate": rate})
             if args.context_video:
@@ -551,6 +571,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             cache_text_conditioning=args.cache_text_conditioning,
             references=references,
             ref_image_size=args.ref_image_size,
+            ref_video_size=args.ref_video_size,
             motion_context=motion_context,
         )
 

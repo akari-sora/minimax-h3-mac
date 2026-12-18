@@ -347,51 +347,91 @@ class MiniMaxH3TextEncoder:
             vision_inputs,
         )
 
+    def _video_block_patches(self, pair: np.ndarray) -> tuple[np.ndarray, list[int]]:
+        """One vision block of a reference video: two sampled frames ``(2, H, W, 3)`` uint8 fill the temporal
+        patch (instead of one picture repeated), with the image processor's resize, rescale, normalisation and
+        patch order. Returns ``(rows, [1, grid_h, grid_w])``."""
+        from PIL import Image
+        from transformers.models.qwen2_vl.image_processing_pil_qwen2_vl import smart_resize  # the torch-free module
+
+        ip = self.image_processor
+        patch, merge, temporal = int(ip.patch_size), int(ip.merge_size), int(ip.temporal_patch_size)
+        size = ip.size if isinstance(ip.size, dict) else {"shortest_edge": ip.size.shortest_edge,
+                                                         "longest_edge": ip.size.longest_edge}
+        height, width = pair.shape[1:3]
+        rh, rw = smart_resize(height, width, factor=patch * merge,
+                              min_pixels=size["shortest_edge"], max_pixels=size["longest_edge"])
+        if (rh, rw) != (height, width):
+            pair = np.stack([np.asarray(Image.fromarray(f).resize((rw, rh), Image.Resampling.BICUBIC)) for f in pair])
+        x = pair.astype(np.float64) * float(ip.rescale_factor)
+        mean = np.asarray(ip.image_mean, np.float64)
+        std = np.asarray(ip.image_std, np.float64)
+        x = ((x - mean) / std).astype(np.float32).transpose(0, 3, 1, 2)  # (T, C, H, W)
+        gh, gw = rh // patch, rw // patch
+        x = x.reshape(1, temporal, 3, gh // merge, merge, patch, gw // merge, merge, patch)
+        x = x.transpose(0, 3, 6, 4, 7, 2, 1, 5, 8).reshape(gh * gw, 3 * temporal * patch * patch)
+        return x, [1, gh, gw]
+
     def build_reference_request(self, prompt: str, references: list):
         """H3's presentation of a Ref2VA request, in packed order.
 
-        ``references`` holds one ``(kind, image, has_audio)`` per reference. A picture is
+        ``references`` holds one ``(kind, media, has_audio)`` per reference. A picture is
         ``"<Picture i>: "`` plus its vision block; an audio clip is ``"<Audio j>: "`` alone (a
-        waveform never reaches the conditioner). Labels are numbered per kind. The prompt follows
-        verbatim. Returns what :meth:`build_request` returns.
+        waveform never reaches the conditioner); a video is ``"<Audio j>: "`` first when it carries
+        sound, then ``"<Video k>: "`` and, for every pair of its frames sampled at 2 fps,
+        ``"<t.t seconds>"`` (the pair's mean timestamp) plus a vision block. Labels are numbered per
+        kind. The prompt follows verbatim. Returns what :meth:`build_request` returns.
         """
         if not isinstance(prompt, str):
             raise ValueError(f"`prompt` must be a single string, got {type(prompt).__name__}.")
-        images = [image for kind, image, _ in references if kind == "image"]
-        token_counts: list[int] = []
-        vision_inputs = None
-        if images:
-            vision = self.image_processor(images=images, return_tensors="np")
-            grid_thw = np.asarray(vision["image_grid_thw"])
-            merge = self.image_processor.merge_size**2
-            token_counts = [int(grid.prod()) // merge for grid in grid_thw]
-            vision_inputs = (np.asarray(vision["pixel_values"]), grid_thw)
-
         start = self.tokenizer.convert_tokens_to_ids("<|vision_start|>")
         pad = self.tokenizer.convert_tokens_to_ids("<|image_pad|>")
         end = self.tokenizer.convert_tokens_to_ids("<|vision_end|>")
+        merge = self.image_processor.merge_size ** 2
         token_ids: list[int] = []
         token_tags: list[int] = []
+        pixel_rows: list[np.ndarray] = []
+        grids: list[list[int]] = []
 
         def text(value: str) -> None:
             ids = self.tokenizer(value, add_special_tokens=False)["input_ids"]
             token_ids.extend(ids)
             token_tags.extend([TAG_TEXT] * len(ids))
 
-        counts = {"image": 0, "audio": 0}
-        for kind, _, has_audio in references:
+        def vision(rows: np.ndarray, grid) -> None:
+            grid = [int(g) for g in grid]
+            pixel_rows.append(rows)
+            grids.append(grid)
+            ids = [start] + [pad] * (grid[0] * grid[1] * grid[2] // merge) + [end]
+            token_ids.extend(ids)
+            token_tags.extend([TAG_VIDEO] * len(ids))
+
+        counts = {"image": 0, "audio": 0, "video": 0}
+        for kind, media, has_audio in references:
             if has_audio:
                 counts["audio"] += 1
                 text(f"<Audio {counts['audio']}>: ")
             if kind == "image":
                 counts["image"] += 1
                 text(f"<Picture {counts['image']}>: ")
-                ids = [start] + [pad] * token_counts[counts["image"] - 1] + [end]
-                token_ids.extend(ids)
-                token_tags.extend([TAG_VIDEO] * len(ids))
+                processed = self.image_processor(images=[media], return_tensors="np")
+                vision(np.asarray(processed["pixel_values"]), np.asarray(processed["image_grid_thw"])[0])
+            elif kind == "video":
+                counts["video"] += 1
+                text(f"<Video {counts['video']}>: ")
+                frames = np.asarray(media)
+                stamps = [i / 2.0 for i in range(len(frames))]
+                if len(frames) % 2:  # the last frame repeats to fill the temporal patch
+                    frames = np.concatenate([frames, frames[-1:]])
+                    stamps.append(stamps[-1])
+                for i in range(0, len(frames), 2):
+                    # "{:.1f}" rounds half to even: the first block of a 2 fps pair reads "<0.2 seconds>"
+                    text(f"<{(stamps[i] + stamps[i + 1]) / 2:.1f} seconds>")
+                    vision(*self._video_block_patches(frames[i:i + 2]))
             elif kind != "audio":
                 raise ValueError(f"reference kind {kind!r} is not supported by this encoder")
         text(prompt)
+        vision_inputs = (np.concatenate(pixel_rows), np.asarray(grids, dtype=np.int64)) if grids else None
         return (
             mx.array(np.array([token_ids], dtype=np.int32)),
             np.array(token_tags, dtype=np.int64),

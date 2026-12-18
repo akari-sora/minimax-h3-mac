@@ -72,3 +72,35 @@ def decode_clip_tail(
     wave = wave[:, :length]
     want = int(round(audio_seconds * sample_rate))
     return frames, wave[:, max(0, length - want):].copy()
+
+
+def decode_video(path: str | Path, max_frames: int, ffmpeg: str | Path | None = None) -> np.ndarray:
+    """A clip's frames at 24 fps, upright (ffmpeg applies the rotation a phone stores), at its own size:
+    ``(frames, H, W, 3)`` uint8, at most ``max_frames``. Frames come over a pipe as PPM, which carries each
+    frame's size."""
+    cmd = [_ffmpeg(ffmpeg), "-v", "error", "-i", str(path), "-map", "0:v:0", "-vf", f"fps={FPS}",
+           "-frames:v", str(int(max_frames)), "-f", "image2pipe", "-vcodec", "ppm", "-"]
+    proc = subprocess.run(cmd, capture_output=True)
+    if proc.returncode != 0:
+        raise RuntimeError(f"ffmpeg could not decode frames from {path}: {proc.stderr.decode()[:300]}")
+    data, frames, pos = proc.stdout, [], 0
+    while pos < len(data):
+        fields, cursor = [], pos + 2  # "P6", then width, height, maxval as whitespace-separated ASCII
+        if data[pos:pos + 2] != b"P6":
+            raise RuntimeError(f"unexpected frame data from ffmpeg for {path}")
+        while len(fields) < 3:
+            while data[cursor:cursor + 1].isspace():
+                cursor += 1
+            end = cursor
+            while not data[end:end + 1].isspace():
+                end += 1
+            fields.append(int(data[cursor:end]))
+            cursor = end
+        cursor += 1  # the single whitespace byte after maxval
+        width, height = fields[0], fields[1]
+        size = width * height * 3
+        frames.append(np.frombuffer(data[cursor:cursor + size], dtype=np.uint8).reshape(height, width, 3))
+        pos = cursor + size
+    if not frames:
+        raise ValueError(f"no video frames in {path}")
+    return np.stack(frames)

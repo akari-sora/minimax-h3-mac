@@ -502,27 +502,40 @@ class MiniMaxH3Pipeline:
         mx.eval(rows)
         return rows, int(latents.shape[1])
 
-    def _prepare_references(self, references, height, width, num_frames, ref_image_size):
+    def _prepare_references(self, references, height, width, num_frames, ref_image_size, ref_video_size="canvas"):
         """Resolve the request's references into packed order: pictures at their own size
-        (``ref_image_size``), audio as a stereo waveform at the audio VAE's rate cut to the clip."""
+        (``ref_image_size``), videos as 24 fps frames (``ref_video_size``) cut to the clip and down to
+        ``17n + 5`` frames, audio as a stereo waveform at the audio VAE's rate cut to the clip."""
         from PIL import Image
 
         from .packing import (
             MAX_REFERENCE_AUDIOS,
             MAX_REFERENCE_IMAGES,
+            MAX_REFERENCE_VIDEOS,
             MAX_REFERENCES,
             reference_image_size,
         )
 
         kinds = [ref.get("kind") for ref in references]
         if len(kinds) > MAX_REFERENCES or kinds.count("image") > MAX_REFERENCE_IMAGES or (
-            kinds.count("audio") > MAX_REFERENCE_AUDIOS
+            kinds.count("audio") > MAX_REFERENCE_AUDIOS or kinds.count("video") > MAX_REFERENCE_VIDEOS
         ):
-            raise ValueError("Ref2VA takes at most 9 pictures and 3 audio clips, 12 references in total")
+            raise ValueError("Ref2VA takes at most 9 pictures, 3 videos and 3 audio clips, 12 references in total")
         if kinds and set(kinds) == {"audio"}:
-            raise ValueError("an audio reference needs at least one picture reference next to it")
+            raise ValueError("an audio reference needs at least one picture or video reference next to it")
         rate = self._audio_config.sampling_rate
         max_samples = int(num_frames / FPS * rate)
+
+        def stereo(wave):
+            wave = np.asarray(wave, np.float32)
+            if wave.ndim == 1:
+                wave = wave[None]
+            if wave.shape[0] == 1:
+                wave = np.repeat(wave, AUDIO_CHANNELS, axis=0)
+            if wave.shape[0] != AUDIO_CHANNELS or wave.shape[1] == 0:
+                raise ValueError(f"reference audio must be a mono or stereo waveform, got {wave.shape}")
+            return wave[:, :max_samples]
+
         prepared = []
         for ref in references:
             kind = ref.get("kind")
@@ -535,16 +548,36 @@ class MiniMaxH3Pipeline:
             elif kind == "audio":
                 if int(ref.get("sample_rate", rate)) != rate:
                     raise ValueError(f"reference audio must be at {rate} Hz, got {ref.get('sample_rate')}")
-                wave = np.asarray(ref["waveform"], np.float32)
-                if wave.ndim == 1:
-                    wave = wave[None]
-                if wave.shape[0] == 1:
-                    wave = np.repeat(wave, AUDIO_CHANNELS, axis=0)
-                if wave.shape[0] != AUDIO_CHANNELS or wave.shape[1] == 0:
-                    raise ValueError(f"reference audio must be a mono or stereo waveform, got {wave.shape}")
-                prepared.append({"kind": "audio", "image": None, "waveform": wave[:, :max_samples]})
+                prepared.append({"kind": "audio", "image": None, "waveform": stereo(ref["waveform"])})
+            elif kind == "video":
+                # ComfyUI ("canvas"): the 768-pixel canvas of the video's own aspect ratio, or its own size snapped
+                # to 32 when it is smaller. "match" first scales it down to the clip's area, like a picture.
+                frames = np.asarray(ref["frames"], dtype=np.uint8)[:num_frames]
+                n = frames.shape[0]
+                while n % 17 != 5:
+                    n -= 1
+                if n < 5:
+                    raise ValueError("a reference video needs at least 5 frames at 24 fps")
+                frames = frames[:n]
+                fh, fw = frames.shape[1:3]
+                ch, cw = resolve_canvas_size(fw, fh)
+                if ref_video_size == "match":
+                    ch, cw = reference_image_size(fw, fh, width, height, "match")
+                elif ref_video_size != "canvas":
+                    raise ValueError(f"ref_video_size must be 'canvas' or 'match', got {ref_video_size!r}")
+                elif fw * fh < cw * ch:
+                    ch, cw = max(32, round(fh / 32) * 32), max(32, round(fw / 32) * 32)
+                if (fh, fw) != (ch, cw):
+                    frames = np.stack([np.asarray(Image.fromarray(f).resize((cw, ch), Image.Resampling.LANCZOS))
+                                       for f in frames])
+                wave = ref.get("waveform")
+                if wave is not None and int(ref.get("sample_rate", rate)) != rate:
+                    raise ValueError(f"reference audio must be at {rate} Hz, got {ref.get('sample_rate')}")
+                prepared.append({"kind": "video", "image": None, "frames": frames,
+                                 "sampled": frames[::FPS // 2],  # what the conditioner sees: 2 fps
+                                 "waveform": None if wave is None else stereo(wave)})
             else:
-                raise ValueError(f"unsupported reference kind {kind!r} (pictures and audio clips)")
+                raise ValueError(f"unsupported reference kind {kind!r}")
         return prepared
 
     def _encode_conditions(self, prepared, motion_context, timeline):
@@ -555,7 +588,7 @@ class MiniMaxH3Pipeline:
         from .packing import ReferenceBlock
 
         video_rows, audio_rows, blocks = [], [], []
-        needs_video = (motion_context is not None) or any(r["kind"] == "image" for r in prepared)
+        needs_video = (motion_context is not None) or any(r["kind"] in ("image", "video") for r in prepared)
         needs_audio = any(r["waveform"] is not None for r in prepared) or (
             motion_context is not None and motion_context.get("waveform") is not None
         )
@@ -569,6 +602,8 @@ class MiniMaxH3Pipeline:
             for index, ref in enumerate(prepared):
                 if ref["kind"] == "image":
                     encoded[index] = self._encode_visual(np.asarray(ref["image"], dtype=np.uint8)[None])
+                elif ref["kind"] == "video":
+                    encoded[index] = self._encode_visual(ref["frames"])
             if self._low_memory:
                 self._release_component("video_vae")
         else:
@@ -586,14 +621,16 @@ class MiniMaxH3Pipeline:
             if self._low_memory:
                 self._release_component("audio_vae")
         for index, ref in enumerate(prepared):
-            if ref["kind"] == "image":
+            sound = 0
+            if index in audio_encoded:  # an audio clip, or a video's soundtrack (packed before its frames)
+                rows, sound = audio_encoded[index]
+                audio_rows.append(rows)
+            if ref["kind"] in ("image", "video"):
                 rows, (lf, lh, lw) = encoded[index]
                 video_rows.append(rows)
-                blocks.append(ReferenceBlock("image", lf, lh, lw))
+                blocks.append(ReferenceBlock(ref["kind"], lf, lh, lw, sound))
             else:
-                rows, n = audio_encoded[index]
-                audio_rows.append(rows)
-                blocks.append(ReferenceBlock("audio", num_audio_latents=n))
+                blocks.append(ReferenceBlock("audio", num_audio_latents=sound))
         host = lambda rows: mx.array(np.array(mx.concatenate(rows)), dtype=mx.float32) if rows else None
         return host(video_rows), host(audio_rows), blocks
 
@@ -615,6 +652,7 @@ class MiniMaxH3Pipeline:
         cache_text_conditioning: bool = False,
         references: list | None = None,
         ref_image_size: str = "match",
+        ref_video_size: str = "canvas",
         motion_context: dict | None = None,
         verbose: bool = True,
     ) -> GenerationResult:
@@ -631,10 +669,15 @@ class MiniMaxH3Pipeline:
                 text stream once and reuses it for every denoising DiT call.
             references: Ref2VA references in packed order (needs the Ref2VA transformer), each
                 ``{"kind": "image", "image": PIL.Image}`` (EXIF-transposed) or
-                ``{"kind": "audio", "waveform": (channels, samples), "sample_rate": int}`` at the
-                audio VAE's rate. Pictures are labelled ``<Picture i>``, audio ``<Audio j>``.
+                ``{"kind": "video", "frames": uint8 (n, H, W, 3) at 24 fps, "waveform": its sound or None,
+                "sample_rate": int}`` or ``{"kind": "audio", "waveform": (channels, samples),
+                "sample_rate": int}`` at the audio VAE's rate. Pictures are labelled ``<Picture i>``,
+                videos ``<Video k>`` (their sound first, as an ``<Audio j>`` of its own), audio ``<Audio j>``.
             ref_image_size: ``"match"`` (default, ComfyUI's) scales a picture down to the canvas
                 area; ``"max"`` keeps up to a 2048-pixel short edge (several times more rows).
+            ref_video_size: ``"canvas"`` (default, ComfyUI's) puts a reference video on the 768-pixel
+                canvas of its own aspect ratio (its own size when smaller); ``"match"`` scales it down
+                to the clip's area. A video adds about as many rows as the clip itself at ``"match"``.
             motion_context: continue an earlier clip: ``{"frames": uint8 (n, H, W, 3)`` — its last
                 ``17k + 5`` frames at this canvas — ``"waveform": (2, samples) or None`` — its
                 audio ending at the same instant, at the audio VAE's rate}. The frames are pinned
@@ -652,8 +695,10 @@ class MiniMaxH3Pipeline:
             if height is None or width is None:
                 height, width = resolve_canvas_size(*aspect)
             planned_frames = align_num_frames(int(round(duration_seconds * FPS)))
-            prepared_refs = self._prepare_references(references or [], height, width, planned_frames, ref_image_size)
-            ref_presentation = [(r["kind"], r["image"], r["waveform"] is not None) for r in prepared_refs]
+            prepared_refs = self._prepare_references(references or [], height, width, planned_frames, ref_image_size,
+                                                     ref_video_size)
+            ref_presentation = [(r["kind"], r["sampled"] if r["kind"] == "video" else r["image"],
+                                 r["waveform"] is not None) for r in prepared_refs]
             if motion_context is not None:
                 context_frames = int(np.asarray(motion_context["frames"]).shape[0])
                 if np.asarray(motion_context["frames"]).shape[1:3] != (height, width):
@@ -684,7 +729,7 @@ class MiniMaxH3Pipeline:
                 "load_overhead",
                 lambda: MiniMaxH3TextEncoder(
                     self._text_encoder_path,
-                    load_vision=bool(images) or any(r[0] == "image" for r in ref_presentation or ()),
+                    load_vision=bool(images) or any(r[0] in ("image", "video") for r in ref_presentation or ()),
                     verbose=verbose,
                     tokenizer_dir=self._checkpoint_root / "tokenizer",
                     processor_dir=self._checkpoint_root / "processor",

@@ -76,7 +76,7 @@ frame 123 of an earlier text clip:
 - The peak rises above the text-only run's 8.6 GB because of the float32 VAE encode stage. The DiT is not loaded
   at that point.
 
-## Ref2VA: reference pictures and audio, and continuing a clip
+## Ref2VA: reference pictures, videos and audio, and continuing a clip
 
 The Ref2VA DiT is MiniMax's own BF16 release (`Ref2VA/transformer` of MiniMaxAI/MiniMax-H3, 66 GB), streamed block
 by block without conversion. Its text encoder, VAEs, tokenizer and processor are byte-identical to FL2VA's (same LFS
@@ -123,3 +123,24 @@ peak is then set by the DiT (7.5 GB with one picture). No run increased swap.
   (34 frames through the float32 encoder).
 - `--ref-image-size max` (2048-pixel short edge) would add ~5,400 picture rows and as many vision tokens per photo:
   not measured here.
+
+### Reference videos
+
+`--ref-video clip.mp4` (repeatable) decodes the clip at 24 fps with ffmpeg (upright: a phone's rotation is applied),
+cuts it to the target's length and down to `17n + 5` frames. Its sound, when it has one, becomes an `<Audio j>` of its
+own, packed and labelled before `<Video k>`; pictures come first, audio clips last (ComfyUI's order). The text encoder
+sees the video at 2 fps, two frames per vision block, each block after a `<t.t seconds>` stamp.
+
+`--ref-video-size canvas` (default, ComfyUI's) puts the video on the 768-pixel canvas of its own aspect ratio, or keeps
+its own size when that is smaller. A portrait phone clip lands at 768x1344: next to a 480x864, 5 s target that is about
+54k packed rows. `--ref-video-size match` scales it down to the target's area instead (480x864: about 31k rows), which
+is what fits this machine:
+
+| run (480x864, 5 s, 4 NFE) | packed rows | s / NFE | total | peak | result |
+|---|---:|---:|---:|---:|---|
+| one picture + a 5 s 480x864 reference video with speech, `match` | 34,454 (3,265 text, 15,376 condition) | 316.3 | 1,743 s | 13.3 GB | the desk, window, lamp and inking motion of the video with the person of the picture; speech at -17.7 dB |
+
+- The video's VAE encode (124 frames, encoder-only, float32, 256-pixel tiles) takes ~330 s at a 7.6 GB peak, a fifth
+  of the run.
+- Step time grows with rows to the power ~1.45 (108 s at 16.4k rows, 316 s at 34.5k), so a shorter reference clip is
+  much cheaper than a longer one. Swap did not grow.

@@ -32,11 +32,14 @@ class Tokenizer:
 
 
 class ImageProcessor:
-    merge_size = 2
+    merge_size, patch_size, temporal_patch_size = 2, 16, 2
+    size = {"shortest_edge": 32 * 32, "longest_edge": 1 << 24}
+    rescale_factor, image_mean, image_std = 1 / 255, [0.5] * 3, [0.5] * 3
 
     def __call__(self, images, return_tensors="np"):
         grids = [[1, im.size[1] // 16, im.size[0] // 16] for im in images]
-        return {"pixel_values": np.zeros((1, 1)), "image_grid_thw": np.array(grids)}
+        rows = sum(t * h * w for t, h, w in grids)
+        return {"pixel_values": np.zeros((rows, 3 * 2 * 16 * 16), np.float32), "image_grid_thw": np.array(grids)}
 
 
 def decode(ids):
@@ -60,6 +63,20 @@ def test_presentation() -> None:
     assert all(tags[i] == TAG_TEXT for i in range(len(text)) if i not in vision_rows)
     assert vision[1].tolist() == [[1, 2, 4], [1, 2, 2]]
     print("Ref2VA presentation:", text)
+
+    # a video with sound: <Audio j> first, then <Video k> and one timestamped block per pair of 2 fps frames
+    frames = np.random.default_rng(0).integers(0, 255, (5, 32, 64, 3), dtype=np.uint8)
+    ids, tags, vision = enc.build_reference_request("go", [("image", a, False), ("video", frames, True)])
+    text = decode(np.array(ids)[0].tolist())
+    want = "<Picture 1>: [##]<Audio 1>: <Video 1>: <0.2 seconds>[##]<1.2 seconds>[##]<2.0 seconds>[##]go"
+    assert text == want, text
+    assert vision[1].tolist() == [[1, 2, 4]] * 4
+    pair = vision[0][8:16]  # the first video block's rows: frames 0 and 1 fill the temporal patch
+    first = ((frames[0, :16, :16].astype(np.float64) / 255 - 0.5) / 0.5).astype(np.float32)
+    assert np.allclose(pair[0].reshape(3, 2, 16, 16)[:, 0], first.transpose(2, 0, 1)), "patch order"
+    second = ((frames[1, :16, :16].astype(np.float64) / 255 - 0.5) / 0.5).astype(np.float32)
+    assert np.allclose(pair[0].reshape(3, 2, 16, 16)[:, 1], second.transpose(2, 0, 1)), "temporal patch"
+    print("Ref2VA video presentation:", text)
 
 
 class Stop(Exception):
@@ -95,8 +112,29 @@ def test_references_reach_the_encoder_at_their_own_size() -> None:
     assert refs[1][1].size == (288, 192), refs[1][1].size   # never scaled up, only snapped to 32
     assert refs[2][2] is True
     print("references reach the encoder: 4284x5712 -> 544x736, 300x200 -> 288x192, audio labelled")
+    clip = np.zeros((130, 200, 300, 3), np.uint8)  # 130 frames at 24 fps, smaller than its 768 canvas
+    pipe.text_encoder = RecordingEncoder()
+    try:
+        pipe("p", references=[{"kind": "video", "frames": clip, "waveform": wave, "sample_rate": 32000}],
+             height=864, width=480, duration_seconds=5)
+    except Stop:
+        pass
+    kind, sampled, has_audio = pipe.text_encoder.references[0]
+    assert kind == "video" and has_audio and sampled.shape == (11, 192, 288, 3), sampled.shape  # 124 frames, every 12th
+    print("a reference video: 130 frames 300x200 -> 124 frames 288x192, 11 frames for the conditioner")
+    phone = np.zeros((5, 1920, 1080, 3), np.uint8)  # a portrait phone clip: ComfyUI's canvas, or the clip's area
+    for size, want in (("canvas", (1344, 768)), ("match", (864, 480))):
+        pipe.text_encoder = RecordingEncoder()
+        try:
+            pipe("p", references=[{"kind": "video", "frames": phone}], ref_video_size=size,
+                 height=864, width=480, duration_seconds=5)
+        except Stop:
+            pass
+        got = pipe.text_encoder.references[0][1].shape[1:3]
+        assert got == want, (size, got)
+    print("a 1080x1920 reference video: canvas -> 768x1344, match (480x864 clip) -> 480x864")
     for bad, why in (([{"kind": "audio", "waveform": wave}], "needs a picture"),
-                     ([{"kind": "video", "frames": None}], "video")):
+                     ([{"kind": "video", "frames": np.zeros((3, 32, 32, 3), np.uint8)}], "too short")):
         try:
             pipe("p", references=bad, height=864, width=480)
         except Stop:
