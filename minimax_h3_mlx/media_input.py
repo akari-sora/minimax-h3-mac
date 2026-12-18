@@ -74,11 +74,17 @@ def decode_clip_tail(
     return frames, wave[:, max(0, length - want):].copy()
 
 
-def decode_video(path: str | Path, max_frames: int, ffmpeg: str | Path | None = None) -> np.ndarray:
-    """A clip's frames at 24 fps, upright (ffmpeg applies the rotation a phone stores), at its own size:
-    ``(frames, H, W, 3)`` uint8, at most ``max_frames``. Frames come over a pipe as PPM, which carries each
-    frame's size."""
-    cmd = [_ffmpeg(ffmpeg), "-v", "error", "-i", str(path), "-map", "0:v:0", "-vf", f"fps={FPS}",
+def decode_video(path: str | Path, max_frames: int, ffmpeg: str | Path | None = None,
+                 max_area: int | None = None) -> np.ndarray:
+    """A clip's frames at 24 fps, upright (ffmpeg applies the rotation a phone stores), at its own size or, with
+    ``max_area``, scaled down (aspect kept, even sides) to at most that many pixels, so a 4K phone clip is not held
+    at full size for the whole run: ``(frames, H, W, 3)`` uint8, at most ``max_frames``. Frames come over a pipe as
+    PPM, which carries each frame's size."""
+    vf = f"fps={FPS}"
+    if max_area:
+        k = f"min(1\\,sqrt({int(max_area)}/(iw*ih)))"
+        vf += f",scale=w='trunc(iw*{k}/2)*2':h='trunc(ih*{k}/2)*2':flags=lanczos"
+    cmd = [_ffmpeg(ffmpeg), "-v", "error", "-i", str(path), "-map", "0:v:0", "-vf", vf,
            "-frames:v", str(int(max_frames)), "-f", "image2pipe", "-vcodec", "ppm", "-"]
     proc = subprocess.run(cmd, capture_output=True)
     if proc.returncode != 0:

@@ -142,5 +142,7 @@ is what fits this machine:
 
 - The video's VAE encode (124 frames, encoder-only, float32, 256-pixel tiles) takes ~330 s at a 7.6 GB peak, a fifth
   of the run.
+- The clip is decoded at most at the area it is encoded at (the canvas, or the target's at `match`), so a 4K phone
+  clip is not held at full size (124 frames of 2160x3840 would be 3 GB) for the whole run.
 - Step time grows with rows to the power ~1.45 (108 s at 16.4k rows, 316 s at 34.5k), so a shorter reference clip is
   much cheaper than a longer one. Swap did not grow.

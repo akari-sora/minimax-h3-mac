@@ -531,20 +531,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         motion_context = None
         if args.ref_video or args.ref_audio or args.context_video:
             from minimax_h3_mlx.media_input import decode_audio, decode_clip_tail, decode_video, has_audio
-            from minimax_h3_mlx.packing import align_num_frames
+            from minimax_h3_mlx.packing import align_num_frames, resolve_canvas_size
 
             rate = pipe._audio_config.sampling_rate
             clip_frames = align_num_frames(int(round(args.duration * 24)))
+            ctx_h, ctx_w = (args.height, args.width) if args.height else resolve_canvas_size(*args.aspect)
             for path in args.ref_video or ():  # pictures, then videos, then audio clips: ComfyUI's order
-                references.append({"kind": "video", "frames": decode_video(path, clip_frames, args.ffmpeg),
+                # never more pixels than the size it is encoded at: the canvas area, or the clip's at "match"
+                area = ctx_w * ctx_h if args.ref_video_size == "match" else 768 * 1344
+                references.append({"kind": "video", "frames": decode_video(path, clip_frames, args.ffmpeg, area),
                                    "waveform": decode_audio(path, rate, args.ffmpeg) if has_audio(path, args.ffmpeg) else None,
                                    "sample_rate": rate})
             for path in args.ref_audio or ():
                 references.append({"kind": "audio", "waveform": decode_audio(path, rate, args.ffmpeg), "sample_rate": rate})
             if args.context_video:
-                from minimax_h3_mlx.packing import resolve_canvas_size
-
-                ctx_h, ctx_w = (args.height, args.width) if args.height else resolve_canvas_size(*args.aspect)
                 frames, wave = decode_clip_tail(args.context_video, ctx_w, ctx_h, args.context_frames,
                                                 args.context_audio_frames / 24, rate, args.ffmpeg)
                 motion_context = {"frames": frames, "waveform": wave}
