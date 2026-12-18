@@ -70,7 +70,21 @@ class NativeTurboLoRAProvider:
         self.weight_map = dict(index.get("weight_map") or {})
         self.num_blocks = int(num_blocks)
         self.num_refiner_blocks = int(num_refiner_blocks)
-        expected_tensors = (self.num_blocks * len(MAIN_TARGETS) + self.num_refiner_blocks * len(REFINER_TARGETS) + 1) * 2
+        # An adapter may cover a subset of the projections (e.g. no AdaLN or final-layer LoRA);
+        # the manifest then lists them, and a projection it does not list is left untouched.
+        targets = contract.get("targets") or {}
+        self.main_targets = tuple(targets.get("block", MAIN_TARGETS))
+        self.refiner_targets = tuple(targets.get("refiner", REFINER_TARGETS))
+        self.final_targets = tuple(targets.get("final", (FINAL_TARGET,)))
+        if not set(self.main_targets) <= set(MAIN_TARGETS) or not set(self.refiner_targets) <= set(
+            REFINER_TARGETS
+        ) or not set(self.final_targets) <= {FINAL_TARGET}:
+            raise ValueError(f"native Turbo manifest lists unsupported targets: {targets}")
+        expected_tensors = (
+            self.num_blocks * len(self.main_targets)
+            + self.num_refiner_blocks * len(self.refiner_targets)
+            + len(self.final_targets)
+        ) * 2
         if len(self.weight_map) != expected_tensors:
             raise ValueError(
                 f"native Turbo index has {len(self.weight_map)} tensors, expected {expected_tensors}"
@@ -117,14 +131,14 @@ class NativeTurboLoRAProvider:
         required.extend(
             ("block", index, target)
             for index in range(self.num_blocks)
-            for target in MAIN_TARGETS
+            for target in self.main_targets
         )
         required.extend(
             ("refiner", index, target)
             for index in range(self.num_refiner_blocks)
-            for target in REFINER_TARGETS
+            for target in self.refiner_targets
         )
-        required.append(("final", 0, FINAL_TARGET))
+        required.extend(("final", 0, target) for target in self.final_targets)
         for family, index, target in required:
             a_key = self.key_map.get((family, index, target, "A"))
             b_key = self.key_map.get((family, index, target, "B"))
@@ -140,6 +154,8 @@ class NativeTurboLoRAProvider:
             )
 
     def _load(self, family: str, index: int, targets: tuple[str, ...]) -> LoRAWeights:
+        if not targets:
+            return LoRAWeights(tensors={}, multiplier=self.multiplier)
         keys = [
             self.key_map[(family, index, target, side)]
             for target in targets
@@ -166,13 +182,13 @@ class NativeTurboLoRAProvider:
     def load_block(self, index: int) -> LoRAWeights:
         if not 0 <= index < self.num_blocks:
             raise IndexError(index)
-        return self._load("block", index, MAIN_TARGETS)
+        return self._load("block", index, self.main_targets)
 
     def load_refiners(self) -> list[LoRAWeights]:
-        return [self._load("refiner", index, REFINER_TARGETS) for index in range(self.num_refiner_blocks)]
+        return [self._load("refiner", index, self.refiner_targets) for index in range(self.num_refiner_blocks)]
 
     def load_final(self) -> LoRAWeights:
-        return self._load("final", 0, (FINAL_TARGET,))
+        return self._load("final", 0, self.final_targets)
 
 
 __all__ = [
