@@ -198,6 +198,41 @@ def build_parser() -> argparse.ArgumentParser:
         help="anchor for each --image, in order",
     )
     parser.add_argument(
+        "--ref-image",
+        action="append",
+        default=None,
+        help="Ref2VA reference picture (repeatable; <Picture 1>, <Picture 2>, ... in order); needs the Ref2VA --transformer",
+    )
+    parser.add_argument(
+        "--ref-audio",
+        action="append",
+        default=None,
+        help="Ref2VA reference audio file (repeatable; <Audio 1>, ... in order), decoded with ffmpeg; needs a --ref-image too",
+    )
+    parser.add_argument(
+        "--ref-image-size",
+        choices=("match", "max"),
+        default="match",
+        help="reference picture size: match = scaled down to the canvas area (ComfyUI's default); max = up to a 2048 px short edge",
+    )
+    parser.add_argument(
+        "--context-video",
+        default=None,
+        help="continue this clip: its last --context-frames frames (and its sound) are pinned at the head and cut off the output",
+    )
+    parser.add_argument(
+        "--context-frames",
+        type=int,
+        default=22,
+        help="frames of --context-video pinned at the head (17n+5: 5, 22, 39, 56)",
+    )
+    parser.add_argument(
+        "--context-audio-frames",
+        type=int,
+        default=24,
+        help="length of the --context-video audio window, in 24 fps frames, ending where the pinned frames end (0 = no audio)",
+    )
+    parser.add_argument(
         "--keep-adaln",
         action="store_true",
         help="keep the 13B adaln_proj resident instead of caching and dropping it",
@@ -386,6 +421,14 @@ def parse_args(argv: Sequence[str] | None = None, *, env: Mapping[str, str] | No
         if args.width is not None or args.height is not None:
             parser.error("--resolution cannot be combined with --width or --height; use one canvas override surface")
         args.width, args.height = args.resolution
+    if (args.ref_image or args.ref_audio or args.context_video) and args.image:
+        parser.error("--image keyframes cannot be combined with --ref-image / --ref-audio / --context-video")
+    if args.ref_audio and not args.ref_image:
+        parser.error("--ref-audio needs at least one --ref-image next to it")
+    if args.context_video and (args.context_frames % 17 != 5):
+        parser.error("--context-frames must be 17n+5 (5, 22, 39, 56)")
+    if args.context_audio_frames < 0:
+        parser.error("--context-audio-frames must be non-negative")
     if args.image and len(args.anchor or ()) != len(args.image):
         parser.error(f"--anchor must be given once per --image ({len(args.image)} images, {len(args.anchor or ())} anchors)")
     for name in ("width", "height"):
@@ -439,6 +482,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         images = [ImageOps.exif_transpose(Image.open(p).convert("RGB")) for p in args.image]
     anchors = tuple(args.anchor or ())
+    references = None
+    if args.ref_image or args.ref_audio:
+        from PIL import Image, ImageOps
+
+        references = [{"kind": "image", "image": ImageOps.exif_transpose(Image.open(p)).convert("RGB")}
+                      for p in args.ref_image or ()]
 
     profiler = ForwardPassProfiler() if args.forward_profile_json else None
     profile_write_error: str | None = None
@@ -465,6 +514,20 @@ def main(argv: Sequence[str] | None = None) -> int:
             video_vae_dtype=args.video_vae_dtype,
             vision_encoder_dir=args.vision_encoder,
         )
+        motion_context = None
+        if args.ref_audio or args.context_video:
+            from minimax_h3_mlx.media_input import decode_audio, decode_clip_tail
+
+            rate = pipe._audio_config.sampling_rate
+            for path in args.ref_audio or ():
+                references.append({"kind": "audio", "waveform": decode_audio(path, rate, args.ffmpeg), "sample_rate": rate})
+            if args.context_video:
+                from minimax_h3_mlx.packing import resolve_canvas_size
+
+                ctx_h, ctx_w = (args.height, args.width) if args.height else resolve_canvas_size(*args.aspect)
+                frames, wave = decode_clip_tail(args.context_video, ctx_w, ctx_h, args.context_frames,
+                                                args.context_audio_frames / 24, rate, args.ffmpeg)
+                motion_context = {"frames": frames, "waveform": wave}
         result = pipe(
             args.prompt,
             duration_seconds=args.duration,
@@ -486,6 +549,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 else None
             ),
             cache_text_conditioning=args.cache_text_conditioning,
+            references=references,
+            ref_image_size=args.ref_image_size,
+            motion_context=motion_context,
         )
 
         output = Path(args.output)

@@ -375,3 +375,247 @@ def build_row_timesteps(
 
     distinct, inverse = np.unique(rows, return_inverse=True)
     return mx.array(distinct.astype(np.float32)), mx.array(inverse.astype(np.int32))
+
+
+# ---------------------------------------------------------------------------------------------
+# Ref2VA: omni-reference conditioning, and conditions pinned onto the target timeline.
+#
+# The Ref2VA checkpoint reads an ordered list of references (pictures, videos with their
+# soundtrack, audio clips) packed ahead of the generated rows. Each reference keeps its own
+# resolution and its own aspect-normalised spatial grid, and advances one shared rotary clock:
+# a picture by one slot, an audio clip by its number of latents, a video by the longer of its
+# soundtrack and its frames. The generated rows start where the last reference left the clock.
+#
+# Conditions pinned onto the *target* timeline (a run of latent frames at the head of the clip,
+# an audio window ending at a given frame) are placed relative to that target origin:
+# ``5/3`` rotary units per pixel frame for video, one unit per latent for audio. That is how a
+# clip is continued from the tail of an earlier one.
+#
+# Row order: [ text | timeline conditions | reference blocks | target audio | target video ].
+# The transformer has no attention mask, so the order only fixes bookkeeping; the rotary grid
+# is what places every row.
+
+#: ComfyUI's default ("match"): a reference picture is scaled down (never up), keeping its
+#: aspect ratio, to the pixel area of the generated canvas. "max" keeps up to a 2048-pixel short
+#: edge (the reference pipeline's resolution) — several times more rows on every step.
+REFERENCE_IMAGE_SHORT_EDGE = 2048
+REFERENCE_IMAGE_SIZES = ("match", "max")
+MAX_REFERENCE_IMAGES = 9
+MAX_REFERENCE_VIDEOS = 3
+MAX_REFERENCE_AUDIOS = 3
+MAX_REFERENCES = 12
+
+
+@dataclass
+class ReferenceBlock:
+    """One Ref2VA reference with its latent geometry resolved, in packed order.
+
+    ``kind`` is ``"image"``, ``"video"`` or ``"audio"``. ``num_audio_latents`` is the number of
+    audio latents per stereo channel: the clip for an audio reference, the soundtrack for a
+    video reference (0 when it has none), always 0 for a picture.
+    """
+
+    kind: str
+    num_latent_frames: int = 1
+    latent_height: int = 0
+    latent_width: int = 0
+    num_audio_latents: int = 0
+
+    def num_video_rows(self, patch_size: tuple[int, int, int]) -> int:
+        if self.kind == "audio":
+            return 0
+        _, ph, pw = patch_size
+        return self.num_latent_frames * (self.latent_height // ph) * (self.latent_width // pw)
+
+
+@dataclass
+class TimelineCondition:
+    """A condition pinned onto the generated clip's own timeline.
+
+    ``start`` is the rotary offset from the target origin where the block begins. Video rows
+    (``num_latent_frames`` latent frames on the target's spatial grid) follow the target's own
+    temporal grid from there, so ``start = 5/3 * f`` puts the block's first latent frame on
+    pixel frame ``f``; audio rows (``num_audio_latents`` per channel) advance one unit per latent.
+    """
+
+    start: float
+    num_latent_frames: int = 0
+    num_audio_latents: int = 0
+
+
+def reference_image_size(
+    width: int, height: int, canvas_width: int, canvas_height: int, mode: str = "match"
+) -> tuple[int, int]:
+    """``(height, width)`` a reference picture is encoded at.
+
+    ``"match"`` scales it down (never up), aspect kept, to the canvas's pixel area; ``"max"``
+    down to a 2048-pixel short edge. Both axes are then rounded to a multiple of 32 on their own.
+    """
+    if width <= 0 or height <= 0:
+        raise ValueError(f"A reference picture must have a positive size, got {width}x{height}.")
+    if width > 4 * height or height > 4 * width:
+        raise ValueError(f"A reference picture must be within 1:4 and 4:1, got {width}x{height}.")
+    if mode == "match":
+        scale = min(1.0, ((canvas_width * canvas_height) / (width * height)) ** 0.5)
+    elif mode == "max":
+        scale = min(1.0, REFERENCE_IMAGE_SHORT_EDGE / min(width, height))
+    else:
+        raise ValueError(f"reference picture size must be one of {REFERENCE_IMAGE_SIZES}, got {mode!r}")
+    m = CANVAS_MULTIPLE
+    return max(m, round(height * scale / m) * m), max(m, round(width * scale / m) * m)
+
+
+def _frame_grid(latent_height: int, latent_width: int, patch_size: tuple[int, int, int]):
+    """The ``(h, w)`` rotary coordinates of one latent frame, and the width axis they came from."""
+    _, ph, pw = patch_size
+    sqrt_area = np.sqrt(latent_height * latent_width)
+    height_grid = _spatial_position_grid(latent_height, ph, sqrt_area)
+    width_grid = _spatial_position_grid(latent_width, pw, sqrt_area)
+    hh, ww = np.meshgrid(height_grid, width_grid, indexing="ij")
+    return np.stack([hh.reshape(-1), ww.reshape(-1)], axis=-1), width_grid
+
+
+def _video_span(num_latent_frames: int) -> float:
+    """Rotary time a video block advances the clock by, summed sequentially (as the reference
+    does at this call site — not pairwise like :func:`_temporal_position_span`)."""
+    return sum(
+        _ROPE_FRAME_RESCALE * _ROPE_FRAMES_PER_LATENT[i % len(_ROPE_FRAMES_PER_LATENT)]
+        for i in range(num_latent_frames)
+    )
+
+
+def _audio_positions(num_audio_latents: int, time: float, width_grid: np.ndarray) -> np.ndarray:
+    """Channel-major stereo audio rows from ``time``: no height coordinate, width pinned to the
+    two extremes of ``width_grid``."""
+    rows = np.zeros((num_audio_latents * AUDIO_CHANNELS, 3), dtype=np.float64)
+    rows[:, 0] = np.tile(time + np.arange(num_audio_latents, dtype=np.float64), AUDIO_CHANNELS)
+    rows[:num_audio_latents, 2] = float(width_grid[0])
+    rows[num_audio_latents:, 2] = float(width_grid[-1])
+    return rows
+
+
+def _video_positions(num_latent_frames: int, frame_grid: np.ndarray, origin: float) -> np.ndarray:
+    rows = np.empty((num_latent_frames, frame_grid.shape[0], 3), dtype=np.float64)
+    rows[:, :, 0] = _temporal_position_grid(num_latent_frames, origin)[:, None]
+    rows[:, :, 1:] = frame_grid[None]
+    return rows.reshape(-1, 3)
+
+
+def build_ref2va_packed_sequence(
+    text_token_tags: np.ndarray | list[int],
+    references: list[ReferenceBlock],
+    num_latent_frames: int,
+    latent_height: int,
+    latent_width: int,
+    num_audio_latents: int,
+    patch_size: tuple[int, int, int],
+    timeline: tuple[TimelineCondition, ...] = (),
+) -> PackedSequence:
+    """Build ``[text | timeline conditions | references | target audio | target video]``.
+
+    ``video_indices`` lists every video-tagged row in sequence order (conditions first, the
+    target last) and ``audio_indices`` the same for audio, so condition rows are concatenated in
+    that order ahead of the generated rows.
+    """
+    text_tags = np.asarray(text_token_tags, dtype=np.int64)
+    num_text = int(text_tags.shape[0])
+    target_frame, target_width_grid = _frame_grid(latent_height, latent_width, patch_size)
+
+    positions = [np.zeros((num_text, 3), dtype=np.float64)]
+    positions[0][:, 0] = np.arange(num_text, dtype=np.float64)
+    video_rows: list[np.ndarray] = []
+    audio_rows: list[np.ndarray] = []
+    row = num_text
+
+    def put(block: np.ndarray, into: list[np.ndarray]) -> None:
+        nonlocal row
+        positions.append(block)
+        into.append(np.arange(row, row + block.shape[0]))
+        row += block.shape[0]
+
+    # The target origin sits after every reference's span; timeline conditions hang off it.
+    origin = float(num_text)
+    for reference in references:
+        if reference.kind == "image":
+            origin += 1.0
+        elif reference.kind == "audio":
+            origin += float(reference.num_audio_latents)
+        elif reference.kind == "video":
+            origin += max(float(reference.num_audio_latents), _video_span(reference.num_latent_frames))
+        else:
+            raise ValueError(f"A reference must be an 'image', a 'video' or an 'audio', got {reference.kind!r}.")
+
+    for condition in timeline:
+        time = origin + float(condition.start)
+        if condition.num_latent_frames:
+            put(_video_positions(condition.num_latent_frames, target_frame, time), video_rows)
+        if condition.num_audio_latents:
+            put(_audio_positions(condition.num_audio_latents, time, target_width_grid), audio_rows)
+
+    cursor = float(num_text)
+    for reference in references:
+        if reference.kind == "image":
+            frame, _ = _frame_grid(reference.latent_height, reference.latent_width, patch_size)
+            block = np.empty((frame.shape[0], 3), dtype=np.float64)
+            block[:, 0] = cursor
+            block[:, 1:] = frame
+            put(block, video_rows)
+            # a picture is one frame and takes one integer rotary slot, not a latent frame's 5/3
+            cursor += 1.0
+        elif reference.kind == "audio":
+            if reference.num_audio_latents:
+                put(_audio_positions(reference.num_audio_latents, cursor, target_width_grid), audio_rows)
+            cursor += float(reference.num_audio_latents)
+        else:
+            # a video's soundtrack is packed right before its frames and shares their origin
+            frame, width_grid = _frame_grid(reference.latent_height, reference.latent_width, patch_size)
+            if reference.num_audio_latents:
+                put(_audio_positions(reference.num_audio_latents, cursor, width_grid), audio_rows)
+            put(_video_positions(reference.num_latent_frames, frame, cursor), video_rows)
+            cursor += max(float(reference.num_audio_latents), _video_span(reference.num_latent_frames))
+
+    num_condition_video = sum(len(r) for r in video_rows)
+    num_condition_audio = sum(len(r) for r in audio_rows)
+    put(_audio_positions(num_audio_latents, cursor, target_width_grid), audio_rows)
+    put(_video_positions(num_latent_frames, target_frame, cursor), video_rows)
+
+    seq_len = row
+    position_ids = np.concatenate(positions)
+    video_idx = np.concatenate(video_rows)
+    audio_idx = np.concatenate(audio_rows)
+    text_idx = np.arange(num_text)
+    tags = np.empty(seq_len, dtype=np.int64)
+    tags[text_idx] = text_tags
+    tags[audio_idx] = TAG_AUDIO
+    tags[video_idx] = TAG_VIDEO
+
+    return PackedSequence(
+        sequence_length=seq_len,
+        position_ids=mx.array(position_ids.astype(np.float32)),
+        token_tags=mx.array(tags.astype(np.int32)),
+        video_indices=mx.array(video_idx.astype(np.int32)),
+        audio_indices=mx.array(audio_idx.astype(np.int32)),
+        text_indices=mx.array(text_idx.astype(np.int32)),
+        num_condition_video_rows=num_condition_video,
+        num_condition_audio_rows=num_condition_audio,
+    )
+
+
+def motion_context_conditions(context_frames: int, context_audio_latents: int) -> tuple[TimelineCondition, ...]:
+    """Timeline placement for continuing a clip from its tail.
+
+    The tail's last ``context_frames`` pixel frames (a ``17n + 5`` run) are pinned at the head of
+    the new clip, on the same rotary times as its first latent frames, and the tail's audio window
+    of ``context_audio_latents`` latents *ends* where those frames end, so the model continues the
+    sound that already played rather than starting a new take. The end is snapped to the integer
+    grid the generated audio rows sit on.
+    """
+    if context_frames % FRAMES_PER_CHUNK != LATENTS_PER_CHUNK:
+        raise ValueError(f"a pinned run must be 17 * n + 5 frames, got {context_frames}")
+    conditions = [TimelineCondition(start=0.0, num_latent_frames=video_latent_num_frames(context_frames))]
+    if context_audio_latents:
+        end = round(_ROPE_FRAME_RESCALE * context_frames)
+        conditions.append(
+            TimelineCondition(start=float(end - context_audio_latents), num_audio_latents=context_audio_latents)
+        )
+    return tuple(conditions)

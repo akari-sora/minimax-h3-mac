@@ -347,6 +347,57 @@ class MiniMaxH3TextEncoder:
             vision_inputs,
         )
 
+    def build_reference_request(self, prompt: str, references: list):
+        """H3's presentation of a Ref2VA request, in packed order.
+
+        ``references`` holds one ``(kind, image, has_audio)`` per reference. A picture is
+        ``"<Picture i>: "`` plus its vision block; an audio clip is ``"<Audio j>: "`` alone (a
+        waveform never reaches the conditioner). Labels are numbered per kind. The prompt follows
+        verbatim. Returns what :meth:`build_request` returns.
+        """
+        if not isinstance(prompt, str):
+            raise ValueError(f"`prompt` must be a single string, got {type(prompt).__name__}.")
+        images = [image for kind, image, _ in references if kind == "image"]
+        token_counts: list[int] = []
+        vision_inputs = None
+        if images:
+            vision = self.image_processor(images=images, return_tensors="np")
+            grid_thw = np.asarray(vision["image_grid_thw"])
+            merge = self.image_processor.merge_size**2
+            token_counts = [int(grid.prod()) // merge for grid in grid_thw]
+            vision_inputs = (np.asarray(vision["pixel_values"]), grid_thw)
+
+        start = self.tokenizer.convert_tokens_to_ids("<|vision_start|>")
+        pad = self.tokenizer.convert_tokens_to_ids("<|image_pad|>")
+        end = self.tokenizer.convert_tokens_to_ids("<|vision_end|>")
+        token_ids: list[int] = []
+        token_tags: list[int] = []
+
+        def text(value: str) -> None:
+            ids = self.tokenizer(value, add_special_tokens=False)["input_ids"]
+            token_ids.extend(ids)
+            token_tags.extend([TAG_TEXT] * len(ids))
+
+        counts = {"image": 0, "audio": 0}
+        for kind, _, has_audio in references:
+            if has_audio:
+                counts["audio"] += 1
+                text(f"<Audio {counts['audio']}>: ")
+            if kind == "image":
+                counts["image"] += 1
+                text(f"<Picture {counts['image']}>: ")
+                ids = [start] + [pad] * token_counts[counts["image"] - 1] + [end]
+                token_ids.extend(ids)
+                token_tags.extend([TAG_VIDEO] * len(ids))
+            elif kind != "audio":
+                raise ValueError(f"reference kind {kind!r} is not supported by this encoder")
+        text(prompt)
+        return (
+            mx.array(np.array([token_ids], dtype=np.int32)),
+            np.array(token_tags, dtype=np.int64),
+            vision_inputs,
+        )
+
     # -- forward ---------------------------------------------------------------------------
 
     def _load_stream_tensor(self, key: str) -> mx.array:
@@ -509,11 +560,22 @@ class MiniMaxH3TextEncoder:
         # No `model.norm(h)`: H3 conditions on the unnormalized state.
         return h
 
-    def encode(self, prompt: str, images: list | None = None) -> tuple[mx.array, np.ndarray]:
-        """Encode a request into ``((1, num_text_tokens, 5120), (num_text_tokens,))``."""
+    def encode(
+        self, prompt: str, images: list | None = None, references: list | None = None
+    ) -> tuple[mx.array, np.ndarray]:
+        """Encode a request into ``((1, num_text_tokens, 5120), (num_text_tokens,))``.
+
+        ``images`` are FL2VA keyframes; ``references`` a Ref2VA request (see
+        :meth:`build_reference_request`). Not both.
+        """
         from mlx_vlm.models.qwen3_vl.language import LanguageModel
 
-        input_ids, token_tags, vision_inputs = self.build_request(prompt, images)
+        if references is not None:
+            if images:
+                raise ValueError("pass keyframe `images` or Ref2VA `references`, not both")
+            input_ids, token_tags, vision_inputs = self.build_reference_request(prompt, references)
+        else:
+            input_ids, token_tags, vision_inputs = self.build_request(prompt, images)
 
         inputs_embeds = None
         visual_pos_masks = None

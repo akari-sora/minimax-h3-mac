@@ -1,0 +1,74 @@
+"""Reading reference audio and a clip's tail with ffmpeg, for Ref2VA and clip continuation.
+
+The engine has no audio or video decoder of its own; ffmpeg (the one used for muxing) decodes,
+resamples and scales, and hands over raw samples / frames on a pipe.
+"""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+import numpy as np
+
+from .media import _resolve_executable
+
+FPS = 24
+
+
+def _ffmpeg(explicit: str | Path | None) -> str:
+    return _resolve_executable("ffmpeg", explicit, env_var="MINIMAX_H3_FFMPEG")
+
+
+def decode_audio(path: str | Path, sample_rate: int, ffmpeg: str | Path | None = None) -> np.ndarray:
+    """A file's first audio stream as a ``(2, samples)`` float32 waveform at ``sample_rate``."""
+    cmd = [_ffmpeg(ffmpeg), "-v", "error", "-i", str(path), "-map", "0:a:0", "-ac", "2", "-ar", str(sample_rate),
+           "-f", "f32le", "-"]
+    proc = subprocess.run(cmd, capture_output=True)
+    if proc.returncode != 0:
+        raise RuntimeError(f"ffmpeg could not decode audio from {path}: {proc.stderr.decode()[:300]}")
+    samples = np.frombuffer(proc.stdout, dtype=np.float32)
+    if samples.size < 2:
+        raise ValueError(f"no audio samples in {path}")
+    return samples[: samples.size // 2 * 2].reshape(-1, 2).T.copy()
+
+
+def has_audio(path: str | Path, ffmpeg: str | Path | None = None) -> bool:
+    head = subprocess.run([_ffmpeg(ffmpeg), "-hide_banner", "-i", str(path)], capture_output=True, text=True).stderr
+    return "Audio:" in head
+
+
+def decode_clip_tail(
+    path: str | Path,
+    width: int,
+    height: int,
+    num_frames: int,
+    audio_seconds: float,
+    sample_rate: int,
+    ffmpeg: str | Path | None = None,
+) -> tuple[np.ndarray, np.ndarray | None]:
+    """The last ``num_frames`` frames of a clip at 24 fps on a ``width x height`` canvas, and the
+    last ``audio_seconds`` of its sound ending at the same instant (``None`` without a soundtrack).
+
+    The soundtrack is cut or padded to the picture's length first, so both windows end together.
+    """
+    cmd = [_ffmpeg(ffmpeg), "-v", "error", "-i", str(path), "-map", "0:v:0",
+           "-vf", f"fps={FPS},scale={width}:{height}:flags=lanczos", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]
+    proc = subprocess.run(cmd, capture_output=True)
+    if proc.returncode != 0:
+        raise RuntimeError(f"ffmpeg could not decode frames from {path}: {proc.stderr.decode()[:300]}")
+    frame_bytes = width * height * 3
+    total = len(proc.stdout) // frame_bytes
+    if total < num_frames:
+        raise ValueError(f"{path} has {total} frames at {FPS} fps, fewer than the {num_frames} to pin")
+    frames = np.frombuffer(proc.stdout[: total * frame_bytes], dtype=np.uint8).reshape(total, height, width, 3)
+    frames = frames[total - num_frames:].copy()
+    if not audio_seconds or not has_audio(path, ffmpeg):
+        return frames, None
+    wave = decode_audio(path, sample_rate, ffmpeg)
+    length = int(round(total / FPS * sample_rate))
+    if wave.shape[1] < length:
+        wave = np.pad(wave, ((0, 0), (0, length - wave.shape[1])))
+    wave = wave[:, :length]
+    want = int(round(audio_seconds * sample_rate))
+    return frames, wave[:, max(0, length - want):].copy()

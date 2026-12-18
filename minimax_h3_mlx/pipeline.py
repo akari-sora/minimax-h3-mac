@@ -40,6 +40,7 @@ from .packing import (
     align_num_frames,
     audio_latent_num_frames,
     build_packed_sequence,
+    build_ref2va_packed_sequence,
     build_row_timesteps,
     patchify_video_latents,
     resolve_canvas_size,
@@ -456,6 +457,146 @@ class MiniMaxH3Pipeline:
             rows.append(patchify_video_latents(normalized, self._dit_config.patch_size))
         return mx.concatenate(rows)
 
+    # -- Ref2VA references and timeline conditions ---------------------------------------------
+
+    def _encode_visual(self, frames: np.ndarray) -> tuple[mx.array, tuple[int, int, int]]:
+        """Encode uint8 ``(F, H, W, 3)`` pixels the way the reference conditions on them.
+
+        One frame goes through the spatial encoder alone; a run of ``17n + 5`` frames through the
+        temporal chunking. The posterior is sampled under its own seed-42 draw (a fresh one per
+        block, as the reference does per reference) and rounded through float16 before
+        normalisation. Returns the patchified rows and ``(latent_frames, latent_h, latent_w)``.
+        """
+        from .packing import KEYFRAME_ENCODE_SEED
+
+        cfg = self._video_config
+        latents_mean = mx.array(np.array(cfg.latents_mean, np.float32)).reshape(1, -1, 1, 1, 1)
+        latents_std = mx.array(np.array(cfg.latents_std, np.float32)).reshape(1, -1, 1, 1, 1)
+        pixel_mean = np.array(PIXEL_MEAN, np.float32)
+        pixel_std = np.array(PIXEL_STD, np.float32)
+        pixels = (np.asarray(frames, dtype=np.float32) / 255.0 - pixel_mean) / pixel_std  # (F, H, W, 3)
+        x = mx.array(pixels)[None]  # channels-last (1, F, H, W, 3)
+        if x.shape[1] == 1:
+            moments = self.video_vae._encode_clip(x)
+        else:
+            moments = self.video_vae.encode(x.transpose(0, 4, 1, 2, 3)).transpose(0, 2, 3, 4, 1)
+        channels = cfg.latent_channels
+        mean, logvar = moments[..., :channels], moments[..., channels:]
+        std = mx.exp(0.5 * mx.clip(logvar, -30.0, 20.0))
+        mx.random.seed(KEYFRAME_ENCODE_SEED)
+        latent = mean + std * mx.random.normal(mean.shape)
+        latent = latent.transpose(0, 4, 1, 2, 3).astype(mx.float16).astype(mx.float32)
+        rows = patchify_video_latents((latent - latents_mean) / latents_std, self._dit_config.patch_size)
+        mx.eval(rows)
+        return rows, (latent.shape[2], latent.shape[3], latent.shape[4])
+
+    def _encode_audio_condition(self, waveform: np.ndarray) -> tuple[mx.array, int]:
+        """Encode a stereo ``(2, samples)`` waveform at the audio VAE's rate into channel-major
+        conditioning rows (posterior mean, normalised). Returns the rows and the latents per channel."""
+        cfg = self._audio_config
+        mean, _ = self.audio_vae.encode(mx.array(np.asarray(waveform, np.float32)[:, None, :]))
+        latents = mean.transpose(0, 2, 1)  # (2, T, C)
+        lat_mean = mx.array(np.array(cfg.latents_mean, np.float32)).reshape(1, 1, -1)
+        lat_std = mx.array(np.array(cfg.latents_std, np.float32)).reshape(1, 1, -1)
+        rows = ((latents - lat_mean) / lat_std).reshape(-1, latents.shape[-1]).astype(mx.float32)
+        mx.eval(rows)
+        return rows, int(latents.shape[1])
+
+    def _prepare_references(self, references, height, width, num_frames, ref_image_size):
+        """Resolve the request's references into packed order: pictures at their own size
+        (``ref_image_size``), audio as a stereo waveform at the audio VAE's rate cut to the clip."""
+        from PIL import Image
+
+        from .packing import (
+            MAX_REFERENCE_AUDIOS,
+            MAX_REFERENCE_IMAGES,
+            MAX_REFERENCES,
+            reference_image_size,
+        )
+
+        kinds = [ref.get("kind") for ref in references]
+        if len(kinds) > MAX_REFERENCES or kinds.count("image") > MAX_REFERENCE_IMAGES or (
+            kinds.count("audio") > MAX_REFERENCE_AUDIOS
+        ):
+            raise ValueError("Ref2VA takes at most 9 pictures and 3 audio clips, 12 references in total")
+        if kinds and set(kinds) == {"audio"}:
+            raise ValueError("an audio reference needs at least one picture reference next to it")
+        rate = self._audio_config.sampling_rate
+        max_samples = int(num_frames / FPS * rate)
+        prepared = []
+        for ref in references:
+            kind = ref.get("kind")
+            if kind == "image":
+                image = ref["image"].convert("RGB")
+                ref_h, ref_w = reference_image_size(image.size[0], image.size[1], width, height, ref_image_size)
+                if image.size != (ref_w, ref_h):
+                    image = image.resize((ref_w, ref_h), Image.Resampling.LANCZOS)
+                prepared.append({"kind": "image", "image": image, "waveform": None})
+            elif kind == "audio":
+                if int(ref.get("sample_rate", rate)) != rate:
+                    raise ValueError(f"reference audio must be at {rate} Hz, got {ref.get('sample_rate')}")
+                wave = np.asarray(ref["waveform"], np.float32)
+                if wave.ndim == 1:
+                    wave = wave[None]
+                if wave.shape[0] == 1:
+                    wave = np.repeat(wave, AUDIO_CHANNELS, axis=0)
+                if wave.shape[0] != AUDIO_CHANNELS or wave.shape[1] == 0:
+                    raise ValueError(f"reference audio must be a mono or stereo waveform, got {wave.shape}")
+                prepared.append({"kind": "audio", "image": None, "waveform": wave[:, :max_samples]})
+            else:
+                raise ValueError(f"unsupported reference kind {kind!r} (pictures and audio clips)")
+        return prepared
+
+    def _encode_conditions(self, prepared, motion_context, timeline):
+        """VAE-encode references and the motion-context tail into rows in packed order:
+        timeline video, timeline audio, then the references. Loads and drops each VAE when the
+        pipeline runs low-memory."""
+        from .load import load_audio_vae, load_video_vae
+        from .packing import ReferenceBlock
+
+        video_rows, audio_rows, blocks = [], [], []
+        needs_video = (motion_context is not None) or any(r["kind"] == "image" for r in prepared)
+        needs_audio = any(r["waveform"] is not None for r in prepared) or (
+            motion_context is not None and motion_context.get("waveform") is not None
+        )
+        if needs_video:
+            if self._low_memory:
+                self.video_vae = load_video_vae(self._checkpoint_root / "video_vae", encoder_only=True)
+            if motion_context is not None:
+                rows, _ = self._encode_visual(motion_context["frames"])
+                video_rows.append(rows)
+            encoded = {}
+            for index, ref in enumerate(prepared):
+                if ref["kind"] == "image":
+                    encoded[index] = self._encode_visual(np.asarray(ref["image"], dtype=np.uint8)[None])
+            if self._low_memory:
+                self._release_component("video_vae")
+        else:
+            encoded = {}
+        audio_encoded = {}
+        if needs_audio:
+            if self._low_memory:
+                self.audio_vae = load_audio_vae(self._checkpoint_root / "audio_vae")
+            if motion_context is not None and motion_context.get("waveform") is not None:
+                rows, _ = self._encode_audio_condition(motion_context["waveform"])
+                audio_rows.append(rows)
+            for index, ref in enumerate(prepared):
+                if ref["waveform"] is not None:
+                    audio_encoded[index] = self._encode_audio_condition(ref["waveform"])
+            if self._low_memory:
+                self._release_component("audio_vae")
+        for index, ref in enumerate(prepared):
+            if ref["kind"] == "image":
+                rows, (lf, lh, lw) = encoded[index]
+                video_rows.append(rows)
+                blocks.append(ReferenceBlock("image", lf, lh, lw))
+            else:
+                rows, n = audio_encoded[index]
+                audio_rows.append(rows)
+                blocks.append(ReferenceBlock("audio", num_audio_latents=n))
+        host = lambda rows: mx.array(np.array(mx.concatenate(rows)), dtype=mx.float32) if rows else None
+        return host(video_rows), host(audio_rows), blocks
+
     # -- generation ---------------------------------------------------------------------------
 
     def __call__(
@@ -472,6 +613,9 @@ class MiniMaxH3Pipeline:
         drop_adaln: bool = True,
         block_cache_config: BlockCacheConfig | None = None,
         cache_text_conditioning: bool = False,
+        references: list | None = None,
+        ref_image_size: str = "match",
+        motion_context: dict | None = None,
         verbose: bool = True,
     ) -> GenerationResult:
         """Generate a clip.
@@ -485,8 +629,40 @@ class MiniMaxH3Pipeline:
                 off-distribution — useful for exercising the pipeline, not for quality.
             cache_text_conditioning: disabled-by-default candidate that precomputes the refined
                 text stream once and reuses it for every denoising DiT call.
+            references: Ref2VA references in packed order (needs the Ref2VA transformer), each
+                ``{"kind": "image", "image": PIL.Image}`` (EXIF-transposed) or
+                ``{"kind": "audio", "waveform": (channels, samples), "sample_rate": int}`` at the
+                audio VAE's rate. Pictures are labelled ``<Picture i>``, audio ``<Audio j>``.
+            ref_image_size: ``"match"`` (default, ComfyUI's) scales a picture down to the canvas
+                area; ``"max"`` keeps up to a 2048-pixel short edge (several times more rows).
+            motion_context: continue an earlier clip: ``{"frames": uint8 (n, H, W, 3)`` — its last
+                ``17k + 5`` frames at this canvas — ``"waveform": (2, samples) or None`` — its
+                audio ending at the same instant, at the audio VAE's rate}. The frames are pinned
+                at the head of this clip and the audio window ends where they end; the head is cut
+                off the result, so the returned clip is the continuation alone.
         """
         run_started = time.perf_counter()
+        conditioned = references is not None or motion_context is not None
+        if conditioned and images:
+            raise ValueError("keyframe `images` cannot be combined with Ref2VA references or a motion context")
+        prepared_refs, timeline, ref_presentation = [], (), None
+        if conditioned:
+            from .packing import motion_context_conditions
+
+            if height is None or width is None:
+                height, width = resolve_canvas_size(*aspect)
+            planned_frames = align_num_frames(int(round(duration_seconds * FPS)))
+            prepared_refs = self._prepare_references(references or [], height, width, planned_frames, ref_image_size)
+            ref_presentation = [(r["kind"], r["image"], r["waveform"] is not None) for r in prepared_refs]
+            if motion_context is not None:
+                context_frames = int(np.asarray(motion_context["frames"]).shape[0])
+                if np.asarray(motion_context["frames"]).shape[1:3] != (height, width):
+                    raise ValueError("motion-context frames must already be on the canvas")
+                if context_frames >= planned_frames:
+                    raise ValueError("the pinned head must be shorter than the clip")
+                wave = motion_context.get("waveform")
+                audio_latents = 0 if wave is None else int(np.asarray(wave).shape[-1]) // self._audio_config.hop_length
+                timeline = motion_context_conditions(context_frames, audio_latents)
 
         if images:
             # As in the reference (before_encoder: keyframes "already prepared onto the target canvas"): the first
@@ -508,7 +684,7 @@ class MiniMaxH3Pipeline:
                 "load_overhead",
                 lambda: MiniMaxH3TextEncoder(
                     self._text_encoder_path,
-                    load_vision=bool(images),
+                    load_vision=bool(images) or any(r[0] == "image" for r in ref_presentation or ()),
                     verbose=verbose,
                     tokenizer_dir=self._checkpoint_root / "tokenizer",
                     processor_dir=self._checkpoint_root / "processor",
@@ -522,8 +698,10 @@ class MiniMaxH3Pipeline:
         prompt_embeds, text_token_tags = profiled_call(
             "pipeline.text_encoder_encode",
             "text_conditioning",
-            lambda: self.text_encoder.encode(prompt, images),
-            metadata={"has_images": bool(images)},
+            (lambda: self.text_encoder.encode(prompt, references=ref_presentation))
+            if conditioned
+            else (lambda: self.text_encoder.encode(prompt, images)),
+            metadata={"has_images": bool(images), "references": len(prepared_refs)},
         )
         if self._low_memory:
             prompt_embeds = detach_bfloat16(prompt_embeds)
@@ -548,6 +726,15 @@ class MiniMaxH3Pipeline:
                 )
                 early_condition_rows = mx.array(np.array(early_condition_rows), dtype=mx.float32)
                 self._release_component("video_vae")
+            if conditioned:
+                # references and the motion-context tail are encoded now, while nothing else is
+                # resident; the DiT is loaded after
+                early_conditions = profiled_call(
+                    "pipeline.encode_references",
+                    "conditioning_encode",
+                    lambda: self._encode_conditions(prepared_refs, motion_context, timeline),
+                    eval_output=False,
+                )
 
             from .streaming import load_streaming_dit
 
@@ -586,15 +773,33 @@ class MiniMaxH3Pipeline:
         num_audio_latents = audio_latent_num_frames(num_frames)
         patch_size = self._dit_config.patch_size
 
-        layout = build_packed_sequence(
-            text_token_tags,
-            num_latent_frames,
-            latent_height,
-            latent_width,
-            num_audio_latents,
-            patch_size,
-            keyframe_anchors,
-        )
+        audio_condition_rows = None
+        if conditioned:
+            if not self._low_memory:
+                early_conditions = self._encode_conditions(prepared_refs, motion_context, timeline)
+            ref_condition_rows, audio_condition_rows, reference_blocks = early_conditions
+            layout = build_ref2va_packed_sequence(
+                text_token_tags,
+                reference_blocks,
+                num_latent_frames,
+                latent_height,
+                latent_width,
+                num_audio_latents,
+                patch_size,
+                timeline,
+            )
+            if layout.num_condition_audio_rows != (0 if audio_condition_rows is None else audio_condition_rows.shape[0]):
+                raise RuntimeError("audio condition rows do not match the packed layout")
+        else:
+            layout = build_packed_sequence(
+                text_token_tags,
+                num_latent_frames,
+                latent_height,
+                latent_width,
+                num_audio_latents,
+                patch_size,
+                keyframe_anchors,
+            )
         if verbose:
             print(f"canvas {width}x{height}, {num_frames} frames ({num_latent_frames} latent), "
                   f"{num_audio_latents} audio latents")
@@ -603,7 +808,11 @@ class MiniMaxH3Pipeline:
 
         # 3. Keyframe conditioning rows, encoded before any request noise is drawn.
         condition_rows = None
-        if images and self._low_memory:
+        if conditioned:
+            condition_rows = ref_condition_rows
+            if layout.num_condition_video_rows != (0 if condition_rows is None else condition_rows.shape[0]):
+                raise RuntimeError("video condition rows do not match the packed layout")
+        elif images and self._low_memory:
             condition_rows = early_condition_rows  # encoded above, before the DiT was loaded
         elif images:
             condition_rows = profiled_call(
@@ -631,6 +840,9 @@ class MiniMaxH3Pipeline:
         ).astype(mx.float32)
         if condition_rows is not None:
             video_rows = mx.concatenate([condition_rows, video_rows])
+        if audio_condition_rows is not None:
+            # reference / context audio rides along clean (t = 1.0) and is never written back
+            audio_rows = mx.concatenate([audio_condition_rows, audio_rows])
 
         # 5. Two schedules over one shared forward.
         video_sched, audio_sched = self._build_schedules(num_inference_steps)
@@ -785,6 +997,14 @@ class MiniMaxH3Pipeline:
                 lambda: self._decode_audio(audio_rows[n_cond_a:], num_audio_latents),
                 eval_output=False,
             )
+        if motion_context is not None:
+            # the pinned head is the earlier clip's tail, redrawn: cut it off picture and sound
+            # together, so the result starts on the first new frame and stays in sync
+            head = int(np.asarray(motion_context["frames"]).shape[0])
+            rate = self._audio_config.sampling_rate
+            video = video[head:]
+            audio = audio[:, int(round(head / FPS * rate)):]
+            audio = audio[:, : int(round(video.shape[0] / FPS * rate))]
         total = time.perf_counter() - run_started
         return GenerationResult(
             video=video,

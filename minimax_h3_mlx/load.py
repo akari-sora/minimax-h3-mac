@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 
 import mlx.core as mx
+import mlx.nn as nn
 from mlx.utils import tree_flatten, tree_unflatten
 
 from .config import DiTConfig
@@ -172,12 +173,17 @@ def read_video_vae_config(model_dir: str | Path):
     )
 
 
-def load_video_vae(model_dir: str | Path, strict: bool = True, dtype: mx.Dtype | None = None):
+def load_video_vae(
+    model_dir: str | Path, strict: bool = True, dtype: mx.Dtype | None = None, encoder_only: bool = False
+):
     """Load the video VAE from a released ``video_vae/`` directory.
 
     The weights live in ``source/model.safetensors`` under the original CompVis-style names, which
     the port reproduces. Only the convolution weights move: torch stores
     ``(C_out, C_in, kD, kH, kW)`` and MLX wants ``(C_out, kD, kH, kW, C_in)``.
+
+    ``encoder_only`` leaves the ViT decoder out (9.7 GB of the 10.4 GB of float32 weights): enough to
+    encode conditioning, which never decodes.
     """
     from .video_vae import VideoVAE, VideoVAEConfig
 
@@ -207,6 +213,9 @@ def load_video_vae(model_dir: str | Path, strict: bool = True, dtype: mx.Dtype |
         latents_std=tuple(wrapper.get("latents_std", ())),
     )
     model = VideoVAE(config)
+    if encoder_only:
+        # drop the decoder before anything is evaluated: its freshly initialised parameters are never materialized
+        model.decoder = nn.Module()
     expected = {key for key, _ in tree_flatten(model.parameters())}
 
     weights: dict[str, mx.array] = {}
@@ -216,7 +225,7 @@ def load_video_vae(model_dir: str | Path, strict: bool = True, dtype: mx.Dtype |
         # pop: once a cast copy is evaluated nothing may still hold its float32 source
         tensor = arrays.pop(key)
         # An all-zero buffer of the masked-autoencoding objective; the decoder never reads it.
-        if key == "decoder.mask_token":
+        if key == "decoder.mask_token" or (encoder_only and key.startswith("decoder.")):
             continue
         if key not in expected:
             unexpected.append(key)
