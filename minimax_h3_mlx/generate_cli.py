@@ -440,6 +440,10 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--video-vae-tight-tiles", action="store_true",
+        help="experimental decoder-only tile fitting with the same tile count and minimum overlap",
+    )
+    parser.add_argument(
         "--video-vae-decode-overlap", type=int, default=None, metavar="PIXELS",
         help="experimental decoder tile overlap in pixels, a multiple of 16 from 16 to 240 (default 64)",
     )
@@ -706,6 +710,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             video_vae_fast_qk_norm=args.video_vae_fast_qk_norm,
             video_vae_rope_cache=args.video_vae_rope_cache,
             video_vae_decode_overlap=args.video_vae_decode_overlap,
+            video_vae_tight_tiles=args.video_vae_tight_tiles,
             video_vae_decoder=args.video_vae_decoder,
             audio_loudness_lufs=args.audio_loudness_lufs,
             audio_true_peak_db=args.audio_true_peak_db,

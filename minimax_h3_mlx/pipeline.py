@@ -166,6 +166,7 @@ class MiniMaxH3Pipeline:
         self._video_vae_fast_qk_norm = False
         self._video_vae_rope_cache = False
         self._video_vae_decode_overlap = None
+        self._video_vae_tight_tiles = False
         self._video_vae_decoder_path: Path | None = None
         self._audio_loudness_lufs: float | None = None
         self._audio_true_peak_db = -1.0
@@ -203,6 +204,7 @@ class MiniMaxH3Pipeline:
         audio_true_peak_db: float = -1.0,
         vision_encoder_dir: str | Path | None = None,
         verbose: bool = True,
+        video_vae_tight_tiles: bool = False,
     ) -> "MiniMaxH3Pipeline":
         """Load a released ``FL2VA/`` (or ``Ref2VA/``) directory.
 
@@ -271,6 +273,7 @@ class MiniMaxH3Pipeline:
             pipeline._video_vae_fast_qk_norm = bool(video_vae_fast_qk_norm)
             pipeline._video_vae_rope_cache = bool(video_vae_rope_cache)
             pipeline._video_vae_decode_overlap = video_vae_decode_overlap
+            pipeline._video_vae_tight_tiles = bool(video_vae_tight_tiles)
             pipeline._video_vae_decoder_path = Path(video_vae_decoder) if video_vae_decoder else None
             pipeline._audio_loudness_lufs = audio_loudness_lufs
             pipeline._audio_true_peak_db = float(audio_true_peak_db)
@@ -344,6 +347,7 @@ class MiniMaxH3Pipeline:
         pipeline._video_vae_fast_qk_norm = bool(video_vae_fast_qk_norm)
         pipeline._video_vae_rope_cache = bool(video_vae_rope_cache)
         pipeline._video_vae_decode_overlap = video_vae_decode_overlap
+        pipeline._video_vae_tight_tiles = bool(video_vae_tight_tiles)
         pipeline._video_vae_decoder_path = decoder_path
         pipeline._audio_loudness_lufs = audio_loudness_lufs
         pipeline._audio_true_peak_db = float(audio_true_peak_db)
@@ -1408,8 +1412,12 @@ class MiniMaxH3Pipeline:
         # by np.array below, after it has been emptied, so the final assembly peaks as before.
         with decode_buffer_cache(self._video_vae_cache_mb), decoder_rope_cache(self._video_vae_rope_cache):
             decode_latents = latents.astype(self._video_vae_dtype)
-            decoded = (self.video_vae.decode(decode_latents) if self._video_vae_decode_overlap is None
-                       else self.video_vae.decode(decode_latents, decode_overlap=self._video_vae_decode_overlap))
+            tile_options = {}
+            if self._video_vae_decode_overlap is not None:
+                tile_options["decode_overlap"] = self._video_vae_decode_overlap
+            if self._video_vae_tight_tiles:
+                tile_options["tight_tiles"] = True
+            decoded = self.video_vae.decode(decode_latents, **tile_options)
         frames = np.array(decoded.astype(mx.float32))
         del decoded
         # The VAE decodes into ImageNet-normalized RGB over a [0, 1] base range.

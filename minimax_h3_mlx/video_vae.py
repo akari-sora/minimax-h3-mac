@@ -553,7 +553,7 @@ class VideoVAE(nn.Module):
 
     # -- tiling -----------------------------------------------------------------------------
 
-    def _split_tiles(self, length: int, tile_size: int, min_overlap: int):
+    def _split_tiles(self, length: int, tile_size: int, min_overlap: int, *, tight: bool = False):
         """Lay ``tile_size``-wide tiles over ``length`` pixels.
 
         The tile count is the smallest whose union covers ``length`` while keeping every overlap at
@@ -566,6 +566,11 @@ class VideoVAE(nn.Module):
         num_tiles = math.ceil(length / tile_size)
         while tile_size * num_tiles - min_overlap * (num_tiles - 1) - length < 0:
             num_tiles += 1
+        if tight:
+            # Keep the grid count and minimum context. Round the smallest uniform
+            # tile up to whole latent cells before distributing any remaining slack.
+            covered = length + min_overlap * (num_tiles - 1)
+            tile_size = math.ceil(covered / (num_tiles * ratio)) * ratio
         overlaps = [min_overlap] * (num_tiles - 1)
         remaining = tile_size * num_tiles - sum(overlaps) - length
         for i in range(remaining // ratio):
@@ -634,15 +639,15 @@ class VideoVAE(nn.Module):
         ratio = self.config.spatial_compression_ratio
         return self._stitch_tiles(rows, [o // ratio for o in y_ov], [o // ratio for o in x_ov], 2, 3)
 
-    def _decode_clip(self, z: mx.array, decode_overlap: int | None = None) -> mx.array:
+    def _decode_clip(self, z: mx.array, decode_overlap: int | None = None, *, tight_tiles: bool = False) -> mx.array:
         if not self.use_tiling:
             return self.decoder(self.post_quant_conv(z))
         ratio = self.config.spatial_compression_ratio
         h, w = z.shape[2] * ratio, z.shape[3] * ratio
         height_overlap = self.tile_sample_min_overlap_height if decode_overlap is None else decode_overlap
         width_overlap = self.tile_sample_min_overlap_width if decode_overlap is None else decode_overlap
-        y_idx, y_len, y_ov = self._split_tiles(h, self.tile_sample_min_height, height_overlap)
-        x_idx, x_len, x_ov = self._split_tiles(w, self.tile_sample_min_width, width_overlap)
+        y_idx, y_len, y_ov = self._split_tiles(h, self.tile_sample_min_height, height_overlap, tight=tight_tiles)
+        x_idx, x_len, x_ov = self._split_tiles(w, self.tile_sample_min_width, width_overlap, tight=tight_tiles)
 
         rows = []
         for i_pos, i_len in zip(y_idx, y_len):
@@ -688,7 +693,7 @@ class VideoVAE(nn.Module):
             moments = moments[:, : -self.config.token_drop]
         return moments.transpose(0, 4, 1, 2, 3)
 
-    def decode(self, z: mx.array, *, decode_overlap: int | None = None) -> mx.array:
+    def decode(self, z: mx.array, *, decode_overlap: int | None = None, tight_tiles: bool = False) -> mx.array:
         """Decode ``(B, latent_channels, F, H, W)`` latents into ``(B, C, F', H', W')`` pixels.
 
         Mirrors the chunking ``encode`` applied: ``token_drop`` removed the tail of every encoded
@@ -724,12 +729,16 @@ class VideoVAE(nn.Module):
             tail = mx.broadcast_to(z[:, -1:], (z.shape[0], pad_tokens, *z.shape[2:]))
             z = mx.concatenate([z, tail], axis=1)
 
+        tile_options = {}
+        if decode_overlap is not None:
+            tile_options["decode_overlap"] = decode_overlap
+        if tight_tiles:
+            tile_options["tight_tiles"] = True
         decoded, overlap = [], None
         for i in range(num_chunks):
             start = i * chunk_tokens
             chunk_latents = z[:, start : start + chunk_tokens + self.token_overlap]
-            clip = (self._decode_clip(chunk_latents) if decode_overlap is None
-                    else self._decode_clip(chunk_latents, decode_overlap=decode_overlap))
+            clip = self._decode_clip(chunk_latents, **tile_options)
             for j in range(int(token_drop > 0) + 1):
                 frame_start = j * chunk_num_frames
                 chunk = clip[:, frame_start : frame_start + chunk_num_frames]
