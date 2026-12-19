@@ -634,13 +634,15 @@ class VideoVAE(nn.Module):
         ratio = self.config.spatial_compression_ratio
         return self._stitch_tiles(rows, [o // ratio for o in y_ov], [o // ratio for o in x_ov], 2, 3)
 
-    def _decode_clip(self, z: mx.array) -> mx.array:
+    def _decode_clip(self, z: mx.array, decode_overlap: int | None = None) -> mx.array:
         if not self.use_tiling:
             return self.decoder(self.post_quant_conv(z))
         ratio = self.config.spatial_compression_ratio
         h, w = z.shape[2] * ratio, z.shape[3] * ratio
-        y_idx, y_len, y_ov = self._split_tiles(h, self.tile_sample_min_height, self.tile_sample_min_overlap_height)
-        x_idx, x_len, x_ov = self._split_tiles(w, self.tile_sample_min_width, self.tile_sample_min_overlap_width)
+        height_overlap = self.tile_sample_min_overlap_height if decode_overlap is None else decode_overlap
+        width_overlap = self.tile_sample_min_overlap_width if decode_overlap is None else decode_overlap
+        y_idx, y_len, y_ov = self._split_tiles(h, self.tile_sample_min_height, height_overlap)
+        x_idx, x_len, x_ov = self._split_tiles(w, self.tile_sample_min_width, width_overlap)
 
         rows = []
         for i_pos, i_len in zip(y_idx, y_len):
@@ -686,7 +688,7 @@ class VideoVAE(nn.Module):
             moments = moments[:, : -self.config.token_drop]
         return moments.transpose(0, 4, 1, 2, 3)
 
-    def decode(self, z: mx.array) -> mx.array:
+    def decode(self, z: mx.array, *, decode_overlap: int | None = None) -> mx.array:
         """Decode ``(B, latent_channels, F, H, W)`` latents into ``(B, C, F', H', W')`` pixels.
 
         Mirrors the chunking ``encode`` applied: ``token_drop`` removed the tail of every encoded
@@ -694,6 +696,12 @@ class VideoVAE(nn.Module):
         linearly cross-faded. Latent frames are repeated at the end when the length is not a whole
         number of chunks, and the extra pixel frames are cut off again.
         """
+        if decode_overlap is not None:
+            ratio = self.config.spatial_compression_ratio
+            if (isinstance(decode_overlap, bool) or not isinstance(decode_overlap, int)
+                    or decode_overlap <= 0 or decode_overlap >= 256 or decode_overlap % ratio
+                    or decode_overlap >= min(self.tile_sample_min_height, self.tile_sample_min_width)):
+                raise ValueError("decode_overlap must be a positive spatial-ratio-aligned integer smaller than both tile sizes")
         z = z.transpose(0, 2, 3, 4, 1)  # -> (B, D, H, W, C)
         chunk_tokens = self.tokens_chunk_size
         token_drop = self.config.token_drop
@@ -719,7 +727,9 @@ class VideoVAE(nn.Module):
         decoded, overlap = [], None
         for i in range(num_chunks):
             start = i * chunk_tokens
-            clip = self._decode_clip(z[:, start : start + chunk_tokens + self.token_overlap])
+            chunk_latents = z[:, start : start + chunk_tokens + self.token_overlap]
+            clip = (self._decode_clip(chunk_latents) if decode_overlap is None
+                    else self._decode_clip(chunk_latents, decode_overlap=decode_overlap))
             for j in range(int(token_drop > 0) + 1):
                 frame_start = j * chunk_num_frames
                 chunk = clip[:, frame_start : frame_start + chunk_num_frames]

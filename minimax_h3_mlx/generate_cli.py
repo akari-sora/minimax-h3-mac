@@ -440,6 +440,10 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--video-vae-decode-overlap", type=int, default=None, metavar="PIXELS",
+        help="experimental decoder tile overlap in pixels, a multiple of 16 from 16 to 240 (default 64)",
+    )
+    parser.add_argument(
         "--video-vae-rope-cache", action="store_true",
         help="reuse decoder rotary embeddings for matching tile shapes within one decode (default off)",
     )
@@ -527,6 +531,10 @@ def parse_args(argv: Sequence[str] | None = None, *, env: Mapping[str, str] | No
     args = parser.parse_args(argv)
     if args.video_vae_stage_profile and not args.forward_profile_json:
         parser.error("--video-vae-stage-profile requires --forward-profile-json")
+    if args.video_vae_decode_overlap is not None:
+        value = args.video_vae_decode_overlap
+        if value <= 0 or value >= 256 or value % 16:
+            parser.error("--video-vae-decode-overlap must be a positive multiple of 16 below 256")
     env_map = os.environ if env is None else env
 
     if args.checkpoint is None:
@@ -697,6 +705,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             video_vae_cache_mb=args.video_vae_cache_mb,
             video_vae_fast_qk_norm=args.video_vae_fast_qk_norm,
             video_vae_rope_cache=args.video_vae_rope_cache,
+            video_vae_decode_overlap=args.video_vae_decode_overlap,
             video_vae_decoder=args.video_vae_decoder,
             audio_loudness_lufs=args.audio_loudness_lufs,
             audio_true_peak_db=args.audio_true_peak_db,

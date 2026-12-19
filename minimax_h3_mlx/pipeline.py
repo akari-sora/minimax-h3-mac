@@ -165,6 +165,7 @@ class MiniMaxH3Pipeline:
         self._video_vae_cache_mb = 0.0
         self._video_vae_fast_qk_norm = False
         self._video_vae_rope_cache = False
+        self._video_vae_decode_overlap = None
         self._video_vae_decoder_path: Path | None = None
         self._audio_loudness_lufs: float | None = None
         self._audio_true_peak_db = -1.0
@@ -196,6 +197,7 @@ class MiniMaxH3Pipeline:
         video_vae_cache_mb: float = 0.0,
         video_vae_fast_qk_norm: bool = False,
         video_vae_rope_cache: bool = False,
+        video_vae_decode_overlap: int | None = None,
         video_vae_decoder: str | Path | None = None,
         audio_loudness_lufs: float | None = None,
         audio_true_peak_db: float = -1.0,
@@ -211,6 +213,12 @@ class MiniMaxH3Pipeline:
                 transformer, and everything else still comes from upstream. ``load_dit`` picks up
                 the recorded recipe from its ``quant_config.json`` automatically.
         """
+        if video_vae_decode_overlap is not None and (
+            isinstance(video_vae_decode_overlap, bool) or not isinstance(video_vae_decode_overlap, int)
+            or video_vae_decode_overlap <= 0 or video_vae_decode_overlap >= 256
+            or video_vae_decode_overlap % 16
+        ):
+            raise ValueError("video_vae_decode_overlap must be a positive multiple of 16 below 256")
         from .load import (
             load_audio_vae,
             load_dit,
@@ -262,6 +270,7 @@ class MiniMaxH3Pipeline:
             pipeline._video_vae_cache_mb = float(video_vae_cache_mb)
             pipeline._video_vae_fast_qk_norm = bool(video_vae_fast_qk_norm)
             pipeline._video_vae_rope_cache = bool(video_vae_rope_cache)
+            pipeline._video_vae_decode_overlap = video_vae_decode_overlap
             pipeline._video_vae_decoder_path = Path(video_vae_decoder) if video_vae_decoder else None
             pipeline._audio_loudness_lufs = audio_loudness_lufs
             pipeline._audio_true_peak_db = float(audio_true_peak_db)
@@ -334,6 +343,7 @@ class MiniMaxH3Pipeline:
         pipeline._video_vae_cache_mb = float(video_vae_cache_mb)
         pipeline._video_vae_fast_qk_norm = bool(video_vae_fast_qk_norm)
         pipeline._video_vae_rope_cache = bool(video_vae_rope_cache)
+        pipeline._video_vae_decode_overlap = video_vae_decode_overlap
         pipeline._video_vae_decoder_path = decoder_path
         pipeline._audio_loudness_lufs = audio_loudness_lufs
         pipeline._audio_true_peak_db = float(audio_true_peak_db)
@@ -1397,7 +1407,9 @@ class MiniMaxH3Pipeline:
         # Only the tile decodes run with the buffer cache: the lazily stitched frames are evaluated
         # by np.array below, after it has been emptied, so the final assembly peaks as before.
         with decode_buffer_cache(self._video_vae_cache_mb), decoder_rope_cache(self._video_vae_rope_cache):
-            decoded = self.video_vae.decode(latents.astype(self._video_vae_dtype))
+            decode_latents = latents.astype(self._video_vae_dtype)
+            decoded = (self.video_vae.decode(decode_latents) if self._video_vae_decode_overlap is None
+                       else self.video_vae.decode(decode_latents, decode_overlap=self._video_vae_decode_overlap))
         frames = np.array(decoded.astype(mx.float32))
         del decoded
         # The VAE decodes into ImageNet-normalized RGB over a [0, 1] base range.
