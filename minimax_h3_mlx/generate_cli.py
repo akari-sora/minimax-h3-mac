@@ -440,6 +440,10 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--video-vae-rope-cache", action="store_true",
+        help="reuse decoder rotary embeddings for matching tile shapes within one decode (default off)",
+    )
+    parser.add_argument(
         "--video-vae-stage-profile", action="store_true",
         help="diagnostic decoder stage timings; requires --forward-profile-json; synchronizes and is not headline timing",
     )
@@ -692,6 +696,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             video_vae_dtype=args.video_vae_dtype,
             video_vae_cache_mb=args.video_vae_cache_mb,
             video_vae_fast_qk_norm=args.video_vae_fast_qk_norm,
+            video_vae_rope_cache=args.video_vae_rope_cache,
             video_vae_decoder=args.video_vae_decoder,
             audio_loudness_lufs=args.audio_loudness_lufs,
             audio_true_peak_db=args.audio_true_peak_db,

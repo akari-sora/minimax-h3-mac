@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import math
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 
 import mlx.core as mx
@@ -282,6 +283,22 @@ class Encoder3d(nn.Module):
         return self.conv_out(nn.silu(self.norm_out(x)))
 
 
+_decoder_rope_cache = ContextVar("video_vae_decoder_rope_cache", default=None)
+
+
+@contextmanager
+def decoder_rope_cache(enabled: bool):
+    """Reuse identical decoder rotary arrays only within this decode context."""
+    if not enabled:
+        yield
+        return
+    token = _decoder_rope_cache.set({})
+    try:
+        yield
+    finally:
+        _decoder_rope_cache.reset(token)
+
+
 class ViTRotaryPosEmbed:
     """3-axis rotary embedding for the ViT decoder.
 
@@ -455,15 +472,21 @@ class ViTDecoder3d(nn.Module):
         cls_token = mx.zeros((b, 1, tokens.shape[-1]), dtype=tokens.dtype)
         tokens = mx.concatenate([tokens, registers.astype(tokens.dtype), cls_token], axis=1)
 
-        grids = [2.0 * ((mx.arange(size, dtype=mx.float32) + 0.5) / size) - 1.0 for size in (d, h, w)]
-        tt = mx.broadcast_to(grids[0].reshape(d, 1, 1), (d, h, w))
-        hh = mx.broadcast_to(grids[1].reshape(1, h, 1), (d, h, w))
-        ww = mx.broadcast_to(grids[2].reshape(1, 1, w), (d, h, w))
-        position_ids = mx.stack([tt, hh, ww], axis=-1).reshape(1, d * h * w, 3)
-        position_ids = mx.broadcast_to(position_ids, (b, d * h * w, 3))
-        suffix = mx.zeros((b, self.num_register_tokens + 1, 3), dtype=mx.float32)
-        position_ids = mx.concatenate([position_ids, suffix], axis=1)
-        rotary = self.rope(position_ids)
+        cache = _decoder_rope_cache.get()
+        key = (id(self.rope), b, d, h, w)
+        rotary = None if cache is None else cache.get(key)
+        if rotary is None:
+            grids = [2.0 * ((mx.arange(size, dtype=mx.float32) + 0.5) / size) - 1.0 for size in (d, h, w)]
+            tt = mx.broadcast_to(grids[0].reshape(d, 1, 1), (d, h, w))
+            hh = mx.broadcast_to(grids[1].reshape(1, h, 1), (d, h, w))
+            ww = mx.broadcast_to(grids[2].reshape(1, 1, w), (d, h, w))
+            position_ids = mx.stack([tt, hh, ww], axis=-1).reshape(1, d * h * w, 3)
+            position_ids = mx.broadcast_to(position_ids, (b, d * h * w, 3))
+            suffix = mx.zeros((b, self.num_register_tokens + 1, 3), dtype=mx.float32)
+            position_ids = mx.concatenate([position_ids, suffix], axis=1)
+            rotary = self.rope(position_ids)
+            if cache is not None:
+                cache[key] = rotary
 
         # Profiling forces extra evaluation boundaries; these numbers are diagnostic only.
         from .forward_profile import current_profiler

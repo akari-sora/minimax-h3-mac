@@ -164,6 +164,7 @@ class MiniMaxH3Pipeline:
         self._video_vae_dtype = mx.float32
         self._video_vae_cache_mb = 0.0
         self._video_vae_fast_qk_norm = False
+        self._video_vae_rope_cache = False
         self._video_vae_decoder_path: Path | None = None
         self._audio_loudness_lufs: float | None = None
         self._audio_true_peak_db = -1.0
@@ -194,6 +195,7 @@ class MiniMaxH3Pipeline:
         video_vae_dtype: str = "float32",
         video_vae_cache_mb: float = 0.0,
         video_vae_fast_qk_norm: bool = False,
+        video_vae_rope_cache: bool = False,
         video_vae_decoder: str | Path | None = None,
         audio_loudness_lufs: float | None = None,
         audio_true_peak_db: float = -1.0,
@@ -259,6 +261,7 @@ class MiniMaxH3Pipeline:
             pipeline._video_vae_dtype = _video_vae_dtype(video_vae_dtype)
             pipeline._video_vae_cache_mb = float(video_vae_cache_mb)
             pipeline._video_vae_fast_qk_norm = bool(video_vae_fast_qk_norm)
+            pipeline._video_vae_rope_cache = bool(video_vae_rope_cache)
             pipeline._video_vae_decoder_path = Path(video_vae_decoder) if video_vae_decoder else None
             pipeline._audio_loudness_lufs = audio_loudness_lufs
             pipeline._audio_true_peak_db = float(audio_true_peak_db)
@@ -330,6 +333,7 @@ class MiniMaxH3Pipeline:
         pipeline._video_vae_dtype = vae_dtype
         pipeline._video_vae_cache_mb = float(video_vae_cache_mb)
         pipeline._video_vae_fast_qk_norm = bool(video_vae_fast_qk_norm)
+        pipeline._video_vae_rope_cache = bool(video_vae_rope_cache)
         pipeline._video_vae_decoder_path = decoder_path
         pipeline._audio_loudness_lufs = audio_loudness_lufs
         pipeline._audio_true_peak_db = float(audio_true_peak_db)
@@ -1387,12 +1391,12 @@ class MiniMaxH3Pipeline:
         std = mx.array(np.array(cfg.latents_std, np.float32)).reshape(1, -1, 1, 1, 1)
         latents = latents * std + mean
 
-        from .video_vae import decode_buffer_cache
+        from .video_vae import decode_buffer_cache, decoder_rope_cache
 
         self.video_vae.set_fast_qk_norm(self._video_vae_fast_qk_norm)
         # Only the tile decodes run with the buffer cache: the lazily stitched frames are evaluated
         # by np.array below, after it has been emptied, so the final assembly peaks as before.
-        with decode_buffer_cache(self._video_vae_cache_mb):
+        with decode_buffer_cache(self._video_vae_cache_mb), decoder_rope_cache(self._video_vae_rope_cache):
             decoded = self.video_vae.decode(latents.astype(self._video_vae_dtype))
         frames = np.array(decoded.astype(mx.float32))
         del decoded
