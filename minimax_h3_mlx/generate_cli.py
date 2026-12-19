@@ -391,10 +391,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--sdpa-serial-heads",
         type=int,
-        default=0,
+        default=1,
         help=(
             "attention heads per SDPA call, run one group after another so each group's K/V stays in "
-            "the GPU cache (same output; 0 = one call over all heads, the default; 1 is fastest on M6)"
+            "the GPU cache (same output; default 1, fastest on Apple M6; 0 = one call over all heads)"
         ),
     )
     parser.add_argument(

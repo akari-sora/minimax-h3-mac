@@ -1068,9 +1068,9 @@ def sdpa_headgroup_split_rank4(
 # Heads per SDPA call for the default attention path (0 = one call over all heads). Apple GPUs run
 # the 56 heads of one call side by side, so every head's K/V competes for the same cache; one head at
 # a time keeps its K/V resident. Apple M6, bf16, per block: 13.7k rows 499 -> 344 ms, 16.4k rows
-# 761 -> 480 ms, 34.5k rows 3768 -> 2235 ms; bit-identical output. Set from --sdpa-serial-heads;
-# off (0) until the on-device A/B adopts it.
-SDPA_SERIAL_HEADS_DEFAULT = 0
+# 761 -> 480 ms, 34.5k rows 3768 -> 2235 ms; bit-identical output. Set from --sdpa-serial-heads.
+# Adopted after an on-device A/B (864x480, n=3 per arm): DiT step -10.3 %, attention -28.7 %, same output.
+SDPA_SERIAL_HEADS_DEFAULT = 1
 _sdpa_serial_heads = SDPA_SERIAL_HEADS_DEFAULT
 
 

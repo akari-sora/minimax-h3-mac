@@ -39,6 +39,35 @@ Screened with `--steps 3` (2 NFE): these change nothing measurable.
 Where the time goes (profile of a 2-NFE run): linear projections 55 % of the DiT (INT8 qmm + LoRA), attention 28 %,
 block loading ~1 %; the float32 video VAE decode is 74 s (53 s in bfloat16), the text encoder 8 s.
 
+## Attention: one head per SDPA call (default since 2026-12-19)
+
+One SDPA call over all 56 heads runs the heads side by side, and their K/V compete for the GPU's cache. `--sdpa-serial-heads N`
+(default 1) issues the heads N at a time, each group's q depending on the previous group's output (`mx.depends`) so the
+groups do not overlap. Each head runs the same kernel, so the output is bit-identical. Issued without that dependency
+chain the split is slower than one call (557 ms against 440 ms at 13,707 rows with 8 heads per call), which is why the
+older head-group candidate never helped. `--sdpa-serial-heads 0` restores one call.
+
+SDPA alone per block, bf16, q/k/v in the pipeline's layout:
+
+| rows | one call | 1 head per call | 2 | 4 |
+|---:|---:|---:|---:|---:|
+| 8,000 | 145 ms | 122 | 114 | 126 |
+| 13,707 | 499 | 344 | 341 | 367 |
+| 16,410 | 761 | 480 | 490 | 629 |
+| 20,140 | 1,173 | 721 | 761 | 1,015 |
+| 34,454 | 3,768 | 2,235 | 2,631 | 3,346 |
+
+Full runs, 864x480 5 s text (15,476 rows), `--steps 2` (one DiT step), bf16 VAE, seed 42, the two settings interleaved,
+n=3 each (median, max):
+
+| setting | DiT step | wall clock | attention per run | peak |
+|---|---:|---:|---:|---:|
+| one call | 94.7 s (96.1) | 214.0 s (214.4) | 33.0 s | 8.08 GB (8.34) |
+| 1 head per call | 84.9 s (85.1) | 203.8 s (204.5) | 23.5 s | 8.05 GB (8.56) |
+
+All six clips have the same video and audio hashes. Peak memory varies by about 0.6 GB between runs of the same setting.
+The gain is per DiT step, so a 4-step run saves about 40 s at this size.
+
 ## 864x480 (the skill's 480P), 5 s
 
 `--steps 3`: 92.5 s / NFE, 341 s total, 14.1 GB peak (float32 VAE).
