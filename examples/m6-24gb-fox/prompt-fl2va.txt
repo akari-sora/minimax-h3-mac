@@ -1,0 +1,7 @@
+How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the 5.17-second mark of the target video.
+
+integrated_multimodal_description: [Shot 1] Live-action, cinematic: a luminous silver-white fox trots toward the camera along a leaf-covered forest path at blue hour, past mossy roots and ferns, golden leaves drifting through soft moonlight, and passes close by the camera, its bushy tail sweeping through the frame. The camera tracks backward at a low angle.
+
+overall_soundscape: Light paws on dry leaves, soft wind in the trees, a distant owl.
+
+non_diegetic_music: A quiet, airy ambient pad.

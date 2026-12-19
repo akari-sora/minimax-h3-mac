@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="404" viewBox="0 0 900 404" role="img" aria-labelledby="t d">
+<title id="t">MiniMax-H3 on a 24 GB Mac mini (Apple M6): time and peak memory per mode</title>
+<desc id="d">Text → video + audio 768×448: 343 s, 7.9 GB peak; Text → video + audio 864×480: 480 s, 8.6 GB peak; First keyframe (I2VA) 864×480: 504 s, 12.2 GB peak; First + last keyframes (FL2VA) 864×480: 537 s, 13.0 GB peak; Reference picture + voice 864×480: 536 s, 7.5 GB peak; Continue a clip (+4.25 s) 864×480: 771 s, 8.3 GB peak; Reference video (5 s) 480×864: 1743 s, 13.3 GB peak</desc>
+<style>text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;fill:#191919}.s{fill:#666666;font-size:12px}.l{font-size:13px}.v{font-size:12px}.h{font-size:13px;font-weight:600}</style>
+<rect width="900" height="404" rx="10" fill="#ffffff"/>
+<text x="24" y="34" style="font-size:18px;font-weight:600">Every mode runs on a 24 GB Mac mini (Apple M6)</text>
+<text x="24" y="56" class="s">5 s clips with sound. Wall clock and peak memory footprint; swap stayed at 0.</text>
+<text x="24" y="74" class="s">INT8 DiT + 4-bit streamed text encoder, --low-memory --stream-blocks, 4 denoising steps (--steps 5).</text>
+<text x="326" y="98" class="h">Wall clock (minutes)</text>
+<text x="640" y="98" class="h">Peak memory (GB)</text>
+<line x1="326.0" y1="108" x2="326.0" y2="350" stroke="#e3e3e3" stroke-width="1"/>
+<text x="326.0" y="366" class="s" text-anchor="middle">0</text>
+<line x1="402.7" y1="108" x2="402.7" y2="350" stroke="#e3e3e3" stroke-width="1"/>
+<text x="402.7" y="366" class="s" text-anchor="middle">10</text>
+<line x1="479.3" y1="108" x2="479.3" y2="350" stroke="#e3e3e3" stroke-width="1"/>
+<text x="479.3" y="366" class="s" text-anchor="middle">20</text>
+<line x1="556.0" y1="108" x2="556.0" y2="350" stroke="#e3e3e3" stroke-width="1"/>
+<text x="556.0" y="366" class="s" text-anchor="middle">30</text>
+<line x1="640.0" y1="108" x2="640.0" y2="350" stroke="#e3e3e3" stroke-width="1"/>
+<text x="640.0" y="366" class="s" text-anchor="middle">0</text>
+<line x1="706.7" y1="108" x2="706.7" y2="350" stroke="#e3e3e3" stroke-width="1"/>
+<text x="706.7" y="366" class="s" text-anchor="middle">8</text>
+<line x1="773.3" y1="108" x2="773.3" y2="350" stroke="#e3e3e3" stroke-width="1"/>
+<text x="773.3" y="366" class="s" text-anchor="middle">16</text>
+<line x1="840" y1="108" x2="840" y2="350" stroke="#666666" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="840" y="366" class="s" text-anchor="middle">24 (all RAM)</text>
+<text x="24" y="133.0" class="l">Text → video + audio <tspan class="s">768×448</tspan></text>
+<path d="M326.0,121.0h39.8a4,4 0 0 1 4,4v8a4,4 0 0 1 -4,4h-39.8z" fill="#257de0"/>
+<text x="375.8" y="133.0" class="v">5.7 min</text>
+<path d="M640.0,121.0h61.8a4,4 0 0 1 4,4v8a4,4 0 0 1 -4,4h-61.8z" fill="#257de0"/>
+<text x="711.8" y="133.0" class="v">7.9 GB</text>
+<text x="24" y="167.0" class="l">Text → video + audio <tspan class="s">864×480</tspan></text>
+<path d="M326.0,155.0h57.3a4,4 0 0 1 4,4v8a4,4 0 0 1 -4,4h-57.3z" fill="#257de0"/>
+<text x="393.3" y="167.0" class="v">8.0 min</text>
+<path d="M640.0,155.0h67.7a4,4 0 0 1 4,4v8a4,4 0 0 1 -4,4h-67.7z" fill="#257de0"/>
+<text x="717.7" y="167.0" class="v">8.6 GB</text>
+<text x="24" y="201.0" class="l">First keyframe (I2VA) <tspan class="s">864×480</tspan></text>
+<path d="M326.0,189.0h60.4a4,4 0 0 1 4,4v8a4,4 0 0 1 -4,4h-60.4z" fill="#257de0"/>
+<text x="396.4" y="201.0" class="v">8.4 min</text>
+<path d="M640.0,189.0h97.7a4,4 0 0 1 4,4v8a4,4 0 0 1 -4,4h-97.7z" fill="#257de0"/>
+<text x="747.7" y="201.0" class="v">12.2 GB</text>
+<text x="24" y="235.0" class="l">First + last keyframes (FL2VA) <tspan class="s">864×480</tspan></text>
+<path d="M326.0,223.0h64.6a4,4 0 0 1 4,4v8a4,4 0 0 1 -4,4h-64.6z" fill="#257de0"/>
+<text x="400.6" y="235.0" class="v">8.9 min</text>
+<path d="M640.0,223.0h104.3a4,4 0 0 1 4,4v8a4,4 0 0 1 -4,4h-104.3z" fill="#257de0"/>
+<text x="754.3" y="235.0" class="v">13.0 GB</text>
+<text x="24" y="269.0" class="l">Reference picture + voice <tspan class="s">864×480</tspan></text>
+<path d="M326.0,257.0h64.5a4,4 0 0 1 4,4v8a4,4 0 0 1 -4,4h-64.5z" fill="#257de0"/>
+<text x="400.5" y="269.0" class="v">8.9 min</text>
+<path d="M640.0,257.0h58.5a4,4 0 0 1 4,4v8a4,4 0 0 1 -4,4h-58.5z" fill="#257de0"/>
+<text x="708.5" y="269.0" class="v">7.5 GB</text>
+<text x="24" y="303.0" class="l">Continue a clip (+4.25 s) <tspan class="s">864×480</tspan></text>
+<path d="M326.0,291.0h94.5a4,4 0 0 1 4,4v8a4,4 0 0 1 -4,4h-94.5z" fill="#257de0"/>
+<text x="430.5" y="303.0" class="v">12.8 min</text>
+<path d="M640.0,291.0h65.2a4,4 0 0 1 4,4v8a4,4 0 0 1 -4,4h-65.2z" fill="#257de0"/>
+<text x="715.2" y="303.0" class="v">8.3 GB</text>
+<text x="24" y="337.0" class="l">Reference video (5 s) <tspan class="s">480×864</tspan></text>
+<path d="M326.0,325.0h218.7a4,4 0 0 1 4,4v8a4,4 0 0 1 -4,4h-218.7z" fill="#257de0"/>
+<text x="554.7" y="337.0" class="v">29.1 min</text>
+<path d="M640.0,325.0h106.8a4,4 0 0 1 4,4v8a4,4 0 0 1 -4,4h-106.8z" fill="#257de0"/>
+<text x="756.8" y="337.0" class="v">13.3 GB</text>
+<line x1="326" y1="108" x2="326" y2="350" stroke="#666666" stroke-width="1"/>
+<line x1="640" y1="108" x2="640" y2="350" stroke="#666666" stroke-width="1"/>
+<text x="24" y="392" class="s">Source: docs/apple-m6-24gb.md, measured 2026-12-18. The reference-video run is 480×864 portrait.</text>
+</svg>

@@ -69,6 +69,8 @@ frame 123 of an earlier text clip:
 | I2VA, BF16 text encoder | 94.6 | 508 s | 14.3 GB | PSNR 32.3 dB, SSIM 0.861 | |
 | FL2VA, 4-bit text encoder | 101.9 | 537 s | 13.0 GB | PSNR 32.6 dB, SSIM 0.875 | PSNR 34.1 dB, SSIM 0.900 |
 
+- At 768x448 with the same settings ([examples/m6-24gb-fox](../examples/m6-24gb-fox/), keyframes taken from the text clip):
+  I2VA 78.4 s / NFE, 392 s, 12.9 GB; FL2VA 83.7 s / NFE, 415 s, 12.9 GB; first frame PSNR 30.0 dB, last frame 31.3 dB.
 - No run increased swap.
 - Audio matches video length (5.15 s / 5.16 s). The spectrograms show the prompt's clinks and two spoken lines
   over rain.

@@ -1,0 +1,7 @@
+For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.
+
+integrated_multimodal_description: [Shot 1] Live-action, cinematic, from the opening frame: a luminous silver-white fox in an ancient autumn forest at blue hour, shafts of moonlight between mossy trees, golden leaves drifting. The fox walks forward, slows down, stops and lifts its head to watch a swirl of glowing fireflies, its ears turning; it sniffs the air, then trots off to the right of the frame. The camera tracks slowly at a low angle with shallow depth of field.
+
+overall_soundscape: Soft wind in the canopy, dry leaves crunching under light paws, a distant owl, faint crickets.
+
+non_diegetic_music: A quiet, airy ambient pad.

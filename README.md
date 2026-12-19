@@ -10,6 +10,27 @@
 
 > **不用云端 GPU，不用 80GB 显存。** 这个项目让一台 **24GB 内存的 Apple M4 Pro MacBook Pro**，通过 MLX 流式加载，直接运行 MiniMax-H3 原始 BF16 DiT、原始 BF16 Text Encoder，并生成带立体声音频的 1344×768 视频。
 
+## 24GB Apple M6 Mac mini 上跑通所有模式（`mac-m6` 分支）
+
+| 文生视频 + 音频 | 首帧 → 视频 + 音频（I2VA） | 首尾帧 → 视频 + 音频（FL2VA） |
+|:---:|:---:|:---:|
+| ![文生视频](docs/img/m6-24gb-fox-t2va.webp) | ![I2VA](docs/img/m6-24gb-fox-i2va.webp) | ![FL2VA](docs/img/m6-24gb-fox-fl2va.webp) |
+| 8 NFE，650 秒，峰值 13.2GB | 4 NFE，392 秒，峰值 12.9GB | 4 NFE，415 秒，峰值 12.9GB |
+
+768×448、24 FPS、5.17 秒立体声，INT8 DiT + 原生 MLX Turbo，设备是 Apple M6、24GB 内存的 Mac mini
+（预览为裁切后的无声循环；[带声音的 MP4、提示词与命令](examples/m6-24gb-fox/)为原尺寸）。
+两段关键帧视频用的首帧和尾帧，就是文生视频那段的第一帧和最后一帧：
+
+![关键帧与生成帧](docs/img/m6-24gb-fox-fl2va-keyframes.jpg)
+<sub>从左到右：作为首帧给入的关键帧、生成的第 0 帧（PSNR 30.0 dB）、生成的第 123 帧（PSNR 31.3 dB）、作为尾帧给入的关键帧。</sub>
+
+这个分支让关键帧（I2VA / FL2VA）能在 24GB 内存里跑（原本跑不了），并新增参考图、参考声音、参考视频与视频续写（Ref2VA），
+同一个 INT8 配方比下面的 M4 Pro 快 2.1 倍（650 秒对 1,378 秒）：
+
+![M6 上各模式的耗时与峰值内存](docs/img/m6-24gb-modes.svg)
+
+实测数据、参数与每项修复：[docs/apple-m6-24gb.md](docs/apple-m6-24gb.md)（英文）。
+
 ## 已经真实跑通
 
 我们在以下设备上完成了端到端实测：
