@@ -465,9 +465,28 @@ class ViTDecoder3d(nn.Module):
         position_ids = mx.concatenate([position_ids, suffix], axis=1)
         rotary = self.rope(position_ids)
 
-        for block in self.transformer_blocks:
-            tokens = block(tokens, rotary)
-            mx.eval(tokens)
+        # Profiling forces extra evaluation boundaries; these numbers are diagnostic only.
+        from .forward_profile import current_profiler
+        profiler = current_profiler()
+        if profiler is None or not getattr(profiler, "video_vae_stage_profile", False):
+            for block in self.transformer_blocks:
+                tokens = block(tokens, rotary)
+                mx.eval(tokens)
+        else:
+            category = "video_vae_stage_diagnostic"
+            metadata = {"diagnostic_only": True, "not_headline_timing": True}
+            profiler.call("video_vae.embed_rotary_setup", category,
+                          lambda: mx.eval(tokens, *rotary), eval_output=False, metadata=metadata)
+            for block in self.transformer_blocks:
+                h = profiler.call("video_vae.norm1", category,
+                                  lambda: block.norm1(tokens.astype(mx.float32)).astype(tokens.dtype), metadata=metadata)
+                h = profiler.call("video_vae.attention", category, lambda: block.attn(h, rotary), metadata=metadata)
+                tokens = profiler.call("video_vae.residual1", category, lambda: tokens + h * block.scale1, metadata=metadata)
+                h = profiler.call("video_vae.norm2", category,
+                                  lambda: block.norm2(tokens.astype(mx.float32)).astype(tokens.dtype), metadata=metadata)
+                h = profiler.call("video_vae.feed_forward", category, lambda: block.ff(h), metadata=metadata)
+                tokens = profiler.call("video_vae.residual2", category, lambda: tokens + h * block.scale2, metadata=metadata)
+                mx.eval(tokens)
 
         tokens = self.proj_out(self.norm_out(tokens))[:, :num_patches, :]
 

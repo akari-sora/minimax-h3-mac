@@ -25,7 +25,7 @@ _ACTIVE_PROFILER: ContextVar["ForwardPassProfiler | None"] = ContextVar(
 
 # These totals intentionally overlap detailed leaf timings and are excluded from
 # share denominators while still being reported for denoise/forward timing.
-OVERLAPPING_CATEGORIES = {"denoise_step_total", "dit_forward_total"}
+OVERLAPPING_CATEGORIES = {"denoise_step_total", "dit_forward_total", "video_vae_stage_diagnostic"}
 
 
 def _now_monotonic() -> float:

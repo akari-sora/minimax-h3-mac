@@ -440,6 +440,10 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--video-vae-stage-profile", action="store_true",
+        help="diagnostic decoder stage timings; requires --forward-profile-json; synchronizes and is not headline timing",
+    )
+    parser.add_argument(
         "--dense-dequant-profile",
         choices=DENSE_DEQUANT_PROFILE_CHOICES,
         default="off",
@@ -517,6 +521,8 @@ def build_parser() -> argparse.ArgumentParser:
 def parse_args(argv: Sequence[str] | None = None, *, env: Mapping[str, str] | None = None) -> argparse.Namespace:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.video_vae_stage_profile and not args.forward_profile_json:
+        parser.error("--video-vae-stage-profile requires --forward-profile-json")
     env_map = os.environ if env is None else env
 
     if args.checkpoint is None:
@@ -660,6 +666,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                       for p in args.ref_image or ()]
 
     profiler = ForwardPassProfiler() if args.forward_profile_json else None
+    if profiler is not None:
+        profiler.video_vae_stage_profile = args.video_vae_stage_profile
     profile_write_error: str | None = None
     with active_profiler(profiler):
         pipe = MiniMaxH3Pipeline.from_pretrained(
