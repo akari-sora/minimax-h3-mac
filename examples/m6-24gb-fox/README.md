@@ -3,7 +3,7 @@
 Mac mini, Apple M6 (12-core GPU), 24 GB, branch `mac-m6`. Same route as the README's INT8 recipe:
 Argus calibrated INT8 DiT, 4-bit streamed text encoder, native MLX Turbo v4, `--low-memory --stream-blocks
 --memory-pressure-guard`, MLX 0.32.0, seed 42. Times are wall clock from `/usr/bin/time -l`, memory its
-"peak memory footprint". No run used swap.
+"peak memory footprint". No run increased swap.
 
 | clip | mode | NFE | VAE decode | packed rows | s / NFE | total | peak |
 |---|---|---:|---|---:|---:|---:|---:|

@@ -389,6 +389,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="output rows per transient dense-dequant tile for mlp.fc2 when --dense-dequant-profile is enabled",
     )
     parser.add_argument(
+        "--sdpa-serial-heads",
+        type=int,
+        default=0,
+        help=(
+            "attention heads per SDPA call, run one group after another so each group's K/V stays in "
+            "the GPU cache (same output; 0 = one call over all heads, the default; 1 is fastest on M6)"
+        ),
+    )
+    parser.add_argument(
         "--attention-out-tile-size",
         type=int,
         default=2048,
@@ -484,6 +493,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             except (OSError, ValueError):
                 pass
     args = parse_args(argv)
+
+    from minimax_h3_mlx.dit import set_sdpa_serial_heads
+
+    set_sdpa_serial_heads(args.sdpa_serial_heads)
 
     from minimax_h3_mlx.block_cache import BlockCacheConfig
     from minimax_h3_mlx.forward_profile import ForwardPassProfiler, active_profiler, profiled_block

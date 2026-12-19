@@ -2527,3 +2527,46 @@ if __name__ == "__main__":
     test_modulation_cache_matches_live_projection()
     test_block_cache_disabled_is_exact_and_enabled_skips_tail()
     print("\nall smoke tests passed")
+
+
+def test_sdpa_serial_head_groups_exact():
+    """One head (or a few) per SDPA call, run in order, equals one call over all heads."""
+    from minimax_h3_mlx import dit as dit_module
+
+    cfg = tiny_config()
+    mx.random.seed(19)
+    dit = MiniMaxH3DiT(cfg)
+    mx.eval(dit.parameters())
+    block = dit.blocks[0]
+    x = mx.random.normal((1, 13, cfg.hidden_size)).astype(mx.bfloat16)
+    temb = mx.random.normal((2, cfg.time_embed_dim))
+    modulation = block.adaln_proj(temb)
+    adaln_indices = mx.array([0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5, 0], dtype=mx.int32)
+    position_ids = mx.stack(
+        [mx.arange(13) % 3, mx.arange(13) % 5, mx.arange(13) % 7], axis=-1
+    ).astype(mx.int32)
+    rotary = dit.rope(position_ids)
+    h = block.norm1(x) * (1.0 + modulation[1][adaln_indices]) + modulation[0][adaln_indices]
+
+    q, k, v = block.attn._qkv_sdpa_tensors(h)
+    q = apply_rotary(q, *rotary)
+    k = apply_rotary(k, *rotary)
+    baseline = mx.fast.scaled_dot_product_attention(q, k, v, scale=block.attn.scale, mask=None)
+    for group in (1, 2, 3):
+        serial = dit_module.sdpa_serial_head_groups(q, k, v, scale=block.attn.scale, heads_per_group=group)
+        mx.eval(baseline, serial)
+        assert serial.shape == baseline.shape
+        assert mx.array_equal(serial, baseline).item()
+
+    previous = dit_module._sdpa_serial_heads
+    try:
+        dit_module.set_sdpa_serial_heads(0)
+        one_call = block(x, modulation, adaln_indices, rotary)
+        mx.eval(one_call)
+        for group in (1, 2):
+            dit_module.set_sdpa_serial_heads(group)
+            grouped = block(x, modulation, adaln_indices, rotary)
+            mx.eval(grouped)
+            assert mx.array_equal(grouped, one_call).item()
+    finally:
+        dit_module.set_sdpa_serial_heads(previous)

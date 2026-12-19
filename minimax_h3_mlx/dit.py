@@ -1065,6 +1065,61 @@ def sdpa_headgroup_split_rank4(
     return mx.concatenate(outputs, axis=1)
 
 
+# Heads per SDPA call for the default attention path (0 = one call over all heads). Apple GPUs run
+# the 56 heads of one call side by side, so every head's K/V competes for the same cache; one head at
+# a time keeps its K/V resident. Apple M6, bf16, per block: 13.7k rows 499 -> 344 ms, 16.4k rows
+# 761 -> 480 ms, 34.5k rows 3768 -> 2235 ms; bit-identical output. Set from --sdpa-serial-heads;
+# off (0) until the on-device A/B adopts it.
+SDPA_SERIAL_HEADS_DEFAULT = 0
+_sdpa_serial_heads = SDPA_SERIAL_HEADS_DEFAULT
+
+
+def set_sdpa_serial_heads(heads_per_group: int) -> None:
+    global _sdpa_serial_heads
+    heads_per_group = int(heads_per_group)
+    if heads_per_group < 0:
+        raise ValueError(f"heads per group must be >= 0, got {heads_per_group}")
+    _sdpa_serial_heads = heads_per_group
+
+
+def sdpa_serial_head_groups(
+    q: mx.array,
+    k: mx.array,
+    v: mx.array,
+    *,
+    scale: float,
+    mask: mx.array | None = None,
+    heads_per_group: int = 1,
+) -> mx.array:
+    """Rank-4 SDPA over contiguous head groups that run one after another.
+
+    Each group's q is made to depend on the previous group's output (``mx.depends``), so the GPU
+    does not overlap the groups; that ordering, not the split itself, is what keeps one group's
+    K/V in cache (the same split issued without the chain is slower than a single call). Heads are
+    independent and each group runs the same kernel, so the result equals one call over all heads.
+    """
+    total_heads = int(q.shape[1])
+    group = max(1, min(int(heads_per_group), total_heads))
+    outputs: list[mx.array] = []
+    previous = None
+    for head_start in range(0, total_heads, group):
+        head_stop = min(head_start + group, total_heads)
+        qg = mx.contiguous(q[:, head_start:head_stop])
+        kg = mx.contiguous(k[:, head_start:head_stop])
+        vg = mx.contiguous(v[:, head_start:head_stop])
+        if previous is not None:
+            qg = mx.depends(qg, previous)
+        previous = mx.fast.scaled_dot_product_attention(
+            qg,
+            kg,
+            vg,
+            scale=scale,
+            mask=_sdpa_headgroup_mask(mask, total_heads, head_start, head_stop),
+        )
+        outputs.append(previous)
+    return outputs[0] if len(outputs) == 1 else mx.concatenate(outputs, axis=1)
+
+
 def materialize_sdpa_inputs_contiguous(
     q: mx.array,
     k: mx.array,
@@ -1838,6 +1893,15 @@ class Attention(nn.Module):
                 "attention_sdpa",
                 lambda: sdpa_head_batch_rank3(q, k, v, scale=self.scale, mask=None),
                 metadata={"sequence_length": S, "heads": self.heads},
+            )
+        elif 0 < _sdpa_serial_heads < self.heads:
+            out = profiled_call(
+                "attention.sdpa_serial_heads",
+                "attention_sdpa",
+                lambda: sdpa_serial_head_groups(
+                    q, k, v, scale=self.scale, mask=mask, heads_per_group=_sdpa_serial_heads
+                ),
+                metadata={"sequence_length": S, "heads": self.heads, "heads_per_group": _sdpa_serial_heads},
             )
         else:
             out = profiled_call(
