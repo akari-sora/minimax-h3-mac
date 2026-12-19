@@ -1,124 +1,124 @@
-# 在 MacBook 上本地运行「满血」MiniMax-H3
+# Run Full-Precision MiniMax-H3 Locally on a MacBook
 
 [中文](README.md) | [English](README_EN.md)
 
-> **本仓库的代码适配、实验执行、性能验证与文档主要由 [Argus](https://github.com/lbx154/Argus) 自主完成，参考并受益于社区贡献，整个过程仅包含极少量的 Human-in-the-Loop。**
+> **Most of the code adaptation, experiment execution, performance validation, and documentation in this repository were completed autonomously by [Argus](https://github.com/lbx154/Argus), building on community contributions with very little human involvement in the loop.**
 
-> **强烈推荐大家使用 [Argus](https://github.com/lbx154/Argus)：让 Agent 直接阅读代码、修改工程、运行长时间实验、分析结果并持续迭代。欢迎 Star、试用和参与贡献。**
+> **We strongly encourage everyone to try [Argus](https://github.com/lbx154/Argus): let the agent read the codebase, modify the project, run long experiments, analyze results, and iterate continuously. Stars, trials, and contributions are welcome.**
 
-> **本仓库由 Argus Agent / Argus-AiTeam 持续维护，并将继续优化 MiniMax-H3 在 Apple Silicon Mac 芯片上的推理性能、内存占用、稳定性与生成质量。**
+> **This repository is continuously maintained by Argus Agent / Argus-AiTeam, with ongoing work on MiniMax-H3 inference speed, memory efficiency, stability, and generation quality on Apple Silicon Macs.**
 
-> **不用云端 GPU，不用 80GB 显存。** 这个项目让一台 **24GB 内存的 Apple M4 Pro MacBook Pro**，通过 MLX 流式加载，直接运行 MiniMax-H3 原始 BF16 DiT、原始 BF16 Text Encoder，并生成带立体声音频的 1344×768 视频。
+> **No cloud GPU and no 80 GB discrete VRAM required.** With MLX weight streaming, this project runs the original MiniMax-H3 BF16 DiT and BF16 text encoder on a **24 GB Apple M4 Pro MacBook Pro**, producing 1344×768 video with stereo audio entirely on-device.
 
-## 24GB Apple M6 Mac mini 上跑通所有模式（`mac-m6` 分支）
+## Every mode on a 24 GB Apple M6 Mac mini (branch `mac-m6`)
 
-| 文生视频 + 音频 | 首帧 → 视频 + 音频（I2VA） | 首尾帧 → 视频 + 音频（FL2VA） |
+| Text → video + audio | First frame → video + audio (I2VA) | First + last frame → video + audio (FL2VA) |
 |:---:|:---:|:---:|
-| ![文生视频](docs/img/m6-24gb-fox-t2va.webp) | ![I2VA](docs/img/m6-24gb-fox-i2va.webp) | ![FL2VA](docs/img/m6-24gb-fox-fl2va.webp) |
-| 8 NFE，650 秒，峰值 13.2GB | 4 NFE，392 秒，峰值 12.9GB | 4 NFE，415 秒，峰值 12.9GB |
+| ![Text to video](docs/img/m6-24gb-fox-t2va.webp) | ![I2VA](docs/img/m6-24gb-fox-i2va.webp) | ![FL2VA](docs/img/m6-24gb-fox-fl2va.webp) |
+| 8 NFE, 650 s, 13.2 GB peak | 4 NFE, 392 s, 12.9 GB peak | 4 NFE, 415 s, 12.9 GB peak |
 
-768×448、24 FPS、5.17 秒立体声，INT8 DiT + 原生 MLX Turbo，设备是 Apple M6、24GB 内存的 Mac mini
-（预览为裁切后的无声循环；[带声音的 MP4、提示词与命令](examples/m6-24gb-fox/)为原尺寸）。
-两段关键帧视频用的首帧和尾帧，就是文生视频那段的第一帧和最后一帧：
+768x448, 5.17 s at 24 fps with stereo audio, INT8 DiT + native MLX Turbo, on a Mac mini with an Apple M6 and 24 GB
+(previews are cropped, silent loops; the [MP4s with sound, prompts and commands](examples/m6-24gb-fox/) are full size).
+The keyframes of the two keyframe clips are the first and last frame of the text clip:
 
-![关键帧与生成帧](docs/img/m6-24gb-fox-fl2va-keyframes.jpg)
-<sub>从左到右：作为首帧给入的关键帧、生成的第 0 帧（PSNR 30.0 dB）、生成的第 123 帧（PSNR 31.3 dB）、作为尾帧给入的关键帧。</sub>
+![Keyframes and generated frames](docs/img/m6-24gb-fox-fl2va-keyframes.jpg)
+<sub>Left to right: keyframe given as first frame, generated frame 0 (PSNR 30.0 dB), generated frame 123 (PSNR 31.3 dB), keyframe given as last frame.</sub>
 
-这个分支让关键帧（I2VA / FL2VA）能在 24GB 内存里跑（原本跑不了），并新增参考图、参考声音、参考视频与视频续写（Ref2VA），
-同一个 INT8 配方比下面的 M4 Pro 快 2.1 倍（650 秒对 1,378 秒）：
+This branch makes keyframes (I2VA / FL2VA) run in 24 GB, adds reference pictures, reference voice, reference video
+and continuing a clip (Ref2VA), and runs the same INT8 recipe 2.1x faster than the M4 Pro below (650 s against 1,378 s):
 
-![M6 上各模式的耗时与峰值内存](docs/img/m6-24gb-modes.svg)
+![Wall clock and peak memory of each mode on the M6](docs/img/m6-24gb-modes.svg)
 
-实测数据、参数与每项修复：[docs/apple-m6-24gb.md](docs/apple-m6-24gb.md)（英文）。
+Measurements, flags and what each fix was: [docs/apple-m6-24gb.md](docs/apple-m6-24gb.md).
 
-## 已经真实跑通
+## Proven end-to-end on a real MacBook
 
-我们在以下设备上完成了端到端实测：
+The full pipeline was measured on:
 
-- **设备**：MacBook Pro（Mac16,8）
-- **芯片**：Apple M4 Pro，14 核 CPU
-- **统一内存**：24GB
-- **DiT**：MiniMax-H3 上游原始 BF16，约 62GiB
-- **Text Encoder**：上游原始 BF16 全精度权重
-- **Turbo**：LightX2V MiniMax-H3-Turbo v1.0 4-step 768p，BF16
-- **输出**：1344×768、124 帧、24 FPS、5.17 秒立体声音频
-- **总耗时**：**47 分 58.7 秒**
-- **实测峰值内存 footprint**：约 **15.8GB**
+- **Device:** MacBook Pro (`Mac16,8`)
+- **Chip:** Apple M4 Pro, 14-core CPU
+- **Unified memory:** 24 GB
+- **DiT:** original upstream MiniMax-H3 BF16, approximately 62 GiB
+- **Text encoder:** original upstream full-precision BF16 weights
+- **Turbo:** LightX2V MiniMax-H3-Turbo v1.0 4-step 768p, BF16
+- **Output:** 1344×768, 124 frames, 24 FPS, 5.17 seconds of stereo audio
+- **End-to-end time:** **47 minutes 58.7 seconds**
+- **Measured peak memory footprint:** approximately **15.8 GB**
 
-### 实际生成效果
+### Actual generated result
 
-**提示词：**
+**Prompt:**
 
 ```text
 A cinematic red panda running through a misty bamboo forest, detailed fur, natural lighting, smooth coherent motion, cinematic camera movement
 ```
 
-- **[点击观看或下载 1344×768 生成视频](examples/bf16-turbo-768p/output-bf16-turbo-1344x768-5s.mp4)**
-- [提示词文件](examples/bf16-turbo-768p/prompt.txt)
-- 视频 SHA256：`b52a18e32f58fdfa387798e7cc1425bcb14f795797ec7168323b479e7bd49c85`
+- **[Watch or download the generated 1344×768 video](examples/bf16-turbo-768p/output-bf16-turbo-1344x768-5s.mp4)**
+- [Prompt text file](examples/bf16-turbo-768p/prompt.txt)
+- Video SHA256: `b52a18e32f58fdfa387798e7cc1425bcb14f795797ec7168323b479e7bd49c85`
 
-MP4 内已经包含 H.264 视频和 AAC 立体声音频，不需要额外下载 WAV。
-
----
-
-## 这里的「满血」是什么意思？
-
-本项目支持两条运行路线：
-
-### 1. 原始 BF16 满精度路线
-
-这是本 README 重点展示的路线：
-
-- DiT 使用 MiniMax 官方发布的**原始 BF16 权重**；
-- Text Encoder 使用上游**原始 BF16 权重**；
-- Turbo LoRA 保持 BF16，不合并、不重新量化；
-- VAE 使用上游原始权重；
-- Attention 使用精确 dense attention，没有稀疏近似；
-- 不跳过 DiT Block，不做低比特重建，不改变计算顺序。
-
-MiniMax-H3 的条件特征读取 `hidden_states[50]`，因此 Text Encoder 会严格执行模型实际需要的前 50 层，并返回 final norm 之前的状态。后 14 层本来就不属于 H3 的条件计算路径，继续执行反而会改变模型输入语义。
-
-### 2. 校准 INT8 路线
-
-如果更在意磁盘占用和线性层速度，可以使用 Argus 校准 INT8 DiT：
-
-- Text Encoder 默认仍可使用原始 BF16；
-- DiT 切换为校准 INT8；
-- Turbo 保持 BF16；
-- 同样支持低内存流式运行。
+The MP4 already contains H.264 video and AAC stereo audio; no separate WAV is required.
 
 ---
 
-## 24GB Mac 为什么能装下 62GiB BF16 模型？
+## What does “full-precision” mean here?
 
-关键不是把整个模型塞进内存，而是**只让当前正在计算的权重驻留**。
+This project supports two deployment routes.
 
-### Text Encoder 流式加载
+### 1. Original BF16 route
 
-1. 临时加载 BF16 Embedding，生成初始 hidden states；
-2. 立即释放 Embedding；
-3. 使用一个可复用 Decoder Layer 槽位；
-4. 逐层加载并执行 H3 需要的 50 层；
-5. 每层先 `mx.eval()` 完成计算，再释放权重；
-6. 得到文本条件后，释放整个 Text Encoder，再进入 DiT 阶段。
+This is the quality-oriented route highlighted in this README:
 
-### DiT 流式加载
+- The DiT uses the **original BF16 weights published upstream** by MiniMax;
+- The text encoder uses the **original upstream BF16 weights**;
+- the Turbo LoRA stays BF16 and is neither merged nor requantized;
+- the VAEs use the upstream weights;
+- attention uses exact dense attention, without a sparse approximation;
+- no DiT blocks are skipped, no low-bit reconstruction is introduced, and block execution order is unchanged.
 
-原始 BF16 DiT 的 50 个主 Block 每个约 1.29GB。默认每次驻留两个：
+MiniMax-H3 consumes `hidden_states[50]` from its conditioner. The text encoder therefore executes exactly the first 50 layers required by H3 and returns the state before the final norm. The remaining 14 language-model layers are not part of H3 conditioning; executing them would change the conditioning semantics rather than improve precision.
+
+### 2. Calibrated INT8 route
+
+If disk footprint and linear-layer speed matter more, you can use the Argus calibrated INT8 DiT:
+
+- the text encoder can still use the original BF16 weights by default;
+- only the DiT changes to calibrated INT8;
+- Turbo remains BF16;
+- low-memory streamed execution remains available.
+
+---
+
+## How does a 24 GB Mac run a 62 GiB BF16 model?
+
+The key is not to place the complete model in memory. Only the weights required by the current computation remain resident.
+
+### Streamed text encoder
+
+1. Load the BF16 embedding transiently and produce the initial hidden states;
+2. release the embedding immediately;
+3. keep one reusable decoder-layer slot;
+4. load and execute the 50 layers required by H3 one at a time;
+5. call `mx.eval()` before releasing each layer’s weights;
+6. release the complete text encoder after producing the conditioning, then load the DiT stage.
+
+### Streamed DiT
+
+Each of the 50 original BF16 DiT blocks is approximately 1.29 GB. By default, two adjacent blocks are resident at a time:
 
 ```text
-1.72GB 静态 DiT 权重
-+ 2 × 1.29GB 当前 BF16 Block
-+ 当前激活、Attention workspace 和 Metal 缓冲区
+1.72 GB static DiT weights
++ 2 × 1.29 GB active BF16 blocks
++ current activations, attention workspace, and Metal buffers
 ```
 
-Block 仍然严格顺序执行。当前组计算并物化完成后，立即释放，再加载下一组。模型总大小主要影响磁盘占用和读取量，不再直接决定峰值统一内存。
+Blocks still execute in strict sequence. Once the current group has finished and materialized, it is released before the next group is loaded. Total model size primarily affects disk space and I/O volume rather than peak unified-memory residency.
 
 ---
 
-# 完整部署教程：BF16 DiT + BF16 Encoder + 768p Turbo
+# Full deployment guide: BF16 DiT + BF16 encoder + 768p Turbo
 
-## 1. 安装环境
+## 1. Install
 
 ```bash
 git clone https://github.com/Argus-AiTeam/minimax-h3-mac.git
@@ -130,16 +130,16 @@ pip install -r requirements.txt
 brew install ffmpeg
 ```
 
-安装并登录 Hugging Face CLI：
+Install and authenticate the Hugging Face CLI:
 
 ```bash
 pip install -U huggingface_hub
 hf auth login
 ```
 
-运行前需要阅读并接受 [MiniMax-H3 License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)。
+Review and accept the [MiniMax-H3 License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE) before downloading or running the upstream assets.
 
-## 2. 下载官方基础资产与 BF16 Text Encoder
+## 2. Download common assets and the BF16 text encoder
 
 ```bash
 mkdir -p models
@@ -154,9 +154,9 @@ hf download MiniMaxAI/MiniMax-H3 \
   --local-dir models/MiniMax-H3
 ```
 
-这里会下载 tokenizer、processor、原始 BF16 Text Encoder、Video VAE 和 Audio VAE。
+This downloads the tokenizer, processor, original BF16 text encoder, Video VAE, and Audio VAE.
 
-## 3. 下载官方原始 BF16 DiT
+## 3. Download the original BF16 DiT
 
 ```bash
 hf download MiniMaxAI/MiniMax-H3 \
@@ -164,9 +164,9 @@ hf download MiniMaxAI/MiniMax-H3 \
   --local-dir models/MiniMax-H3
 ```
 
-BF16 Transformer 大约占用 62GiB 磁盘空间，但运行时不需要整体常驻内存。
+The BF16 transformer occupies about 62 GiB on disk, but it does not need to be resident in unified memory as a whole.
 
-## 4. 下载 LightX2V 768p BF16 Turbo
+## 4. Download the LightX2V 768p BF16 Turbo adapter
 
 ```bash
 hf download lightx2v/Minimax-h3-Turbo \
@@ -175,19 +175,19 @@ hf download lightx2v/Minimax-h3-Turbo \
   --local-dir models/Minimax-h3-Turbo-v1.0-4step-768p-bf16
 ```
 
-固定文件信息：
+Pinned artifact information:
 
-- 大小：`1,383,677,808` bytes
-- SHA256：`1bdabc2e9fce20b1db563b96bcf6e46adcad4c1964f423676436bf266cc7416c`
-- Rank：128
-- Alpha：128（程序会自动从 safetensors metadata 读取）
-- 推荐 NFE：4
-- Video sigma shift：6
-- Audio sigma shift：3
+- Size: `1,383,677,808` bytes
+- SHA256: `1bdabc2e9fce20b1db563b96bcf6e46adcad4c1964f423676436bf266cc7416c`
+- Rank: 128
+- Alpha: 128, read automatically from safetensors metadata
+- Recommended NFE: 4
+- Video sigma shift: 6
+- Audio sigma shift: 3
 
-## 5. 先做最小冒烟测试
+## 5. Run a minimal smoke test first
 
-第一次运行建议先确认模型路径、内存和 MP4 封装全部正常：
+Confirm model paths, memory behavior, and MP4 muxing before starting the production run:
 
 ```bash
 mkdir -p out profiles
@@ -212,7 +212,7 @@ caffeinate -dimsu .venv/bin/python scripts/generate.py \
   --output out/bf16-smoke.mp4
 ```
 
-## 6. 正式生成 1344×768、5 秒视频
+## 6. Generate a five-second 1344×768 video
 
 ```bash
 mkdir -p out profiles
@@ -238,35 +238,33 @@ caffeinate -dimsu .venv/bin/python scripts/generate.py \
   --output out/bf16-turbo-1344x768-5s.mp4
 ```
 
-### 参数重点
+### Important arguments
 
-- `--steps 5`：5 个 sigma grid points，对应 **4 次 DiT forward / 4 NFE**；
-- `--sigma-shift-video 6 --sigma-shift-audio 3`：LightX2V 768p Turbo 的发布配置；
-- `--stream-block-group-size 2`：每次驻留两个 BF16 DiT Block，约 2.58GB；
-- `--no-block-cache`：关闭近似残差缓存，保留完整计算；
-- `--memory-limit-gb 24`：针对本次 24GB M4 Pro 实测配置；
-- 不需要手动传 `--turbo-lora-alpha 128`，程序会读取文件 metadata；显式传入也等价。
+- `--steps 5`: five sigma-grid points, corresponding to **four DiT forwards / 4 NFE**;
+- `--sigma-shift-video 6 --sigma-shift-audio 3`: the published LightX2V 768p Turbo schedule;
+- `--stream-block-group-size 2`: retain two BF16 DiT blocks, approximately 2.58 GB, at a time;
+- `--no-block-cache`: disable approximate residual caching and preserve complete computation;
+- `--memory-limit-gb 24`: the setting used for the measured 24 GB M4 Pro run;
+- `--turbo-lora-alpha 128` is unnecessary because alpha is read from metadata, though passing it explicitly is equivalent.
 
-## 7. 后台运行与查看进度
-
-后台运行：
+## 7. Run in the background and monitor progress
 
 ```bash
 nohup caffeinate -dimsu .venv/bin/python scripts/generate.py \
-  "你的提示词" \
-  ...其余参数... \
+  "your prompt" \
+  ...other arguments... \
   > generate.log 2>&1 &
 
 echo $! > generate.pid
 ```
 
-查看日志：
+Watch progress:
 
 ```bash
 tail -f generate.log
 ```
 
-典型进度：
+Typical output:
 
 ```text
 text encoder: full-precision weights, streaming 50 layers
@@ -279,61 +277,61 @@ step 4/4 ...
 wrote ...mp4
 ```
 
-验证生成文件：
+Validate the generated file:
 
 ```bash
 ffmpeg -v error -i out/bf16-turbo-1344x768-5s.mp4 -f null -
 ```
 
-没有输出错误即表示视频和音频可以完整解码。
+No error output means the complete video and audio streams decoded successfully.
 
 ---
 
-# 24GB M4 Pro 实测性能
+# Measured performance on a 24 GB M4 Pro
 
-本次实测生成 1344×768、124 帧、24 FPS、5.17 秒立体声音频：
+The measured run produced 1344×768 output with 124 frames at 24 FPS and 5.17 seconds of stereo audio:
 
-| 阶段 | 实测耗时 |
+| Stage | Measured time |
 |---|---:|
-| BF16 Text Encoder | 30.5 秒 |
-| DiT Step 1 | 610.7 秒 |
-| DiT Step 2 | 599.9 秒 |
-| DiT Step 3 | 593.0 秒 |
-| DiT Step 4 | 600.9 秒 |
-| 四次 DiT 合计 | 2,404.5 秒（40 分 4.5 秒） |
-| Video VAE 解码 | 427.4 秒（7 分 7.4 秒） |
-| Audio VAE 解码 | 1.8 秒 |
-| MP4 封装 | 2.1 秒 |
-| **端到端总耗时** | **2,878.7 秒（47 分 58.7 秒）** |
+| BF16 text encoder | 30.5 s |
+| DiT step 1 | 610.7 s |
+| DiT step 2 | 599.9 s |
+| DiT step 3 | 593.0 s |
+| DiT step 4 | 600.9 s |
+| All four DiT steps | 2,404.5 s (40 min 4.5 s) |
+| Video VAE decode | 427.4 s (7 min 7.4 s) |
+| Audio VAE decode | 1.8 s |
+| MP4 mux | 2.1 s |
+| **End-to-end** | **2,878.7 s (47 min 58.7 s)** |
 
-其他数据：
+Additional measurements:
 
-- 平均每次 DiT forward：**601.1 秒**；
-- 峰值内存 footprint：约 **15.8GB**；
-- 最大 RSS：约 **6.9GB**，Metal/IOSurface 使用不同的系统记账口径；
-- Attention：约占非重叠 profiling 时间的 **50.1%**；
-- 线性投影：约占 **29.6%**；
-- 模型加载：仅约占 **0.6%**；
-- 输出 MP4：1344×768 H.264 + 32kHz stereo AAC，已通过完整解码验证。
+- Mean DiT forward time: **601.1 seconds**;
+- peak memory footprint: approximately **15.8 GB**;
+- maximum RSS: approximately **6.9 GB**, while Metal/IOSurface memory follows different accounting;
+- attention: approximately **50.1%** of non-overlapping profiled time;
+- linear projections: approximately **29.6%**;
+- model loading: only approximately **0.6%**;
+- output: 1344×768 H.264 with 32 kHz stereo AAC, fully decode-validated.
 
-这说明 768p 下的主要瓶颈是 dense attention 和 BF16 线性计算，而不是磁盘加载。增大 Block group size 只能减少少量切换开销，不会让多个 Transformer Block 并行执行。
+At 768p, exact dense attention and BF16 linear computation dominate runtime, not storage loading. Increasing block-group residency can reduce some switching overhead, but it cannot execute dependent transformer blocks in parallel.
 
-实际耗时会随提示词长度、芯片型号、温度、SSD 和后台负载变化。
+Actual runtime varies with prompt length, chip model, thermals, storage, and background load.
 
 ---
 
-# 更省空间、更快：Argus 校准 INT8 + 原生 MLX Turbo
+# Smaller and faster: Argus calibrated INT8 + native MLX Turbo
 
-除了上面的原始 BF16 路线，本仓库还完整支持并实测了以下组合：
+In addition to the original BF16 route above, this repository supports and has measured the following complete configuration:
 
-- **DiT**：[`water1234/MiniMax-H3-MLX-Argus-Calibrated-INT8`](https://huggingface.co/water1234/MiniMax-H3-MLX-Argus-Calibrated-INT8)；
-- **Turbo**：[`water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX`](https://huggingface.co/water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX)；
-- **Text Encoder**：截断到 H3 实际使用的前 50 层，并以 MLX 4-bit 逐层流式加载；
-- **VAE、tokenizer 与 processor**：来自 MiniMax-H3 官方 FL2VA 资产。
+- **DiT:** [`water1234/MiniMax-H3-MLX-Argus-Calibrated-INT8`](https://huggingface.co/water1234/MiniMax-H3-MLX-Argus-Calibrated-INT8);
+- **Turbo:** [`water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX`](https://huggingface.co/water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX);
+- **Text encoder:** truncated to the 50 layers actually consumed by H3 and streamed layer by layer in MLX 4-bit;
+- **VAEs, tokenizer, and processor:** the official MiniMax-H3 FL2VA assets.
 
-这里的 Turbo 是我们已经转换、校验并发布的 **BF16 原生 MLX 流式目录**，不是运行时临时转换，也不会合并或重新量化进 INT8 DiT。它保留原始 Larry v4-step600 EMA 适配器的全部 518 个 BF16 tensor 和 259 对 LoRA，记录 `alpha=rank`，并拆分为 53 个按组件加载的 shard。
+The Turbo repository is our published **native BF16 MLX streaming directory**, not an on-the-fly conversion. It is neither merged into nor requantized with the INT8 DiT. It preserves all 518 BF16 tensors and 259 LoRA pairs from the Larry v4-step600 EMA adapter, records `alpha=rank`, and splits the weights into 53 component-level shards.
 
-## 1. 下载 Argus INT8 DiT 与原生 MLX Turbo
+## 1. Download the Argus INT8 DiT and native MLX Turbo
 
 ```bash
 hf download water1234/MiniMax-H3-MLX-Argus-Calibrated-INT8 \
@@ -345,17 +343,17 @@ hf download water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX \
   --local-dir models/MiniMax-H3-Turbo-v4-step600-EMA-MLX
 ```
 
-需要 Hugging Face 中转站时，在命令前设置：
+To use a Hugging Face mirror, set it before downloading:
 
 ```bash
 export HF_ENDPOINT=https://hf-mirror.com
 ```
 
-INT8 DiT 使用 group-size 32 的 MLX affine INT8，共 254 个量化 Linear，另外 4 个敏感投影保留 BF16。模型有效文件约 37.8GB（十进制），不包含 Text Encoder 和 VAE。
+The DiT uses group-size-32 MLX affine INT8 for 254 linear layers while retaining four sensitivity-selected projections in BF16. Its effective files occupy approximately 37.8 GB in decimal units and do not include the text encoder or VAEs.
 
-## 2. 构建低内存 MLX 4-bit Text Encoder
+## 2. Build the low-memory MLX 4-bit text encoder
 
-如果尚未转换 Text Encoder：
+If the text encoder has not been converted yet:
 
 ```bash
 python scripts/quantize_text_encoder.py \
@@ -366,9 +364,9 @@ python scripts/quantize_text_encoder.py \
   --num-layers 50
 ```
 
-流式路径只解量化当前提示词实际使用的 embedding 行，然后逐层加载 50 个 Decoder Layer，不会展开整个量化词表或让完整 Text Encoder 常驻内存。
+The streaming route dequantizes only the embedding rows needed by the prompt and then loads the 50 decoder layers one at a time. It never expands the complete quantized vocabulary table or keeps the complete text encoder resident.
 
-## 3. INT8 + 原生 MLX Turbo 正式生成命令
+## 3. Production INT8 + native MLX Turbo command
 
 ```bash
 mkdir -p out profiles
@@ -395,40 +393,40 @@ caffeinate -dimsu .venv/bin/python scripts/generate.py \
   --output out/int8-turbo-768x448-5s.mp4
 ```
 
-`--steps 9` 对应 8 次 DiT forward。原生 MLX Turbo 已记录每个组件的 rank/alpha，因此**不要传** `--turbo-lora-alpha`；运行时保持 BF16 LoRA 更新与 INT8 基座分离。
+`--steps 9` produces eight DiT forwards. The native MLX adapter records each component's rank and alpha, so **do not pass** `--turbo-lora-alpha`; the runtime keeps the BF16 LoRA update separate from the INT8 base.
 
-## 4. 24GB M4 Pro 实测结果
+## 4. Measured result on the 24 GB M4 Pro
 
-上述命令已在同一台 24GB M4 Pro MacBook Pro 上端到端跑通：
+The command above completed end to end on the same 24 GB M4 Pro MacBook Pro:
 
-| 项目 | 实测结果 |
+| Item | Measured result |
 |---|---:|
-| 分辨率与帧数 | 768×448，124 帧，24 FPS |
-| 音视频时长 | 视频 5.1667 秒；立体声音频 5.152 秒 |
-| Text Encoder | 23.4 秒 |
-| AdaLN cache | 3.4 秒 |
-| DiT | 8 NFE，平均 154.3 秒/NFE |
-| **端到端总耗时** | **1,378.0 秒（约 23 分钟）** |
-| 最大 RSS | **约 12.0GB** |
-| 输出格式 | H.264 + 32kHz stereo AAC |
+| Resolution and frames | 768×448, 124 frames, 24 FPS |
+| Media duration | 5.1667 s video; 5.152 s stereo audio |
+| Text encoder | 23.4 s |
+| AdaLN cache | 3.4 s |
+| DiT | 8 NFE, mean 154.3 s/NFE |
+| **End-to-end** | **1,378.0 s (approximately 23 minutes)** |
+| Maximum RSS | **approximately 12.0 GB** |
+| Output | H.264 + 32 kHz stereo AAC |
 
-- **[点击观看或下载 INT8 + MLX Turbo 生成视频](examples/int8-turbo-768x448/output-int8-turbo-768x448-5s.mp4)**
-- [查看六帧预览图](examples/int8-turbo-768x448/contact-sheet.jpg)
-- [提示词文件](examples/int8-turbo-768x448/prompt.txt)
-- 视频 SHA256：`9912a4f1ed3e8b909cb63ad216a38dfd96a5230ab73c21273a0579f450043037`
+- **[Watch or download the INT8 + MLX Turbo result](examples/int8-turbo-768x448/output-int8-turbo-768x448-5s.mp4)**
+- [View the six-frame contact sheet](examples/int8-turbo-768x448/contact-sheet.jpg)
+- [Prompt text file](examples/int8-turbo-768x448/prompt.txt)
+- Video SHA256: `9912a4f1ed3e8b909cb63ad216a38dfd96a5230ab73c21273a0579f450043037`
 
-输出已经通过 ffmpeg 完整音视频解码检查；AAC 为 32kHz 双声道且有效非静音。该 INT8 是经过激活校准的质量候选，但量化本身不是数学无损。
+The output passed a complete ffmpeg video/audio decode. Its AAC stream is active, non-silent, 32 kHz stereo. This calibrated INT8 release is a measured quality candidate, not a claim of mathematically lossless quantization.
 
-### 更多 INT8 + MLX Turbo 实测视频
+### More measured INT8 + MLX Turbo videos
 
-- **[奶龙大战贝利亚：点击观看或下载 480×864 竖屏视频](examples/nailong-vs-belial-480x864/nailong-vs-belial-int8-mlx-turbo-480x864-6s.mp4)**
-- [六帧预览图](examples/nailong-vs-belial-480x864/contact-sheet.jpg) · [完整提示词](examples/nailong-vs-belial-480x864/prompt.txt)
-- 配置：完整 BF16 Text Encoder、Argus INT8 DiT、原生 MLX BF16 Turbo、4 NFE、480×864、6.575 秒 H.264 + AAC
-- SHA256：`9c17fdb2e85f37a4f7b836f17c950165378245fc01fca8051837d367fed5b4d8`
+- **[Nai Long vs. Ultraman Belial: watch or download the 480×864 vertical video](examples/nailong-vs-belial-480x864/nailong-vs-belial-int8-mlx-turbo-480x864-6s.mp4)**
+- [Six-frame contact sheet](examples/nailong-vs-belial-480x864/contact-sheet.jpg) · [Full prompt](examples/nailong-vs-belial-480x864/prompt.txt)
+- Configuration: full BF16 text encoder, Argus INT8 DiT, native MLX BF16 Turbo, 4 NFE, 480×864, 6.575-second H.264 + AAC
+- SHA256: `9c17fdb2e85f37a4f7b836f17c950165378245fc01fca8051837d367fed5b4d8`
 
-## 5. 可复现的 Turbo 转换工具
+## 5. Reproducible Turbo conversion tool
 
-通常直接下载上面的 `water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX` 即可。如果需要从 Larry 原始发布重新验证和打包：
+Normally, download `water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX` directly. To revalidate and package the original Larry release yourself:
 
 ```bash
 python scripts/convert_turbo_lora_to_mlx.py \
@@ -439,40 +437,40 @@ python scripts/convert_turbo_lora_to_mlx.py \
   --source-revision 43a74557ac3f6539db8e0f2a959d03feb7a81480
 ```
 
-转换只改变 MLX 的打包和索引布局，不改变 BF16 tensor 数值。
+Conversion changes only the MLX packaging and index layout; it does not change the BF16 tensor values.
 
 ---
 
-# 模型与项目链接
+# Project and model links
 
-- Argus Agent：<https://github.com/lbx154/Argus>
-- 本项目：<https://github.com/Argus-AiTeam/minimax-h3-mac>
-- MiniMax-H3 官方权重：<https://huggingface.co/MiniMaxAI/MiniMax-H3>
-- Argus 校准 MLX INT8 DiT：<https://huggingface.co/water1234/MiniMax-H3-MLX-Argus-Calibrated-INT8>
-- Argus 原生 MLX BF16 Turbo：<https://huggingface.co/water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX>
-- LightX2V Turbo v1.0 768p：<https://huggingface.co/lightx2v/Minimax-h3-Turbo>
-- Larry Turbo LoRA 原始发布：<https://huggingface.co/larryvrh/MiniMax-H3-Turbo-Lora>
+- Argus Agent: <https://github.com/lbx154/Argus>
+- This project: <https://github.com/Argus-AiTeam/minimax-h3-mac>
+- Upstream MiniMax-H3: <https://huggingface.co/MiniMaxAI/MiniMax-H3>
+- Argus calibrated MLX INT8 DiT: <https://huggingface.co/water1234/MiniMax-H3-MLX-Argus-Calibrated-INT8>
+- Argus native MLX BF16 Turbo: <https://huggingface.co/water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX>
+- LightX2V Turbo v1.0 768p: <https://huggingface.co/lightx2v/Minimax-h3-Turbo>
+- Original Larry Turbo LoRA release: <https://huggingface.co/larryvrh/MiniMax-H3-Turbo-Lora>
 
 ---
 
-# 致谢
+# Acknowledgements
 
-本项目的发展离不开以下项目与团队的工作：
+This project builds on the work of the following projects and teams:
 
-- **Argus**：自主完成本仓库的大部分代码适配、实验、验证与文档工作：<https://github.com/lbx154/Argus>
-- **Argus-AiTeam**：本仓库维护与 Apple Silicon 持续优化：<https://github.com/Argus-AiTeam/minimax-h3-mac>
-- **MiniMaxAI**：MiniMax-H3 模型、架构及官方基础权重：<https://huggingface.co/MiniMaxAI/MiniMax-H3>
-- **PipeNetwork**：MiniMax-H3 的早期 MLX 移植与社区基础实现，为本仓库的 Mac 本地化工作提供了重要基础：<https://github.com/PipeNetwork/minimax-h3-mlx>
+- **Argus:** autonomously completed most of the code adaptation, experiments, validation, and documentation in this repository: <https://github.com/lbx154/Argus>
+- **Argus-AiTeam:** repository maintenance and continued Apple Silicon optimization: <https://github.com/Argus-AiTeam/minimax-h3-mac>
+- **MiniMaxAI:** the MiniMax-H3 model, architecture, and official base weights: <https://huggingface.co/MiniMaxAI/MiniMax-H3>
+- **PipeNetwork:** the early MiniMax-H3 MLX port and community foundation that provided an important basis for this Mac localization: <https://github.com/PipeNetwork/minimax-h3-mlx>
 
 Powered by MiniMax H3.
 
 ---
 
-## 重要说明
+## Important notes
 
-- MiniMax-H3 权重受其原始 License 约束；
-- 1344×768、5 秒生成在 24GB M4 Pro 上实测接近 48 分钟，不是实时推理；
-- 当前开源路径使用 dense attention，MiniMax 官方稀疏 Attention 实现并未随权重公开；
-- “满血 BF16”指推理使用上游原始 BF16 DiT/Text Encoder 权重和完整 H3 计算路径，不代表改变或绕过上游模型本身的架构定义。
+- MiniMax-H3 weights remain subject to the upstream license;
+- generating five seconds at 1344×768 took nearly 48 minutes on the measured 24 GB M4 Pro and is not real-time inference;
+- the open-source path currently uses dense attention because MiniMax’s sparse-attention implementation was not released with the weights;
+- “full BF16” means inference uses the original upstream BF16 DiT/text-encoder weights and the complete H3 computation path. It does not alter or bypass the architecture defined by the upstream model.
 
-**现在，一台 24GB 的 MacBook Pro，也可以在本地完整跑起 MiniMax-H3。**
+**A 24 GB MacBook Pro can now run MiniMax-H3 locally, end to end.**
