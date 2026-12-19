@@ -22,7 +22,7 @@ TARGETS = (
 _KEY = re.compile(
     r"(?:^|.*\.)(transformer_blocks|token_refiner\.refiner_blocks)\."
     r"(\d+)\.(attn\.(?:to_q|to_k|to_v|to_out\.0)|ff\.net\.(?:0\.proj|2))\."
-    r"lora_([AB])\.default\.weight$"
+    r"lora_([AB])(?:\.default)?\.weight$"  # PEFT adapters name the slot "default"; plain exports omit it
 )
 
 
