@@ -23,22 +23,18 @@
       "nfe": 4,
       "runs_s": {
         "fox": [
-          442.5,
-          445.65
+          442.5
         ],
         "speech": [
-          443.24,
-          448.13
+          443.24
         ]
       },
       "peak_gb": {
         "fox": [
-          8.29,
-          8.52
+          8.29
         ],
         "speech": [
-          8.26,
-          8.04
+          8.26
         ]
       },
       "stages_fox_s": {
@@ -51,9 +47,10 @@
         "audio_dec": 2.38,
         "wall": 445.65
       },
-      "note": "Two runs per prompt from two sessions, same flags; the second run is the first claim control.",
+      "note": "Earlier session, same flags. The claim compares the fast path with the stock runs interleaved with it (final.controls_s, peak 8.0-8.5 GB); the wall-clock chart draws the stock bar from those.",
       "short": "Stock",
-      "sub": "Turbo-v4 LoRA, 4 steps"
+      "sub": "Turbo-v4 LoRA, 4 steps",
+      "stages_fox_note": "from the first interleaved control run"
     },
     {
       "id": "earlier",
@@ -130,7 +127,15 @@
       },
       "note": "Claim round: control and fast path interleaved, 3 runs per prompt. Runs 2-3 pending.",
       "short": "Fast path",
-      "sub": "+ switches, VAE W8A8, audio step"
+      "sub": "+ switches, VAE W8A8, audio step",
+      "controls_peak_gb": {
+        "fox": [
+          8.52
+        ],
+        "speech": [
+          8.04
+        ]
+      }
     }
   ],
   "switches": {

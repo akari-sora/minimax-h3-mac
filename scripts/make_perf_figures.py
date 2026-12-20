@@ -65,8 +65,13 @@ def provisional(c: dict, prompt: str = "fox") -> str:
     return f"provisional: run {len(c['runs_s'][prompt])} of 3"
 
 
+def r1(x: float) -> str:
+    """One decimal, halves rounded up (445.65 -> 445.7, not the binary-float 445.6)."""
+    return f"{x + 1e-9:,.1f}"
+
+
 def fmt_s(x: float) -> str:
-    return f"{x:,.1f} s"
+    return f"{r1(x)} s"
 
 
 # ---------------------------------------------------------------- SVG helpers
@@ -217,10 +222,10 @@ def chart_walltime(data: dict) -> str:
     for p, plabel in prompts:
         svg.text(24, y + 12, plabel, "g")
         y += group_gap - 6
-        stock = med(by["stock"]["runs_s"][p])
+        stock = med(by["final"]["controls_s"][p])
         for cid in order:
             c = by[cid]
-            runs = c["runs_s"][p]
+            runs = by["final"]["controls_s"][p] if cid == "stock" else c["runs_s"][p]
             m = med(runs)
             yc = y + row_h / 2
             rows_y.append(yc)
@@ -230,12 +235,11 @@ def chart_walltime(data: dict) -> str:
             fill = NEUTRAL if cid == "stock" else SLOT[0]
             svg.bar(x0, yc - bar_h / 2, w, bar_h, fill)
             note = f"median of {len(runs)}" if len(runs) > 1 else "1 run"
-            pv = provisional(c, p)
+            pv = provisional(by["final"] if cid == "stock" else c, p)
             if pv:
                 note = pv
             svg.text(x0 + w + 8, yc + 4, f"{fmt_s(m)}  ({note})", "v")
-            ref = med(c["controls_s"][p]) if "controls_s" in c else stock
-            svg.text(W - 24, yc + 4, "1.00x" if cid == "stock" else f"{ref / m:.2f}x", "h", "end")
+            svg.text(W - 24, yc + 4, "1.00x" if cid == "stock" else f"{stock / m:.2f}x", "h", "end")
             y += row_h
         y += 6
     plot_bottom = y - 4
@@ -247,7 +251,8 @@ def chart_walltime(data: dict) -> str:
     svg.text(
         24,
         height - 14,
-        "Fast path ratio: against the stock runs interleaved with it. Every run used --forward-profile-json. Data: docs/data/m6-fast-path.json.",
+        "Stock = the runs interleaved with the fast path (an earlier stock run: "
+        + f"{by['stock']['runs_s']['fox'][0]:.1f} s fox, {by['stock']['runs_s']['speech'][0]:.1f} s speech). Data: docs/data/m6-fast-path.json.",
         "s",
     )
     return svg.done()
@@ -445,12 +450,12 @@ def placeholders(data: dict) -> dict:
         runs = fin["runs_s"][p]
         ctrl = fin["controls_s"][p]
         P = p.upper()
-        out[f"CLAIM_{P}_MEDIAN"] = f"{med(runs):.1f}"
-        out[f"CLAIM_{P}_MAX"] = f"{max(runs):.1f}"
-        out[f"CLAIM_{P}_RUNS"] = ", ".join(f"{x:.1f}" for x in runs)
+        out[f"CLAIM_{P}_MEDIAN"] = r1(med(runs))
+        out[f"CLAIM_{P}_MAX"] = r1(max(runs))
+        out[f"CLAIM_{P}_RUNS"] = ", ".join(r1(x) for x in runs)
         out[f"CLAIM_{P}_N"] = str(len(runs))
-        out[f"CTRL_{P}_MEDIAN"] = f"{med(ctrl):.1f}"
-        out[f"CTRL_{P}_RUNS"] = ", ".join(f"{x:.1f}" for x in ctrl)
+        out[f"CTRL_{P}_MEDIAN"] = r1(med(ctrl))
+        out[f"CTRL_{P}_RUNS"] = ", ".join(r1(x) for x in ctrl)
         out[f"CLAIM_{P}_SPEEDUP"] = f"{med(ctrl) / med(runs):.2f}"
     return out
 

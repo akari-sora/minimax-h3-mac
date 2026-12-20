@@ -474,12 +474,13 @@ python scripts/convert_turbo_lora_to_mlx.py \
 # 模型与项目链接
 
 - Argus Agent：<https://github.com/lbx154/Argus>
-- 本项目：<https://github.com/Argus-AiTeam/minimax-h3-mac>
+- 上游项目：<https://github.com/Argus-AiTeam/minimax-h3-mac>
 - MiniMax-H3 官方权重：<https://huggingface.co/MiniMaxAI/MiniMax-H3>
 - Argus 校准 MLX INT8 DiT：<https://huggingface.co/water1234/MiniMax-H3-MLX-Argus-Calibrated-INT8>
 - Argus 原生 MLX BF16 Turbo：<https://huggingface.co/water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX>
 - LightX2V Turbo v1.0 768p：<https://huggingface.co/lightx2v/Minimax-h3-Turbo>
 - Larry Turbo LoRA 原始发布：<https://huggingface.co/larryvrh/MiniMax-H3-Turbo-Lora>
+- pDMD 2-NFE LoRA（快速路径）：<https://huggingface.co/pdmd2026/pdmd_2NFE_lora>
 
 ---
 
@@ -511,9 +512,9 @@ Powered by MiniMax H3.
 
 - **代码：** Apache-2.0，见 [LICENSE](LICENSE)。上游代码由 Argus-AiTeam 及其贡献者编写；本 fork 改动过的文件，
   其改动记录在 git 历史中。
-- **模型权重：** 本仓库不包含任何权重，所有链接都指向官方来源。MiniMax-H3 以及由它派生的一切（INT8 DiT、Turbo 与
-  pDMD LoRA、你自己构建的 W8A8 权重目录）都受 [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)
-  约束。该许可证只在其“Applicable Territory”（适用地区）内有效，适用地区不包括欧盟、英国、大韩民国和美利坚合众国。
+- **模型权重：** 本仓库不包含任何权重，所有链接都指向官方来源。MiniMax-H3 受 [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)
+  约束；该许可证所定义的“Model Derivatives”（例如 INT8 DiT、Turbo 与 pDMD LoRA、你自己构建的 W8A8 权重目录）同样
+  受其约束，并另受各自的许可证约束（例如 pDMD LoRA 标注为 Apache-2.0）。该许可证只在其“Applicable Territory”（适用地区）内有效，适用地区不包括欧盟、英国、大韩民国和美利坚合众国。
   许可证中包含可接受使用政策（Acceptable Use Policy）。下载前请先阅读。
 - **生成内容：** 可接受使用政策要求，在公开场合发布机器生成的内容时，必须清楚、显著地标明。本仓库中的每段视频和每一帧
   都是由 MiniMax H3 AI 生成的。

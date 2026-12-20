@@ -474,12 +474,13 @@ Conversion changes only the MLX packaging and index layout; it does not change t
 # Project and model links
 
 - Argus Agent: <https://github.com/lbx154/Argus>
-- This project: <https://github.com/Argus-AiTeam/minimax-h3-mac>
+- Upstream project: <https://github.com/Argus-AiTeam/minimax-h3-mac>
 - Upstream MiniMax-H3: <https://huggingface.co/MiniMaxAI/MiniMax-H3>
 - Argus calibrated MLX INT8 DiT: <https://huggingface.co/water1234/MiniMax-H3-MLX-Argus-Calibrated-INT8>
 - Argus native MLX BF16 Turbo: <https://huggingface.co/water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX>
 - LightX2V Turbo v1.0 768p: <https://huggingface.co/lightx2v/Minimax-h3-Turbo>
 - Original Larry Turbo LoRA release: <https://huggingface.co/larryvrh/MiniMax-H3-Turbo-Lora>
+- pDMD 2-NFE LoRA (fast path): <https://huggingface.co/pdmd2026/pdmd_2NFE_lora>
 
 ---
 
@@ -511,9 +512,10 @@ Powered by MiniMax H3.
 
 - **Code:** Apache-2.0, see [LICENSE](LICENSE). The upstream code is by Argus-AiTeam and its contributors; files
   changed in this fork carry that in their git history.
-- **Model weights:** this repository contains no weights; every link points to the official source. MiniMax-H3 and
-  everything derived from it (the INT8 DiT, the Turbo and pDMD LoRAs, the W8A8 store you build) are under the
-  [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE). That licence
+- **Model weights:** this repository contains no weights; every link points to the official source. MiniMax-H3 is under the
+  [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE), and so are its
+  "Model Derivatives" as that licence defines them (such as the INT8 DiT, the Turbo and pDMD LoRAs and the W8A8 store
+  you build), in addition to any licence of their own (the pDMD LoRA, for example, is tagged Apache-2.0). That licence
   applies only in its "Applicable Territory", which excludes the European Union, the United Kingdom, the Republic of
   Korea and the United States of America. It includes an Acceptable Use Policy. Read it before downloading.
 - **Outputs:** the Acceptable Use Policy requires clearly and prominently disclosing machine-generated content shared

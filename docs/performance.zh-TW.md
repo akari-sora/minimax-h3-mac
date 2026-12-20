@@ -23,7 +23,7 @@
 
 | 設定 | 狐狸 | 語音 | 峰值記憶體 |
 |---|---:|---:|---:|
-| 原始設定：Turbo-v4 LoRA、4 NFE、INT8 DiT | 442.5 / 445.7 s | 443.2 / 448.1 s | 8.3-8.5 GB |
+| 原始設定：Turbo-v4 LoRA、4 NFE、INT8 DiT（較早的工作階段） | 442.5 s | 443.2 s | 8.3 GB |
 | 先前的快速路徑：pDMD 2 NFE + W8A8 + 448x256 草稿 + 緊湊 VAE 分塊 | 144.3 s | 144.8 s | 8.2-8.4 GB |
 | 快速路徑：上一列 + 全部開關 + 純音訊去噪步 | {{CLAIM_FOX_RUNS}} s | {{CLAIM_SPEECH_RUNS}} s | 6.1 GB |
 | 與快速路徑交錯執行的原始設定（對照組） | {{CTRL_FOX_RUNS}} s | {{CTRL_SPEECH_RUNS}} s | 8.0-8.5 GB |
@@ -61,7 +61,7 @@ python scripts/convert_int8_w8a8.py \
   --transformer models/MiniMax-H3-MLX-Argus-Calibrated-INT8 --out models/H3-W8A8-hadamard
 ```
 
-完整指令依層分組。參數與實測執行完全一致，只縮短了路徑：
+完整指令依層分組。參數與實測執行相同，但省略了 `--forward-profile-json` 與 ffmpeg 路徑，也縮短了路徑：
 
 ```bash
 PROMPT="$(cat examples/int8-turbo-768x448/prompt.txt)"
@@ -103,15 +103,15 @@ python scripts/generate.py "$PROMPT" "${BASE[@]}" "${PDMD[@]}" "${AUDIO[@]}" "${
 ![狐狸提示詞上逐一開關的 A/B](img/perf-switches.svg)
 
 前五列各自是單一開關對比先前的快速路徑（144.67 s，狐狸，各執行一次）。五個一起開啟時降到 110.64 s，比各自效果
-的總和再多省 5.5 s。
+的總和再多省 5.5 s。只載入解碼器那一列是對比五個一起開啟的結果，兩列音訊則對比它前一次執行，都在第二個工作階段量測。
 
 | 參數 | 作用 | 狐狸總耗時 | 輸出 |
 |---|---|---:|---|
-| `--text-encoder-fast-stream` | MLX 延遲載入，加上非同步預讀後續的文字編碼器層（相同位元組、相同計算圖） | -5.4 s（編碼器 8.4 降到 2.1 s） | md5 相同 |
+| `--text-encoder-fast-stream` | MLX 延遲載入，加上非同步預讀後續的文字編碼器層（相同位元組、相同計算圖） | -5.4 s（文字編碼器含載入約 3 s） | md5 相同 |
 | `--adaln-disk-cache DIR` | 將精確的 AdaLN 調變表存到磁碟，以 DiT 權重、LoRA 與 timestep 表為鍵，並重新載入 | 快取已暖 -3.1 s（建立快取的冷啟動那次 +3.4 s） | md5 相同 |
 | `--lora-fused-qkv --sdpa-out-concat --lora-fused-swiglu --lora-fused-residual --adaln-affine-metal` | 五個支援 LoRA 的融合 Metal 核心：q/k/v LoRA 加法 + q/k RMSNorm + RoPE + SDPA 版面配置一次完成；各 head 輸出直接寫入輸出投影的版面配置；SwiGLU 連同其 LoRA delta；兩個門控殘差連同 LoRA delta；AdaLN gather + affine | -6.8 s | md5 相同 |
 | `--w8a8-prefetch` | 在目前 block 計算時，預先載入下一個 block 轉換好的 W8A8 投影 | -5.1 s | md5 相同 |
-| `--video-vae-w8a8 all` | 影片 VAE 解碼器的投影改用 W8A8 Hadamard int8 矩陣乘法 | -8.1 s；峰值 8.3 降到 6.5 GB | 相對 bf16 解碼器 PSNR 41.3 dB |
+| `--video-vae-w8a8 all` | 影片 VAE 解碼器的投影改用 W8A8 Hadamard int8 矩陣乘法，由已載入的權重轉換（不需額外下載） | -8.1 s；峰值 8.3 降到 6.5 GB | 相對 bf16 解碼器 PSNR 41.3 dB |
 | `--video-vae-decoder-only --video-vae-param-cache DIR` | 載入影片 VAE 時不載入編碼器（解碼用不到），並原樣儲存／重新載入解碼器已載入的參數（已轉型、channels-last） | -2.8 s | md5 相同 |
 | `--audio-extra-steps 1 --audio-extra-context none` | 額外一次純音訊去噪前向，不含影片列 | +5.0 s | 新的音訊（見下方） |
 | `--audio-extra-steps 1 --audio-extra-context draft` | 同一次前向，但以草稿影片列作為上下文 | 約 +15 s | 新的音訊（見下方） |
@@ -158,8 +158,8 @@ DNSMOS 是模型對聽測結果的估計，不是人類的 MOS。它是為語音
 
 ## 方法
 
-- **機器：** Mac mini、Apple M6（12 核心 GPU）、24GB 統一記憶體、macOS 27.3、MLX 0.32.0。沒有執行其他程式，
-  swap 沒有增長。
+- **機器：** Mac mini、Apple M6（12 核心 GPU）、24GB 統一記憶體、MLX 0.32.0。每次執行 `/usr/bin/time` 都回報
+  0 次 swap。
 - **工作負載：** 864x480、5 秒、124 影格加上 5.17 秒立體聲音訊（15,476 個打包列），seed 43。兩個提示詞：
   `examples/int8-turbo-768x448/prompt.txt` 的狐狸（無語音），以及一個人對著鏡頭說一句短台詞。只公開狐狸的影音。
 - **總耗時：** 以 `/usr/bin/time -l` 包住整個 `generate.py` 行程所得的 `real`。包含模型載入、文字編碼器、DiT、

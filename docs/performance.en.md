@@ -26,7 +26,7 @@ The fast path has three layers:
 
 | Configuration | Fox | Speech | Peak memory |
 |---|---:|---:|---:|
-| Stock: Turbo-v4 LoRA, 4 NFE, INT8 DiT | 442.5 / 445.7 s | 443.2 / 448.1 s | 8.3-8.5 GB |
+| Stock: Turbo-v4 LoRA, 4 NFE, INT8 DiT (earlier session) | 442.5 s | 443.2 s | 8.3 GB |
 | Earlier fast path: pDMD 2 NFE + W8A8 + 448x256 draft + tight VAE tiles | 144.3 s | 144.8 s | 8.2-8.4 GB |
 | Fast path: the row above + all switches + audio-only step | {{CLAIM_FOX_RUNS}} s | {{CLAIM_SPEECH_RUNS}} s | 6.1 GB |
 | Stock runs interleaved with the fast path (claim control) | {{CTRL_FOX_RUNS}} s | {{CTRL_SPEECH_RUNS}} s | 8.0-8.5 GB |
@@ -66,7 +66,7 @@ python scripts/convert_int8_w8a8.py \
   --transformer models/MiniMax-H3-MLX-Argus-Calibrated-INT8 --out models/H3-W8A8-hadamard
 ```
 
-The full command, grouped by layer. The flags are exactly those of the measured runs; only the paths are shortened:
+The full command, grouped by layer. The flags are those of the measured runs, without `--forward-profile-json` and the ffmpeg path; only the paths are shortened:
 
 ```bash
 PROMPT="$(cat examples/int8-turbo-768x448/prompt.txt)"
@@ -108,15 +108,16 @@ The two cache directories are filled on the first run, which is about 3 s slower
 ![Per-switch A/B on the fox prompt](img/perf-switches.svg)
 
 Each of the first five rows is one switch alone against the earlier fast path (144.67 s, fox, one run each). All
-five together reach 110.64 s, 5.5 s more than the sum of their single effects.
+five together reach 110.64 s, 5.5 s more than the sum of their single effects. The decoder-only row is measured
+against all five together, and the two audio rows against the run before them, in a second session.
 
 | Flag | What it does | Fox wall clock | Output |
 |---|---|---:|---|
-| `--text-encoder-fast-stream` | MLX lazy loading plus asynchronous read-ahead of the next text-encoder layers (same bytes, same graph) | -5.4 s (encoder 8.4 to 2.1 s) | md5-identical |
+| `--text-encoder-fast-stream` | MLX lazy loading plus asynchronous read-ahead of the next text-encoder layers (same bytes, same graph) | -5.4 s (text encoder about 3 s including its load) | md5-identical |
 | `--adaln-disk-cache DIR` | stores the exact AdaLN modulation table on disk, keyed by DiT weights, LoRA and timestep table, and reloads it | -3.1 s warm (+3.4 s on the cold run that builds it) | md5-identical |
 | `--lora-fused-qkv --sdpa-out-concat --lora-fused-swiglu --lora-fused-residual --adaln-affine-metal` | five LoRA-aware fused Metal kernels: q/k/v LoRA adds + q/k RMSNorm + RoPE + SDPA layout in one pass; head outputs written straight into the out-projection layout; SwiGLU with its LoRA deltas; both gated residuals with the LoRA delta; AdaLN gather + affine | -6.8 s | md5-identical |
 | `--w8a8-prefetch` | loads the next block's converted W8A8 projections while the current block computes | -5.1 s | md5-identical |
-| `--video-vae-w8a8 all` | video VAE decoder projections as W8A8 Hadamard int8 matrix multiplies | -8.1 s; peak 8.3 to 6.5 GB | PSNR 41.3 dB vs the bf16 decoder |
+| `--video-vae-w8a8 all` | video VAE decoder projections as W8A8 Hadamard int8 matrix multiplies, converted from the loaded weights (no extra download) | -8.1 s; peak 8.3 to 6.5 GB | PSNR 41.3 dB vs the bf16 decoder |
 | `--video-vae-decoder-only --video-vae-param-cache DIR` | loads the video VAE without its encoder (never used by decode) and stores/reloads the decoder's loaded parameters (cast, channels-last) verbatim | -2.8 s | md5-identical |
 | `--audio-extra-steps 1 --audio-extra-context none` | one extra audio-only denoising forward with no video rows | +5.0 s | new audio (see below) |
 | `--audio-extra-steps 1 --audio-extra-context draft` | the same forward, with the draft video rows as context | about +15 s | new audio (see below) |
@@ -168,8 +169,8 @@ the speech prompt only.
 
 ## Method
 
-- **Machine:** Mac mini, Apple M6 (12-core GPU), 24 GB unified memory, macOS 27.3, MLX 0.32.0. Nothing else was
-  running, and swap did not grow.
+- **Machine:** Mac mini, Apple M6 (12-core GPU), 24 GB unified memory, MLX 0.32.0. `/usr/bin/time` reports 0 swaps
+  for every run.
 - **Workload:** 864x480, 5 s, 124 frames plus 5.17 s of stereo audio (15,476 packed rows), seed 43. Two prompts:
   the fox of `examples/int8-turbo-768x448/prompt.txt` (no speech), and one person speaking a short line to camera.
   Only fox media is published.

@@ -2,9 +2,9 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | 繁體中文
 
-> 本儲存庫是 [Argus-AiTeam/minimax-h3-mac](https://github.com/Argus-AiTeam/minimax-h3-mac)（Apache-2.0）的分支。
+> 本儲存庫是 [Argus-AiTeam/minimax-h3-mac](https://github.com/Argus-AiTeam/minimax-h3-mac)（Apache-2.0）的 fork。
 > 上游專案主要由 [Argus](https://github.com/lbx154/Argus) agent 打造，透過 MLX 權重串流在 Apple Silicon 上執行
-> MiniMax-H3。本分支新增：在 24GB Apple M6 Mac mini 上跑通所有模式，以及一條需主動開啟的兩步快速路徑（`mac-m6`
+> MiniMax-H3。這個 fork 新增：在 24GB Apple M6 Mac mini 上跑通所有模式，以及一條需主動開啟的兩步快速路徑（`mac-m6`
 > 分支）。快速路徑一節以下是上游的指南，並持續更新。
 
 ## 新增：在 24GB Apple M6 上快 {{CLAIM_FOX_SPEEDUP}}x（快速路徑，需主動開啟）
@@ -475,12 +475,13 @@ python scripts/convert_turbo_lora_to_mlx.py \
 # 模型與專案連結
 
 - Argus Agent：<https://github.com/lbx154/Argus>
-- 本專案：<https://github.com/Argus-AiTeam/minimax-h3-mac>
+- 上游專案：<https://github.com/Argus-AiTeam/minimax-h3-mac>
 - MiniMax-H3 官方權重：<https://huggingface.co/MiniMaxAI/MiniMax-H3>
 - Argus 校準 MLX INT8 DiT：<https://huggingface.co/water1234/MiniMax-H3-MLX-Argus-Calibrated-INT8>
 - Argus 原生 MLX BF16 Turbo：<https://huggingface.co/water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX>
 - LightX2V Turbo v1.0 768p：<https://huggingface.co/lightx2v/Minimax-h3-Turbo>
 - Larry Turbo LoRA 原始發布：<https://huggingface.co/larryvrh/MiniMax-H3-Turbo-Lora>
+- pDMD 2-NFE LoRA（快速路徑）：<https://huggingface.co/pdmd2026/pdmd_2NFE_lora>
 
 ---
 
@@ -510,11 +511,12 @@ Powered by MiniMax H3.
 
 # 授權
 
-- **程式碼：** Apache-2.0，見 [LICENSE](LICENSE)。上游程式碼由 Argus-AiTeam 及其貢獻者撰寫；本分支修改過的檔案，
+- **程式碼：** Apache-2.0，見 [LICENSE](LICENSE)。上游程式碼由 Argus-AiTeam 及其貢獻者撰寫；這個 fork 修改過的檔案，
   修改紀錄都在 git 歷史中。
-- **模型權重：** 本儲存庫不包含任何權重；每個連結都指向官方來源。MiniMax-H3 及所有由它衍生的成果（INT8 DiT、
-  Turbo 與 pDMD LoRA、你自行建構的 W8A8 權重檔）都適用
-  [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)。該授權只在其
+- **模型權重：** 本儲存庫不包含任何權重；每個連結都指向官方來源。MiniMax-H3 適用
+  [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)；該授權所定義的
+  「Model Derivatives」（例如 INT8 DiT、Turbo 與 pDMD LoRA、你自行建構的 W8A8 權重檔）也同樣適用，並另受其自身授權
+  約束（例如 pDMD LoRA 標示為 Apache-2.0）。該授權只在其
   「Applicable Territory（適用地區）」內有效，不包含歐盟、英國、大韓民國與美國，並附有可接受使用政策（Acceptable
   Use Policy）。下載前請先閱讀。
 - **輸出：** 可接受使用政策要求，在公開環境分享機器生成的內容時，必須清楚且顯著地揭露。本儲存庫中的每段影片與
