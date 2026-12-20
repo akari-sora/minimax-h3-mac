@@ -229,6 +229,22 @@ def build_parser() -> argparse.ArgumentParser:
         help="with --refine-sigma: the refine forwards see the draft's final audio re-noised to the matching "
         "audio sigma (renoise) or clean (hold); the draft's audio is the output either way",
     )
+    parser.add_argument(
+        "--audio-extra-steps",
+        type=int,
+        default=0,
+        metavar="K",
+        help="with --draft-resolution (no --refine-sigma): give audio K more forwards than video "
+        "(audio schedule of steps-1+K forwards at --sigma-shift-audio). They run on the draft canvas between "
+        "the last draft forward and the full-canvas refine and advance only the audio; 0 (default) is off",
+    )
+    parser.add_argument(
+        "--audio-extra-context",
+        choices=("draft", "none"),
+        default="draft",
+        help="video seen by the --audio-extra-steps forwards: the draft canvas state at the refine sigma "
+        "(draft, ~one draft forward each) or no video rows at all (none: text + audio only, far cheaper)",
+    )
     parser.add_argument("--width", type=int, default=None, help="legacy canvas override, multiple of 32")
     parser.add_argument("--image", action="append", default=None, help="keyframe image (repeatable)")
     parser.add_argument(
@@ -670,9 +686,15 @@ def parse_args(argv: Sequence[str] | None = None, *, env: Mapping[str, str] | No
         parser.error("--context-frames must be 17n+5 (5, 22, 39, 56)")
     if args.context_audio_frames < 0:
         parser.error("--context-audio-frames must be non-negative")
+    if args.audio_extra_steps < 0:
+        parser.error("--audio-extra-steps must be >= 0")
+    if args.audio_extra_steps and args.refine_sigma is not None:
+        parser.error("--audio-extra-steps cannot be combined with --refine-sigma")
     if args.draft_resolution is None:
         if args.draft_steps is not None or args.refine_sigma is not None or args.refine_steps is not None:
             parser.error("--draft-steps / --refine-sigma / --refine-steps need --draft-resolution")
+        if args.audio_extra_steps:
+            parser.error("--audio-extra-steps needs --draft-resolution")
     else:
         if args.image or args.ref_image or args.ref_video or args.ref_audio or args.context_video:
             parser.error("--draft-resolution supports text-only runs (no --image / --ref-* / --context-video)")
@@ -882,6 +904,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             refine_steps=args.refine_steps,
             draft_upsample=args.draft_upsample,
             refine_audio=args.refine_audio,
+            **(
+                {"audio_extra_steps": args.audio_extra_steps, "audio_extra_context": args.audio_extra_context}
+                if args.audio_extra_steps
+                else {}
+            ),
         )
 
         output = Path(args.output)

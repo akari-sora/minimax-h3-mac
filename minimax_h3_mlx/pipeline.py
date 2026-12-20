@@ -582,7 +582,9 @@ class MiniMaxH3Pipeline:
         u = video_sigma / (sv - (sv - 1.0) * video_sigma)
         return sa * u / (1.0 + (sa - 1.0) * u)
 
-    def _draft_refine_schedule(self, num_inference_steps, draft_steps, refine_sigma, refine_steps, refine_audio):
+    def _draft_refine_schedule(
+        self, num_inference_steps, draft_steps, refine_sigma, refine_steps, refine_audio, audio_extra_steps=0
+    ):
         """Split one run into draft forwards (small canvas) and refine forwards (full canvas).
 
         Without ``refine_sigma`` the normal schedule is cut after ``draft_steps`` forwards (default:
@@ -590,12 +592,31 @@ class MiniMaxH3Pipeline:
         model sees is one a normal run presents. With ``refine_sigma`` the draft runs the whole
         schedule and ``refine_steps`` forwards go from ``refine_sigma`` down to 0 on a linear grid.
 
-        Returns ``(video_sched, audio_sched, refine_sched, draft_ts, refine_ts)``: ``refine_sched``
-        is ``None`` when the refine continues ``video_sched``/``audio_sched``; ``*_ts`` hold one
-        ``(video_t, audio_t)`` per forward.
+        ``audio_extra_steps`` (``K``, continued-schedule mode only) gives audio ``K`` more forwards
+        than video: the audio scheduler is built for ``num_inference_steps + K`` sigmas, and ``K``
+        audio-advancing forwards sit between the last draft forward and the first refine forward. Video
+        sees the same timesteps as with ``K = 0``; during the extra forwards it is held at the first
+        refine timestep (its predictions are discarded), see :meth:`_denoise_draft_refine`.
+
+        Returns ``(video_sched, audio_sched, refine_sched, draft_ts, refine_ts, extra_ts)``:
+        ``refine_sched`` is ``None`` when the refine continues ``video_sched``/``audio_sched``; ``*_ts``
+        hold one ``(video_t, audio_t)`` per forward; ``extra_ts`` is empty unless ``K > 0``.
         """
         video_sched, audio_sched = self._build_schedules(num_inference_steps)
+        extra = int(audio_extra_steps)
+        if extra < 0:
+            raise ValueError(f"audio_extra_steps must be >= 0, got {audio_extra_steps}")
+        if extra and refine_sigma is not None:
+            raise ValueError("audio_extra_steps needs the continued-schedule draft (no refine_sigma)")
         n = video_sched.num_inference_steps
+        if extra:
+            audio_sched = MiniMaxH3Scheduler(shift=self.config.sigma_shift_audio)
+            audio_sched.set_timesteps(int(num_inference_steps) + extra)
+            if audio_sched.num_inference_steps != n + extra:
+                raise ValueError(
+                    f"the audio grid collapsed to {audio_sched.num_inference_steps} forwards; "
+                    f"expected {n} + audio_extra_steps={extra}"
+                )
         video_ts, audio_ts = video_sched.timesteps.tolist(), audio_sched.timesteps.tolist()
         if refine_sigma is None:
             k = n - 1 if draft_steps is None else int(draft_steps)
@@ -606,8 +627,13 @@ class MiniMaxH3Pipeline:
                     f"without refine_sigma the full canvas runs the schedule's last {n - k} forward(s); "
                     f"refine_steps={refine_steps} needs refine_sigma"
                 )
-            pairs = list(zip(video_ts, audio_ts))
-            return video_sched, audio_sched, None, pairs[:k], pairs[k:]
+            if not extra:
+                pairs = list(zip(video_ts, audio_ts))
+                return video_sched, audio_sched, None, pairs[:k], pairs[k:], []
+            draft_pairs = list(zip(video_ts[:k], audio_ts[:k]))
+            extra_pairs = [(video_ts[k], audio_ts[k + j]) for j in range(extra)]
+            refine_pairs = list(zip(video_ts[k:], audio_ts[k + extra :]))
+            return video_sched, audio_sched, None, draft_pairs, refine_pairs, extra_pairs
 
         # Snapped to float32 like the schedule grid, so `0.8` lands on the grid's own timestep.
         sigma = float(np.float32(refine_sigma))
@@ -634,6 +660,7 @@ class MiniMaxH3Pipeline:
             refine_sched,
             list(zip(video_ts, audio_ts)),
             list(zip(refine_video_ts, refine_audio_ts)),
+            [],
         )
 
     def _denoise_draft_refine(
@@ -656,6 +683,7 @@ class MiniMaxH3Pipeline:
         refined_text,
         step_times,
         verbose,
+        extra_layout=None,
     ):
         """Denoise on the draft canvas, move the clean estimate to the full canvas, finish there.
 
@@ -666,11 +694,22 @@ class MiniMaxH3Pipeline:
         not depend on the canvas: when the refine continues the schedule it keeps stepping its own
         trajectory untouched; after a finished draft its result is final, and the refine forwards
         see it re-noised to the matching audio sigma (``audio_renoise``) or clean at t = 1.
+
+        Audio-extra forwards (``schedule[5]``, empty by default) run after the last draft forward and
+        before the move to the full canvas, and step the audio alone. Their video input is the draft
+        canvas's own trajectory state at the first refine timestep — the Euler step the last draft
+        forward produced, ``r*x_t + (1 - r)*x0``. After one draft forward from pure noise that is
+        exactly the last ``x0`` re-noised to the refine sigma with ``draft_noise`` (``x_t`` *is* that
+        noise), so it is deterministic and the video the model sees is the one the draft trajectory
+        itself would present next. With ``extra_layout`` (no video rows) the video is dropped instead
+        and the forward sees text + audio only. Either way the video predictions are discarded, and
+        the move to the full canvas still uses the last draft forward's ``x0`` and ``full_noise``.
         """
         from .latent_resize import resize_video_rows
 
-        video_sched, audio_sched, refine_sched, draft_ts, refine_ts = schedule
-        total = len(draft_ts) + len(refine_ts)
+        video_sched, audio_sched, refine_sched, draft_ts, refine_ts = schedule[:5]
+        extra_ts = schedule[5] if len(schedule) > 5 else []
+        total = len(draft_ts) + len(extra_ts) + len(refine_ts)
         channels = self._video_config.latent_channels
         patch_size = self._dit_config.patch_size
 
@@ -725,6 +764,21 @@ class MiniMaxH3Pipeline:
             video_pred = audio_pred = None
             finish(i, started, "draft", x0, video_rows, audio_rows)
 
+        if extra_ts:
+            if extra_layout is None:
+                extra_video, extra_lay, stage = video_rows, draft_layout, "audio-extra"
+            else:
+                extra_video = mx.zeros((0, video_rows.shape[-1]), dtype=mx.float32)
+                extra_lay, stage = extra_layout, "audio-extra-novideo"
+            for j, (t, at) in enumerate(extra_ts):
+                i = len(draft_ts) + j
+                started = time.perf_counter()
+                _, audio_pred = forward(extra_video, audio_rows, extra_lay, i, stage, float(1.0 - np.float32(t)))
+                audio_rows = audio_sched.step(audio_pred[0].astype(mx.float32), float(at), audio_rows)
+                audio_pred = None
+                finish(i, started, stage, audio_rows)
+            extra_video = None
+
         (draft_h, draft_w), (full_h, full_w) = draft_latent_size, latent_size
         upsampled = resize_video_rows(
             x0, num_latent_frames, draft_h, draft_w, full_h, full_w, channels, patch_size, upsample
@@ -739,7 +793,8 @@ class MiniMaxH3Pipeline:
 
         final_audio = audio_rows if refine_sched is not None else None
         for j, (t, at) in enumerate(refine_ts):
-            i = len(draft_ts) + j
+            vi = len(draft_ts) + j  # index into the video schedule
+            i = vi + len(extra_ts)  # forward index (plan, log)
             started = time.perf_counter()
             if final_audio is None:
                 audio_in = audio_rows
@@ -748,7 +803,7 @@ class MiniMaxH3Pipeline:
             else:
                 audio_in = audio_sched.scale_noise(final_audio, at, audio_renoise)
             stepper = refine_sched if refine_sched is not None else video_sched
-            sigma = float(stepper.sigmas[j if refine_sched is not None else i].item())
+            sigma = float(stepper.sigmas[j if refine_sched is not None else vi].item())
             video_pred, audio_pred = forward(video_rows, audio_in, layout, i, "refine", sigma)
             video_rows = stepper.step(video_pred[0].astype(mx.float32), float(t), video_rows)
             if final_audio is None:
@@ -1008,6 +1063,8 @@ class MiniMaxH3Pipeline:
         refine_steps: int | None = None,
         draft_upsample: str = "bilinear",
         refine_audio: str = "renoise",
+        audio_extra_steps: int = 0,
+        audio_extra_context: str = "draft",
     ) -> GenerationResult:
         """Generate a clip.
 
@@ -1046,6 +1103,12 @@ class MiniMaxH3Pipeline:
             refine_audio: after a finished draft (``refine_sigma``), the refine forwards see the final
                 audio re-noised to the matching audio sigma (``"renoise"``) or clean at t = 1
                 (``"hold"``); the draft's audio is the output either way.
+            audio_extra_steps: draft-then-refine without ``refine_sigma``: give audio this many more
+                forwards than video (0, the default, is off). They run between the last draft forward
+                and the refine and step the audio alone; video keeps its exact draft/refine treatment.
+            audio_extra_context: what video those extra forwards see: ``"draft"`` (default) the draft
+                canvas's trajectory state at the refine timestep, ``"none"`` no video rows at all
+                (text + audio only, a far shorter sequence).
         """
         run_started = time.perf_counter()
         conditioned = references is not None or motion_context is not None
@@ -1065,12 +1128,17 @@ class MiniMaxH3Pipeline:
                 raise ValueError(f"draft_upsample must be one of {sorted(KERNELS)}, got {draft_upsample!r}")
             if refine_audio not in ("renoise", "hold"):
                 raise ValueError(f"refine_audio must be 'renoise' or 'hold', got {refine_audio!r}")
+            if audio_extra_context not in ("draft", "none"):
+                raise ValueError(f"audio_extra_context must be 'draft' or 'none', got {audio_extra_context!r}")
             # Built (and validated) before anything loads; the schedulers are first stepped in the loop.
             draft_schedule = self._draft_refine_schedule(
-                num_inference_steps, draft_steps, refine_sigma, refine_steps, refine_audio
+                num_inference_steps, draft_steps, refine_sigma, refine_steps, refine_audio, audio_extra_steps
             )
-        elif draft_steps is not None or refine_sigma is not None or refine_steps is not None:
-            raise ValueError("draft_steps, refine_sigma and refine_steps need a draft canvas (draft_height, draft_width)")
+        elif draft_steps is not None or refine_sigma is not None or refine_steps is not None or audio_extra_steps:
+            raise ValueError(
+                "draft_steps, refine_sigma, refine_steps and audio_extra_steps need a draft canvas "
+                "(draft_height, draft_width)"
+            )
         if conditioned and images:
             raise ValueError("keyframe `images` cannot be combined with Ref2VA references or a motion context")
         prepared_refs, timeline, ref_presentation = [], (), None
@@ -1251,6 +1319,15 @@ class MiniMaxH3Pipeline:
             )
             if verbose:
                 print(f"draft canvas {draft_width}x{draft_height}: {draft_layout.sequence_length:,} rows")
+            extra_layout = None
+            if draft_schedule[5] and audio_extra_context == "none":
+                # No video rows: text + audio only. The audio rows keep the full canvas's rotary
+                # coordinates (their width pins follow the clip's aspect), text is unchanged.
+                extra_layout = build_packed_sequence(
+                    text_token_tags, 0, latent_height, latent_width, num_audio_latents, patch_size
+                )
+                if verbose:
+                    print(f"audio-extra (no video): {extra_layout.sequence_length:,} rows")
 
         # 3. Keyframe conditioning rows, encoded before any request noise is drawn.
         condition_rows = None
@@ -1301,15 +1378,23 @@ class MiniMaxH3Pipeline:
 
         # 5. Two schedules over one shared forward.
         if draft:
-            draft_ts, refine_ts = draft_schedule[3], draft_schedule[4]
+            draft_ts, refine_ts, extra_ts = draft_schedule[3], draft_schedule[4], draft_schedule[5]
+            extra_plan_layout = draft_layout if extra_layout is None else extra_layout
             timestep_table, plan = self._row_timestep_plan_steps(
-                [(draft_layout, t, at) for t, at in draft_ts] + [(layout, t, at) for t, at in refine_ts]
+                [(draft_layout, t, at) for t, at in draft_ts]
+                + [(extra_plan_layout, t, at) for t, at in extra_ts]
+                + [(layout, t, at) for t, at in refine_ts]
             )
             audio_renoise = None
             if draft_schedule[2] is not None and refine_audio == "renoise":
                 audio_renoise = mx.random.normal(audio_rows.shape).astype(mx.float32)
             if verbose:
-                print(f"draft-then-refine: {len(draft_ts)} draft + {len(refine_ts)} full-canvas forward(s)")
+                extra_note = (
+                    f" + {len(extra_ts)} audio-extra ({'draft' if extra_layout is None else 'no-video'})"
+                    if extra_ts
+                    else ""
+                )
+                print(f"draft-then-refine: {len(draft_ts)} draft{extra_note} + {len(refine_ts)} full-canvas forward(s)")
         else:
             video_sched, audio_sched = self._build_schedules(num_inference_steps)
             timestep_table, plan = self._row_timestep_plan(layout, video_sched.timesteps, audio_sched.timesteps)
@@ -1373,6 +1458,7 @@ class MiniMaxH3Pipeline:
                 refined_text=refined_text,
                 step_times=step_times,
                 verbose=verbose,
+                extra_layout=extra_layout,
             )
             draft_video_rows = audio_renoise = None
         else:

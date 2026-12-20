@@ -3264,13 +3264,15 @@ class MiniMaxH3DiT(nn.Module):
         )
 
         # 1. Project each modality and scatter the rows into the packed buffer. The text stream
-        #    sets the dtype of the packed sequence.
+        #    sets the dtype of the packed sequence. A layout without video rows (audio-extra
+        #    forwards: text + audio only) skips the video projection and scatter entirely.
+        has_video = video_indices.shape[0] > 0
         video_embeds = profiled_call(
             "dit.input_video_projection",
             "linear_projection",
             lambda: self.video_patch_proj(video_latents.astype(param_dtype(self.video_patch_proj))),
             metadata={"rows": video_latents.shape[-2], "input_features": video_latents.shape[-1]},
-        )
+        ) if has_video else None
         audio_embeds = profiled_call(
             "dit.input_audio_projection",
             "linear_projection",
@@ -3301,7 +3303,8 @@ class MiniMaxH3DiT(nn.Module):
         def pack_rows() -> mx.array:
             packed = mx.zeros((B, seq_len, text.shape[-1]), dtype=text.dtype)
             packed[:, text_indices] = text
-            packed[:, video_indices] = video_embeds.astype(text.dtype)
+            if has_video:
+                packed[:, video_indices] = video_embeds.astype(text.dtype)
             packed[:, audio_indices] = audio_embeds.astype(text.dtype)
             return packed
 
@@ -3394,6 +3397,8 @@ class MiniMaxH3DiT(nn.Module):
             lambda: self.final_layer.audio_out(x.astype(param_dtype(self.final_layer.audio_out))),
             metadata={"sequence_length": seq_len},
         )
+        if not has_video:
+            return video_out[:, :0], audio_out[:, audio_indices]
         return video_out[:, video_indices], audio_out[:, audio_indices]
 
 
