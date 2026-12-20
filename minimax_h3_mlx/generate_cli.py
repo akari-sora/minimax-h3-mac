@@ -562,6 +562,50 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--lora-fused-swiglu",
+        action="store_true",
+        help="with a Turbo LoRA: one Metal pass for silu(gate + gate_delta) * (value + value_delta) "
+        "(bit-identical output; off by default)",
+    )
+    parser.add_argument(
+        "--lora-fused-residual",
+        action="store_true",
+        help="with a Turbo LoRA: one Metal pass for x + gate[row] * (proj + lora_delta) at both block residuals "
+        "(bit-identical output; off by default)",
+    )
+    parser.add_argument(
+        "--adaln-affine-metal",
+        action="store_true",
+        help="one Metal pass for the AdaLN gather + affine after each block norm, also with a Turbo LoRA "
+        "(bit-identical output; off by default)",
+    )
+    parser.add_argument(
+        "--dit-cache-mb",
+        type=float,
+        default=0.0,
+        help="MLX buffer cache kept during DiT forwards on the low-memory route (MB; 0 = off): recycles "
+        "intermediates across ops and blocks instead of fresh allocations (same output; up to that much "
+        "extra resident memory)",
+    )
+    parser.add_argument(
+        "--w8a8-prefetch",
+        action="store_true",
+        help="with --w8a8-weights and streamed blocks: load the next block's converted projections while the "
+        "current block runs (same output; one extra block, ~385 MB, resident; off by default)",
+    )
+    parser.add_argument(
+        "--lora-fused-qkv",
+        action="store_true",
+        help="with a Turbo LoRA: one Metal pass for the q/k/v LoRA adds, q/k RMSNorm, RoPE and the SDPA layout "
+        "(bit-identical output; off by default)",
+    )
+    parser.add_argument(
+        "--sdpa-out-concat",
+        action="store_true",
+        help="serial-head SDPA: concatenate head outputs straight into the out-projection row layout "
+        "(one copy instead of two; bit-identical output; off by default)",
+    )
+    parser.add_argument(
         "--attention-out-tile-size",
         type=int,
         default=2048,
@@ -682,19 +726,29 @@ def main(argv: Sequence[str] | None = None) -> int:
                 pass
     args = parse_args(argv)
 
-    from minimax_h3_mlx.dit import set_fc2_split_k, set_sdpa_serial_heads
+    from minimax_h3_mlx.dit import set_fc2_split_k, set_lora_fused_kernels, set_sdpa_serial_heads
 
     set_sdpa_serial_heads(args.sdpa_serial_heads)
     set_fc2_split_k(args.fc2_split_k)
+    set_lora_fused_kernels(
+        swiglu=args.lora_fused_swiglu, residual=args.lora_fused_residual, adaln=args.adaln_affine_metal,
+        qkv=args.lora_fused_qkv, sdpa_out_concat=args.sdpa_out_concat,
+    )
+    from minimax_h3_mlx.streaming import set_dit_buffer_cache_mb
+
+    set_dit_buffer_cache_mb(args.dit_cache_mb)
     if args.w8a8_weights:
         if not (args.stream_blocks or args.low_memory):
             raise SystemExit("--w8a8-weights needs --stream-blocks or --low-memory")
         if args.dense_dequant_profile != "off":
             raise SystemExit("--w8a8-weights replaces the projections; use --dense-dequant-profile off")
-        from minimax_h3_mlx.w8a8 import W8A8Store, set_w8a8_weights
+        from minimax_h3_mlx.w8a8 import W8A8Store, set_w8a8_prefetch, set_w8a8_weights
 
         W8A8Store(args.w8a8_weights)  # fail fast on a missing or foreign directory
         set_w8a8_weights(args.w8a8_weights)
+        set_w8a8_prefetch(args.w8a8_prefetch)
+    elif args.w8a8_prefetch:
+        raise SystemExit("--w8a8-prefetch needs --w8a8-weights")
     if args.w8a8_capture:
         if not (args.stream_blocks or args.low_memory):
             raise SystemExit("--w8a8-capture needs --stream-blocks or --low-memory")

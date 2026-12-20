@@ -317,11 +317,12 @@ class W8A8Store:
     def has(self, index: int) -> bool:
         return int(index) in self.blocks
 
-    def load(self, index: int, biases: dict | None = None) -> dict | None:
+    def load(self, index: int, biases: dict | None = None, stream=None) -> dict | None:
         entry = self.blocks.get(int(index))
         if entry is None:
             return None
-        arrays = mx.load(str(self.root / entry["file"]))
+        arrays = mx.load(str(self.root / entry["file"])) if stream is None else mx.load(
+            str(self.root / entry["file"]), stream=stream)
         out = {}
         for path, layer in entry["layers"].items():
             out[path] = W8A8Projection(arrays[f"{path}.codes"], arrays[f"{path}.scale"], int(layer["hb"]),
@@ -340,6 +341,21 @@ def set_w8a8_weights(path: str | Path | None) -> None:
 
 def active_w8a8_dir() -> str | None:
     return _W8A8_DIR
+
+
+# --w8a8-prefetch: while block i runs on the GPU, the streamed-block provider already loads block
+# i+1's converted projections on a CPU stream (mx.load(stream=mx.cpu) + async_eval), so the ~385 MB file read no longer
+# sits inside the first linear calls of every block. Same arrays, same math; one extra block resident.
+_W8A8_PREFETCH = False
+
+
+def set_w8a8_prefetch(enabled: bool) -> None:
+    global _W8A8_PREFETCH
+    _W8A8_PREFETCH = bool(enabled)
+
+
+def w8a8_prefetch_enabled() -> bool:
+    return _W8A8_PREFETCH
 
 
 class LinearCapture:

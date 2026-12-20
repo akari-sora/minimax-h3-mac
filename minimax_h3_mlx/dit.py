@@ -28,6 +28,8 @@ from __future__ import annotations
 from functools import lru_cache
 import math
 
+import sys
+
 import mlx.core as mx
 import mlx.nn as nn
 
@@ -35,6 +37,7 @@ from .activation_quant import project_linear
 from .block_cache import BlockResidualCache
 from .config import MODALITY_NUM, DiTConfig
 from .forward_profile import profiled_call
+from .lora_fused import adaln_affine, lora_gated_residual, lora_qkv_glue, lora_swiglu
 
 
 DENSE_DEQUANT_PROFILE_OFF = "off"
@@ -1093,6 +1096,44 @@ SDPA_SERIAL_HEADS_DEFAULT = 1
 _sdpa_serial_heads = SDPA_SERIAL_HEADS_DEFAULT
 
 
+# Fused one-pass elementwise kernels for the Turbo-LoRA block path (bit-identical output; see
+# lora_fused.py). Off by default; set from --lora-fused-swiglu / --lora-fused-residual / --adaln-affine-metal.
+_lora_fused_swiglu = False
+_lora_fused_residual = False
+_adaln_affine_metal = False
+# --lora-fused-qkv: q/k/v LoRA add + q/k RMSNorm + RoPE + [H,S,D] layout in one pass (bit-identical).
+_lora_fused_qkv = False
+# --sdpa-out-concat: serial-head SDPA outputs concatenated straight into [B,S,H*D] (one copy, not two).
+_sdpa_out_concat = False
+
+
+def set_lora_fused_kernels(*, swiglu: bool = False, residual: bool = False, adaln: bool = False,
+                           qkv: bool = False, sdpa_out_concat: bool = False) -> None:
+    global _lora_fused_swiglu, _lora_fused_residual, _adaln_affine_metal, _lora_fused_qkv, _sdpa_out_concat
+    _lora_fused_swiglu = bool(swiglu)
+    _lora_fused_residual = bool(residual)
+    _adaln_affine_metal = bool(adaln)
+    _lora_fused_qkv = bool(qkv)
+    _sdpa_out_concat = bool(sdpa_out_concat)
+
+
+_fused_fallback_warned: set[str] = set()
+
+
+def _same_dtype(*arrays: mx.array, flag: str | None = None) -> bool:
+    same = all(a.dtype == arrays[0].dtype for a in arrays)
+    if not same and flag is not None:
+        _warn_fused_fallback(flag, "dtypes " + "/".join(str(a.dtype) for a in arrays))
+    return same
+
+
+def _warn_fused_fallback(flag: str, why: str) -> None:
+    """A requested fused path falls back to the MLX ops (same output, no speedup): say so once."""
+    if flag not in _fused_fallback_warned:
+        _fused_fallback_warned.add(flag)
+        print(f"warning: {flag} requested but not used here ({why}); running the MLX ops", file=sys.stderr, flush=True)
+
+
 def set_sdpa_serial_heads(heads_per_group: int) -> None:
     global _sdpa_serial_heads
     heads_per_group = int(heads_per_group)
@@ -1109,8 +1150,13 @@ def sdpa_serial_head_groups(
     scale: float,
     mask: mx.array | None = None,
     heads_per_group: int = 1,
+    concat_bshd: bool = False,
 ) -> mx.array:
     """Rank-4 SDPA over contiguous head groups that run one after another.
+
+    ``concat_bshd=True`` returns ``[B, S, H*D]`` instead of ``[B, H, S, D]``: each group's output is
+    moved straight into the merged-head row layout by one concatenate (same values, one copy fewer
+    than concatenate-then-transpose-reshape).
 
     Each group's q is made to depend on the previous group's output (``mx.depends``), so the GPU
     does not overlap the groups; that ordering, not the split itself, is what keeps one group's
@@ -1136,6 +1182,10 @@ def sdpa_serial_head_groups(
             mask=_sdpa_headgroup_mask(mask, total_heads, head_start, head_stop),
         )
         outputs.append(previous)
+    if concat_bshd:
+        B, _, S, D = (int(v) for v in q.shape)
+        parts = [o.transpose(0, 2, 1, 3).reshape(B, S, int(o.shape[1]) * D) for o in outputs]
+        return parts[0] if len(parts) == 1 else mx.concatenate(parts, axis=-1)
     return outputs[0] if len(outputs) == 1 else mx.concatenate(outputs, axis=1)
 
 
@@ -1861,6 +1911,47 @@ class Attention(nn.Module):
             self.qk_norm_eps,
         )
 
+    def _lora_fused_qkv_applies(self, x: mx.array, rotary, lora) -> bool:
+        if not (_lora_fused_qkv and lora is not None and rotary is not None):
+            return False
+        ok = (
+            not lora.has("attn.qkv_proj")
+            and all(lora.has(t) for t in ("attn.to_q", "attn.to_k", "attn.to_v"))
+            and int(x.shape[0]) == 1
+            and self.head_dim == 128
+            and int(rotary[0].shape[-1]) == 96
+            and x.dtype == mx.bfloat16
+            and self.q_norm.weight.dtype == x.dtype
+            and self.k_norm.weight.dtype == x.dtype
+        )
+        if not ok:
+            _warn_fused_fallback("--lora-fused-qkv", f"lora targets/shape/dtype: x {x.shape} {x.dtype}")
+        return ok
+
+    def _lora_fused_qkv_tensors(self, x: mx.array, rotary, lora) -> tuple[mx.array, mx.array, mx.array]:
+        """``--lora-fused-qkv``: one pass for the q/k/v LoRA adds, q/k RMSNorm, RoPE and SDPA layout."""
+        B, S, _ = x.shape
+        qkv = profiled_call(
+            "attention.qkv_projection",
+            "linear_projection",
+            lambda: self._qkv_project(x, lora=lora).reshape(B, S, self.heads, 3, self.head_dim),
+            metadata={"heads": self.heads, "head_dim": self.head_dim, "sequence_length": S},
+        )
+
+        def glue() -> tuple[mx.array, mx.array, mx.array]:
+            dq = lora.apply("attn.to_q", x)
+            dk = lora.apply("attn.to_k", x)
+            dv = lora.apply("attn.to_v", x)
+            return lora_qkv_glue(qkv, dq, dk, dv, self.q_norm.weight, self.k_norm.weight, rotary[0], rotary[1],
+                                 self.qk_norm_eps)
+
+        return profiled_call(
+            "attention.lora_qkv_glue",
+            "attention_sdpa",
+            glue,
+            metadata={"sequence_length": S},
+        )
+
     def _pre_sdpa_inputs(
         self,
         q: mx.array,
@@ -1878,11 +1969,15 @@ class Attention(nn.Module):
         rotary: tuple[mx.array, mx.array] | None = None,
         mask: mx.array | None = None,
         lora=None,
-    ) -> mx.array:
+        defer_out_lora: bool = False,
+    ) -> mx.array | tuple[mx.array, mx.array]:
         B, S, _ = x.shape
         fused_rotary = False
         if rotary is not None and self.use_qkv_rmsnorm_rotary_sdpa_metal_candidate and lora is None:
             q, k, v = self._qkv_rmsnorm_rotary_sdpa_tensors(x, rotary)
+            fused_rotary = True
+        elif self._lora_fused_qkv_applies(x, rotary, lora):
+            q, k, v = self._lora_fused_qkv_tensors(x, rotary, lora)
             fused_rotary = True
         else:
             q, k, v = self._qkv_sdpa_tensors(x, lora=lora)
@@ -1926,11 +2021,13 @@ class Attention(nn.Module):
                 metadata={"sequence_length": S, "heads": self.heads},
             )
         elif 0 < _sdpa_serial_heads < self.heads:
+            merged = _sdpa_out_concat and B == 1
             out = profiled_call(
                 "attention.sdpa_serial_heads",
                 "attention_sdpa",
                 lambda: sdpa_serial_head_groups(
-                    q, k, v, scale=self.scale, mask=mask, heads_per_group=_sdpa_serial_heads
+                    q, k, v, scale=self.scale, mask=mask, heads_per_group=_sdpa_serial_heads,
+                    concat_bshd=merged,
                 ),
                 metadata={"sequence_length": S, "heads": self.heads, "heads_per_group": _sdpa_serial_heads},
             )
@@ -1941,7 +2038,9 @@ class Attention(nn.Module):
                 lambda: mx.fast.scaled_dot_product_attention(q, k, v, scale=self.scale, mask=mask),
                 metadata={"sequence_length": S, "heads": self.heads},
             )
-        if self.use_sdpa_out_layout_metal_candidate and lora is None:
+        if len(out.shape) == 3:  # already [B, S, H*D] (--sdpa-out-concat)
+            pass
+        elif self.use_sdpa_out_layout_metal_candidate and lora is None:
             out = profiled_call(
                 "attention.sdpa_out_layout_metal",
                 "attention_sdpa",
@@ -1964,6 +2063,8 @@ class Attention(nn.Module):
         if lora is None:
             return projected
         target = "attn.out_proj" if lora.has("attn.out_proj") else "attn.to_out.0"
+        if defer_out_lora:  # the caller adds the delta inside its fused residual
+            return projected, lora.apply(target, out)
         return projected + lora.apply(target, out)
 
 
@@ -2569,6 +2670,17 @@ class FeedForward(nn.Module):
             gate, value = mx.split(fused, 2, axis=-1)
         else:
             gate, value = fused[..., : self._ffn], fused[..., self._ffn :]
+        if lora is not None and _lora_fused_swiglu and x is not None:
+            native = lora.has("mlp.fc1")
+            delta = lora.apply("mlp.fc1" if native else "ff.net.0.proj", x)
+            if delta.shape == fused.shape and _same_dtype(fused, delta, flag="--lora-fused-swiglu"):
+                return lora_swiglu(fused, delta, self._ffn, diffusers_order=not native)
+            if native:
+                gate_delta, value_delta = mx.split(delta, 2, axis=-1)
+            else:
+                value_delta, gate_delta = mx.split(delta, 2, axis=-1)
+            gate, value = fused[..., : self._ffn], fused[..., self._ffn :]
+            return nn.silu(gate + gate_delta) * (value + value_delta)
         if lora is not None:
             if x is None:
                 raise ValueError("LoRA SwiGLU path requires the pre-projection input")
@@ -2676,7 +2788,7 @@ class FeedForward(nn.Module):
         out = mx.concatenate(chunks, axis=1)
         return out.reshape(batch, sequence, out.shape[-1])
 
-    def __call__(self, x: mx.array, lora=None) -> mx.array:
+    def __call__(self, x: mx.array, lora=None, defer_out_lora: bool = False) -> mx.array | tuple[mx.array, mx.array]:
         if self.use_ffn_subgraph_compile_candidate and lora is None:
             return profiled_call("ffn.subgraph_compiled", "ffn_swiglu", lambda: self._ffn_subgraph_compiled()(x))
         if self.use_ffn_sequence_chunk_candidate and lora is None:
@@ -2719,6 +2831,8 @@ class FeedForward(nn.Module):
         if lora is None:
             return projected
         target = "mlp.fc2" if lora.has("mlp.fc2") else "ff.net.2"
+        if defer_out_lora:  # the caller adds the delta inside its fused residual
+            return projected, lora.apply(target, hidden)
         return projected + lora.apply(target, hidden)
 
 
@@ -2863,6 +2977,8 @@ class TransformerBlock(nn.Module):
 
         def norm1_adaln() -> mx.array:
             h = self.norm1(x)
+            if _adaln_affine_metal and _same_dtype(h, scale_msa, shift_msa, flag="--adaln-affine-metal"):
+                return adaln_affine(h, scale_msa, shift_msa, adaln_indices)
             if self.use_indexed_adaln_affine_metal_candidate and lora is None:
                 return indexed_adaln_affine_metal(h, scale_msa, shift_msa, adaln_indices)
             return h * (1.0 + scale_msa[adaln_indices]) + shift_msa[adaln_indices]
@@ -2873,9 +2989,17 @@ class TransformerBlock(nn.Module):
             norm1_adaln,
             metadata={"sequence_length": x.shape[-2], "hidden_size": x.shape[-1]},
         )
-        attn_out = self.attn(h, rotary, mask, lora)
+        fuse_residual = _lora_fused_residual and lora is not None
+        if fuse_residual:
+            attn_out, attn_delta = self.attn(h, rotary, mask, lora, defer_out_lora=True)
+        else:
+            attn_out = self.attn(h, rotary, mask, lora)
 
         def msa_residual() -> mx.array:
+            if fuse_residual:
+                if _same_dtype(x, gate_msa, attn_out, attn_delta, flag="--lora-fused-residual"):
+                    return lora_gated_residual(x, gate_msa, adaln_indices, attn_out, attn_delta)
+                return x + gate_msa[adaln_indices] * (attn_out + attn_delta)
             if self.use_indexed_gated_residual_metal_candidate and lora is None:
                 return indexed_gated_residual_metal(x, gate_msa, adaln_indices, attn_out)
             return x + gate_msa[adaln_indices] * attn_out
@@ -2889,6 +3013,8 @@ class TransformerBlock(nn.Module):
 
         def norm2_adaln() -> mx.array:
             h = self.norm2(x)
+            if _adaln_affine_metal and _same_dtype(h, scale_mlp, shift_mlp, flag="--adaln-affine-metal"):
+                return adaln_affine(h, scale_mlp, shift_mlp, adaln_indices)
             if self.use_indexed_adaln_affine_metal_candidate and lora is None:
                 return indexed_adaln_affine_metal(h, scale_mlp, shift_mlp, adaln_indices)
             return h * (1.0 + scale_mlp[adaln_indices]) + shift_mlp[adaln_indices]
@@ -2899,9 +3025,16 @@ class TransformerBlock(nn.Module):
             norm2_adaln,
             metadata={"sequence_length": x.shape[-2], "hidden_size": x.shape[-1]},
         )
-        mlp_out = self.mlp(h, lora)
+        if fuse_residual:
+            mlp_out, mlp_delta = self.mlp(h, lora, defer_out_lora=True)
+        else:
+            mlp_out = self.mlp(h, lora)
 
         def mlp_residual() -> mx.array:
+            if fuse_residual:
+                if _same_dtype(x, gate_mlp, mlp_out, mlp_delta, flag="--lora-fused-residual"):
+                    return lora_gated_residual(x, gate_mlp, adaln_indices, mlp_out, mlp_delta)
+                return x + gate_mlp[adaln_indices] * (mlp_out + mlp_delta)
             if self.use_indexed_gated_residual_metal_candidate and lora is None:
                 return indexed_gated_residual_metal(x, gate_mlp, adaln_indices, mlp_out)
             return x + gate_mlp[adaln_indices] * mlp_out

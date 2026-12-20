@@ -36,6 +36,24 @@ def _normalize_block_load_mode(mode: str) -> str:
     return mode
 
 
+# --dit-cache-mb: the low-memory route sets the MLX buffer cache to 0, so every DiT intermediate
+# (hundreds of MB each at 15k rows, ~20 per block) is a fresh Metal allocation the OS must back with
+# zeroed pages. With a bounded cache during the DiT forwards those buffers are recycled across ops and
+# blocks. Values are unchanged; only where the buffers come from differs. 0 = off (default).
+_DIT_BUFFER_CACHE_MB = 0.0
+
+
+def set_dit_buffer_cache_mb(limit_mb: float) -> None:
+    global _DIT_BUFFER_CACHE_MB
+    if float(limit_mb) < 0:
+        raise ValueError(f"--dit-cache-mb must be >= 0, got {limit_mb}")
+    _DIT_BUFFER_CACHE_MB = float(limit_mb)
+
+
+def dit_buffer_cache_mb() -> float:
+    return _DIT_BUFFER_CACHE_MB
+
+
 class _BlockSlot(nn.Module):
     """One reusable block under the same `blocks.0` path as a checkpoint."""
 
@@ -133,6 +151,8 @@ class QuantizedBlockProvider:
         self.w8a8_store = W8A8Store(w8a8_dir) if w8a8_dir else None
         self.linear_capture = active_linear_capture()
         self.w8a8_blocks_loaded = 0
+        self.w8a8_prefetch_hits = 0
+        self._w8a8_ahead: tuple[int, dict] | None = None
 
     def set_block_load_mode(self, mode: str) -> None:
         """Validate legacy callers while keeping only the reference mx.load path active."""
@@ -314,7 +334,8 @@ class QuantizedBlockProvider:
             slot.update(tree_unflatten([(key, mx.array(0, dtype=mx.uint32)) for key in all_keys]))
         mx.synchronize()
         clear_cache = getattr(mx, "clear_cache", None)
-        if clear_cache is not None:
+        if clear_cache is not None and dit_buffer_cache_mb() <= 0:
+            # with --dit-cache-mb the bounded MLX cache keeps the freed buffers for the next block instead
             clear_cache()
         key_routes: dict[str, tuple[int, str]] = {}
         by_shard: dict[str, list[str]] = {}
@@ -364,7 +385,7 @@ class QuantizedBlockProvider:
             if self.w8a8_store is not None and not adaln_only and self.w8a8_store.has(block_index):
                 from .w8a8 import attach_block
 
-                attach_block(slot.blocks[0], self.w8a8_store.load(block_index))
+                attach_block(slot.blocks[0], self._take_w8a8(block_index))
                 self.w8a8_blocks_loaded += 1
             if self.linear_capture is not None and not adaln_only and self.linear_capture.wants(block_index):
                 from .w8a8 import attach_capture
@@ -377,7 +398,27 @@ class QuantizedBlockProvider:
         self.group_load_count += 1
         self.current_index = index
         self._set_current_lora(index, adaln_only=adaln_only)
+        if not adaln_only and group_end < self.block_count:
+            # not past the last block: nothing stays resident after the DiT (the VAE decode needs the memory)
+            self._prefetch_w8a8(group_end)
         return self._slot_for_loaded_index(index).blocks[0]
+
+    def _take_w8a8(self, block_index: int) -> dict | None:
+        ahead, self._w8a8_ahead = self._w8a8_ahead, None
+        if ahead is not None and ahead[0] == block_index:
+            self.w8a8_prefetch_hits += 1
+            return ahead[1]
+        return self.w8a8_store.load(block_index)
+
+    def _prefetch_w8a8(self, block_index: int) -> None:
+        """``--w8a8-prefetch``: start reading the next block's converted projections now (CPU stream)."""
+        from .w8a8 import w8a8_prefetch_enabled
+
+        if self.w8a8_store is None or not w8a8_prefetch_enabled() or not self.w8a8_store.has(block_index):
+            return
+        projections = self.w8a8_store.load(block_index, stream=mx.cpu)
+        mx.async_eval([arr for proj in projections.values() for arr in (proj.codes, proj.scale)])
+        self._w8a8_ahead = (block_index, projections)
 
 
 def load_streaming_dit(

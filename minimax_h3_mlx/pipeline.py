@@ -675,6 +675,13 @@ class MiniMaxH3Pipeline:
         patch_size = self._dit_config.patch_size
 
         def forward(video_in, audio_in, lay, i, stage, sigma):
+            from .streaming import dit_buffer_cache_mb
+            from .video_vae import decode_buffer_cache
+
+            with decode_buffer_cache(dit_buffer_cache_mb()):
+                return _forward(video_in, audio_in, lay, i, stage, sigma)
+
+        def _forward(video_in, audio_in, lay, i, stage, sigma):
             return profiled_call(
                 "pipeline.dit_forward_step",
                 "dit_forward_total",
@@ -1369,9 +1376,13 @@ class MiniMaxH3Pipeline:
             )
             draft_video_rows = audio_renoise = None
         else:
+            from .streaming import dit_buffer_cache_mb
+            from .video_vae import decode_buffer_cache
+
             for i, t in enumerate(video_sched.timesteps.tolist()):
                 started = time.perf_counter()
-                video_pred, audio_pred = profiled_call(
+                with decode_buffer_cache(dit_buffer_cache_mb()):
+                  video_pred, audio_pred = profiled_call(
                     "pipeline.dit_forward_step",
                     "dit_forward_total",
                     lambda i=i: self.dit(
