@@ -125,6 +125,14 @@ class QuantizedBlockProvider:
         self.dense_dequant_attention_qkv_tile_size = 2048
         self.dense_dequant_ffn_fc2_tile_size = 1024
         self.dense_dequant_attention_out_tile_size = 2048
+        # Opt-in W8A8 projections (--w8a8-weights): converted blocks route qkv/out/fc1/fc2 through the
+        # int8 matrix-unit kernels; blocks without converted weights keep the checkpoint path.
+        from .w8a8 import W8A8Store, active_linear_capture, active_w8a8_dir
+
+        w8a8_dir = active_w8a8_dir()
+        self.w8a8_store = W8A8Store(w8a8_dir) if w8a8_dir else None
+        self.linear_capture = active_linear_capture()
+        self.w8a8_blocks_loaded = 0
 
     def set_block_load_mode(self, mode: str) -> None:
         """Validate legacy callers while keeping only the reference mx.load path active."""
@@ -240,6 +248,13 @@ class QuantizedBlockProvider:
             attention_out_tile_size=self.dense_dequant_attention_out_tile_size,
         )
 
+    def _w8a8_replaces(self, block_index: int, adaln_only: bool) -> bool:
+        """True when a block's four projections run from converted W8A8 weights only."""
+        if self.w8a8_store is None or adaln_only or not self.w8a8_store.has(block_index):
+            return False
+        # the capture probe measures the checkpoint path, so it needs the original weights
+        return self.linear_capture is None or not self.linear_capture.wants(block_index)
+
     def _set_current_lora(self, index: int, *, adaln_only: bool) -> None:
         del adaln_only
         self.current_lora = (
@@ -287,6 +302,14 @@ class QuantizedBlockProvider:
         # opening the next multi-gigabyte BF16 shard so old and new blocks do not overlap.
         for offset in range(group_end - group_start):
             slot = self.slots[offset]
+            if self.w8a8_store is not None:
+                from .w8a8 import attach_block
+
+                attach_block(slot.blocks[0], None)
+            if self.linear_capture is not None:
+                from .w8a8 import attach_capture
+
+                attach_capture(slot.blocks[0], None)
             all_keys = {key for key, _ in tree_flatten(slot.parameters())}
             slot.update(tree_unflatten([(key, mx.array(0, dtype=mx.uint32)) for key in all_keys]))
         mx.synchronize()
@@ -304,6 +327,16 @@ class QuantizedBlockProvider:
                 source_keys = [key for key in source_keys if ".adaln_proj." in key]
             elif not include_adaln:
                 source_keys = [key for key in source_keys if ".adaln_proj." not in key]
+            if self._w8a8_replaces(block_index, adaln_only):
+                # converted projections come from the W8A8 directory: skip reading the checkpoint copy
+                from .w8a8 import LAYERS
+
+                skip = tuple(f"{source_prefix}{path}." for path in LAYERS)
+                source_keys = [key for key in source_keys if not key.startswith(skip)]
+                expected_by_slot[slot_index] = {
+                    key for key in expected_by_slot[slot_index]
+                    if not key.startswith(tuple(f"{target_prefix}{path}." for path in LAYERS))
+                }
             for source_key in source_keys:
                 target_key = target_prefix + source_key[len(source_prefix) :]
                 if target_key not in expected_by_slot[slot_index]:
@@ -328,6 +361,15 @@ class QuantizedBlockProvider:
             slot = self.slots[offset]
             slot.update(tree_unflatten(updates_by_slot[offset]))
             self._prepare_block_slot(slot.blocks[0])
+            if self.w8a8_store is not None and not adaln_only and self.w8a8_store.has(block_index):
+                from .w8a8 import attach_block
+
+                attach_block(slot.blocks[0], self.w8a8_store.load(block_index))
+                self.w8a8_blocks_loaded += 1
+            if self.linear_capture is not None and not adaln_only and self.linear_capture.wants(block_index):
+                from .w8a8 import attach_capture
+
+                attach_capture(slot.blocks[0], self.linear_capture.probe(block_index))
 
         self.current_group_start = group_start
         self.current_group_end = group_end

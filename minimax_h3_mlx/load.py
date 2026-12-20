@@ -13,6 +13,7 @@ error accumulates coherently along the denoising trajectory.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import time
 from pathlib import Path
@@ -259,6 +260,95 @@ def load_video_vae(
     model.update(tree_unflatten(list(weights.items())))
     mx.eval(model.parameters())
     return model
+
+
+def load_pruned_video_decoder(vae, decoder_path: str | Path, dtype: mx.Dtype | None = None, swap_ffn_halves: bool = True):
+    """Swap ``vae``'s ViT decoder for a pruned one, e.g. LightVAE-Lite's 12-block H3 decoder.
+
+    The file is in diffusers naming (``AutoencoderKLMiniMaxH3``): separate ``to_q``/``to_k``/``to_v``,
+    ``to_out.0``, ``ff.net.0.proj`` = ``[value; gate]``, ``ff.net.2`` and ``proj_in``. It is mapped
+    onto this port's checkpoint layout: ``to_qkv`` per-head interleaved, ``ff.w1`` = ``[gate; up]``,
+    ``x_embedder``. The block count comes from the file; everything else is the stock decoder's
+    shape. ``post_quant_conv`` is taken from the file when it carries one.
+    """
+    import re
+
+    from .video_vae import CausalConv3d, ViTDecoder3d
+
+    arrays = mx.load(str(decoder_path))
+    blocks = sorted({int(m.group(1)) for k in arrays if (m := re.match(r"decoder\.transformer_blocks\.(\d+)\.", k))})
+    if blocks != list(range(len(blocks))) or not blocks:
+        raise KeyError(f"{decoder_path}: decoder blocks are not 0..N-1: {blocks[:5]}...")
+    config = dataclasses.replace(vae.config, decoder_num_layers=len(blocks))
+    heads, dim_head = config.decoder_num_attention_heads, config.decoder_attention_head_dim
+    decoder = ViTDecoder3d(config)
+
+    def cast(t: mx.array) -> mx.array:
+        return t.astype(dtype) if dtype is not None and mx.issubdtype(t.dtype, mx.floating) else t
+
+    def interleave_qkv(q: mx.array, k: mx.array, v: mx.array) -> mx.array:
+        # (heads*dh, ...) x3 -> rows ordered (head, {q,k,v}, dh), as attn.to_qkv expects
+        parts = [t.reshape(heads, dim_head, *t.shape[1:]) for t in (q, k, v)]
+        return mx.stack(parts, axis=1).reshape(3 * heads * dim_head, *q.shape[1:])
+
+    def ffn_in(t: mx.array) -> mx.array:
+        if not swap_ffn_halves:
+            return t
+        value, gate = mx.split(t, 2, axis=0)
+        return mx.concatenate([gate, value], axis=0)
+
+    weights: dict[str, mx.array] = {}
+    used: set[str] = set()
+
+    def take(key: str) -> mx.array:
+        # cast one tensor at a time and drop its float32 source, so the load never holds the whole
+        # float32 file next to the cast copy
+        used.add(key)
+        tensor = cast(arrays.pop(key))
+        mx.eval(tensor)
+        return tensor
+
+    weights["x_embedder.weight"] = take("decoder.proj_in.weight")
+    weights["x_embedder.bias"] = take("decoder.proj_in.bias")
+    for name in ("register_tokens", "norm_out.weight", "norm_out.bias", "proj_out.weight", "proj_out.bias"):
+        weights[name] = take(f"decoder.{name}")
+    for i in blocks:
+        src, dst = f"decoder.transformer_blocks.{i}.", f"transformer_blocks.{i}."
+        for p in ("weight", "bias"):
+            weights[f"{dst}attn.to_qkv.{p}"] = interleave_qkv(
+                take(f"{src}attn.to_q.{p}"), take(f"{src}attn.to_k.{p}"), take(f"{src}attn.to_v.{p}")
+            )
+            weights[f"{dst}attn.to_out.{p}"] = take(f"{src}attn.to_out.0.{p}")
+            weights[f"{dst}ff.w1.{p}"] = ffn_in(take(f"{src}ff.net.0.proj.{p}"))
+            weights[f"{dst}ff.w2.{p}"] = take(f"{src}ff.net.2.{p}")
+        for name in ("norm1.weight", "norm2.weight", "scale1", "scale2"):
+            weights[f"{dst}{name}"] = take(f"{src}{name}")
+
+    expected = {key for key, _ in tree_flatten(decoder.parameters())}
+    if expected != set(weights):
+        raise KeyError(f"pruned decoder mismatch: missing {sorted(expected - set(weights))[:4]}, "
+                       f"extra {sorted(set(weights) - expected)[:4]}")
+    for key, value in tree_flatten(decoder.parameters()):
+        if tuple(weights[key].shape) != tuple(value.shape):
+            raise ValueError(f"{key}: file {tuple(weights[key].shape)} vs model {tuple(value.shape)}")
+    decoder.update(tree_unflatten(list(weights.items())))
+    mx.eval(decoder.parameters())
+    vae.decoder = decoder
+    vae.config = config
+
+    if "post_quant_conv.weight" in arrays:
+        conv = CausalConv3d(config.latent_channels, config.latent_channels, 1)
+        conv.update({
+            "weight": mx.contiguous(take("post_quant_conv.weight").transpose(0, 2, 3, 4, 1)),
+            "bias": take("post_quant_conv.bias"),
+        })
+        mx.eval(conv.parameters())
+        vae.post_quant_conv = conv
+    ignored = sorted(set(arrays) - {"latents_mean", "latents_std"})
+    if ignored:
+        raise KeyError(f"{decoder_path}: unmapped tensors {ignored[:4]}")
+    del arrays
+    return vae
 
 
 def read_audio_vae_config(model_dir: str | Path):

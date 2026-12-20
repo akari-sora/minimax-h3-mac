@@ -21,6 +21,7 @@ As in the DiT, ``attn.to_qkv`` is per-head interleaved and ``ff.w1`` is a fused 
 from __future__ import annotations
 
 import math
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 import mlx.core as mx
@@ -76,6 +77,34 @@ class VideoVAEConfig:
     @property
     def patch_size_t(self) -> int:
         return self.temporal_compression_ratio
+
+
+@contextmanager
+def decode_buffer_cache(limit_mb: float):
+    """Let MLX keep up to ``limit_mb`` of freed buffers for reuse while a decode runs.
+
+    The low-memory route sets the MLX cache limit to 0, so every intermediate of the ViT decoder
+    (tens of MB each, thousands per decode) is a fresh Metal allocation that the OS has to back
+    with new pages. With a small cache those buffers are recycled instead. Values are unchanged:
+    only where the buffers come from differs.
+
+    A limit at or below the current one is a no-op (it never lowers a larger limit). On exit the
+    previous limit is restored and the cache is emptied, so nothing is held after the decode.
+    """
+    limit = int(float(limit_mb) * 2**20)
+    if limit <= 0:
+        yield
+        return
+    previous = mx.set_cache_limit(limit)
+    if previous >= limit:
+        mx.set_cache_limit(previous)
+        yield
+        return
+    try:
+        yield
+    finally:
+        mx.set_cache_limit(previous)
+        mx.clear_cache()
 
 
 def reflect_pad(x: mx.array, axis: int, left: int, right: int) -> mx.array:
@@ -291,7 +320,15 @@ def _apply_vit_rotary(x: mx.array, cos: mx.array, sin: mx.array) -> mx.array:
 
 
 class ViTAttention(nn.Module):
-    """Full self-attention with unaffine Q/K RMSNorm, computed in float32 as the reference does."""
+    """Full self-attention with unaffine Q/K RMSNorm, computed in float32 as the reference does.
+
+    ``fast_qk_norm`` (off by default) swaps the float32 Q/K RMSNorm for ``mx.fast.rms_norm``, one
+    fused kernel that also accumulates in float32 but sums in a different order. Measured on a
+    decoder-shaped Q (MLX 0.32.0): in bfloat16 about 7 elements per million differ, by 1 ulp; in
+    float32 about half of them differ, by at most 6 ulp.
+    """
+
+    fast_qk_norm: bool = False
 
     def __init__(self, dim: int, heads: int, dim_head: int, eps: float = 1e-5, bias: bool = True):
         super().__init__()
@@ -314,8 +351,12 @@ class ViTAttention(nn.Module):
         qkv = self.to_qkv(x).reshape(b, n, self.heads, 3, self.dim_head)
         q, k, v = qkv[:, :, :, 0], qkv[:, :, :, 1], qkv[:, :, :, 2]
 
-        q = self._rms_norm_f32(q)
-        k = self._rms_norm_f32(k)
+        if self.fast_qk_norm:
+            q = mx.fast.rms_norm(q, None, self.eps)
+            k = mx.fast.rms_norm(k, None, self.eps)
+        else:
+            q = self._rms_norm_f32(q)
+            k = self._rms_norm_f32(k)
         if rotary is not None:
             q = _apply_vit_rotary(q, *rotary)
             k = _apply_vit_rotary(k, *rotary)
@@ -462,6 +503,11 @@ class VideoVAE(nn.Module):
         self.tile_sample_min_width = 256
         self.tile_sample_min_overlap_height = 64
         self.tile_sample_min_overlap_width = 64
+
+    def set_fast_qk_norm(self, enabled: bool) -> None:
+        """Select the decoder's Q/K RMSNorm kernel (see :class:`ViTAttention`); off is the reference."""
+        for block in getattr(self.decoder, "transformer_blocks", ()):
+            block.attn.fast_qk_norm = bool(enabled)
 
     # -- tiling -----------------------------------------------------------------------------
 

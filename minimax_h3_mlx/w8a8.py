@@ -1,0 +1,403 @@
+"""W8A8 linear projections on the Apple GPU matrix units (opt-in, ``--w8a8-weights``).
+
+y = x @ W.T computed as int8 x int8 -> int32 on the matrix units (MetalPerformancePrimitives
+``matmul2d``, Metal 4), which run int8 at twice the bf16 rate on Apple M6 (38 vs 20 TOPS measured).
+
+* Weights are converted offline (``scripts/convert_int8_w8a8.py``): the affine g32 int8 checkpoint
+  is dequantized, rotated by an orthonormal block-diagonal Hadamard matrix H along K (blocks of
+  ``hb``, 256 for the H3 shapes), and quantized symmetric int8 per output channel.
+* At run time one fused kernel rotates each token's activations by the same H (fast Walsh-Hadamard
+  transform inside a simdgroup) and quantizes them symmetric int8 per token. Because H is
+  orthonormal, (x H)(W H)^T = x W^T; the rotation spreads outlier activation channels so per-token
+  int8 keeps ~1.4% relative error instead of 7-9%.
+* The GEMM epilogue applies the per-token and per-channel scales and writes bf16.
+
+LoRA deltas are not part of this: the engine adds them in bf16 on the unrotated input, outside the
+base projection. Apple M6, 15,476 rows, off-device bench (research/m6-matmul/results/14): qkv 117 ms,
+out 38 ms, fc1 155 ms, fc2 101 ms vs 241 / 76 / 327 / 253 ms for MLX q8g32.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import mlx.core as mx
+import numpy as np
+
+FORMAT = "minimax-h3-w8a8-hadamard-v1"
+MANIFEST_NAME = "w8a8_manifest.json"
+# block-relative module path -> (owner attribute on TransformerBlock, attribute set on the owner)
+LAYERS = {
+    "attn.qkv_proj": ("attn", "w8a8_qkv"),
+    "attn.out_proj": ("attn", "w8a8_out"),
+    "mlp.fc1": ("mlp", "w8a8_fc1"),
+    "mlp.fc2": ("mlp", "w8a8_fc2"),
+}
+
+_HEADER = "#include <MetalPerformancePrimitives/MetalPerformancePrimitives.h>\nusing namespace mpp::tensor_ops;\n"
+_GEMM_SRC = r"""
+  const int M = a_shape[0];
+  const int K = a_shape[1];
+  const int N = b_shape[0];
+  const int tiles_n = (N + TN - 1) / TN;
+  const int tiles_m = (M + TM - 1) / TM;
+  // linear tile id -> (tm, tn) with column-major walk inside groups of SWZ tile-rows
+  int tid = threadgroup_position_in_grid.x;
+  int group = tid / (SWZ * tiles_n);
+  int in_group = tid - group * SWZ * tiles_n;
+  int rows_here = min(SWZ, tiles_m - group * SWZ);
+  int tm = group * SWZ + in_group % rows_here;
+  int tn = in_group / rows_here;
+  if (tm >= tiles_m || tn >= tiles_n) return;
+
+  auto tA = metal::tensor<device AT, metal::dextents<int32_t, 2>, metal::tensor_inline>(
+      (device AT*)a, metal::dextents<int32_t, 2>(K, M));
+  auto tB = metal::tensor<device BT, metal::dextents<int32_t, 2>, metal::tensor_inline>(
+      (device BT*)b, metal::dextents<int32_t, 2>(K, N));
+  const int m0 = tm * TM, n0 = tn * TN;
+
+
+  constexpr auto desc = matmul2d_descriptor(TM, TN, static_cast<int>(metal::dynamic_extent), false, true, RELAX);
+  matmul2d<desc, metal::execution_simdgroups<NSG>> op;
+  auto cT = op.template get_destination_cooperative_tensor<decltype(tA.slice(0, 0)), decltype(tB.slice(0, 0)), CT>();
+  for (uint16_t i = 0; i < cT.get_capacity(); ++i) cT[i] = CT(0);
+  if (m0 + TM <= M) {
+    auto mA = tA.template slice<metal::dynamic_extent, TM>(0, m0);
+    auto mB = tB.template slice<metal::dynamic_extent, TN>(0, n0);
+    op.run(mA, mB, cT);
+  } else {
+    auto mA = tA.slice(0, m0);
+    auto mB = tB.slice(0, n0);
+    op.run(mA, mB, cT);
+  }
+  for (uint16_t i = 0; i < cT.get_capacity(); ++i) {
+    if (cT.is_valid_element(i)) {
+      auto idx = cT.get_multidimensional_index(i);
+      int n = n0 + idx[0];
+      int m = m0 + idx[1];
+      if (m < M && n < N) {
+        y[(size_t)m * N + n] = static_cast<OT>(float(cT[i]) * float(sa[m]) * float(sb[n]));
+      }
+    }
+  }
+"""
+_QROT_SRC = r"""
+  // one threadgroup per row; each simdgroup rotates HB = 32*EPL contiguous values at a time
+  const int K = x_shape[1];
+  const int row = threadgroup_position_in_grid.x;
+  const uint sg = simdgroup_index_in_threadgroup;
+  const uint lane = thread_index_in_simdgroup;
+  const int nb = K / (32 * EPL);
+  const device T* xr = x + (size_t)row * K;
+  const float norm = rsqrt(float(32 * EPL));
+  float mxv = 0.0f;
+  for (int pass = 0; pass < 2; ++pass) {
+    float inv = 0.0f;
+    if (pass == 1) {
+      threadgroup float red[32];
+      mxv = simd_max(mxv);
+      if (lane == 0) red[sg] = mxv;
+      threadgroup_barrier(mem_flags::mem_threadgroup);
+      float v = lane < NSGQ ? red[lane] : 0.0f;
+      float s = max(simd_max(v), 1e-8f) / 127.0f;
+      if (sg == 0 && lane == 0) sx[row] = s;
+      inv = 1.0f / s;
+    }
+    for (int blk = sg; blk < nb; blk += NSGQ) {
+      const int base = blk * 32 * EPL + lane * EPL;
+      float v[EPL];
+      for (int j = 0; j < EPL; ++j) v[j] = float(xr[base + j]);
+      // in-lane butterflies (strides 1 .. EPL/2)
+      for (int s = 1; s < EPL; s <<= 1) {
+        for (int j = 0; j < EPL; ++j) {
+          if ((j & s) == 0) { float a = v[j], b = v[j + s]; v[j] = a + b; v[j + s] = a - b; }
+        }
+      }
+      // cross-lane butterflies (strides EPL .. 16*EPL)
+      for (ushort ls = 1; ls < 32; ls <<= 1) {
+        const bool upper = (lane & ls) != 0;
+        for (int j = 0; j < EPL; ++j) {
+          float o = simd_shuffle_xor(v[j], ls);
+          v[j] = upper ? (o - v[j]) : (v[j] + o);
+        }
+      }
+      if (pass == 0) {
+        for (int j = 0; j < EPL; ++j) mxv = max(mxv, abs(v[j] * norm));
+      } else {
+        device char* qr = (device char*)(q + (size_t)row * K + base);
+        for (int j = 0; j < EPL; ++j) qr[j] = char(clamp(rint(v[j] * norm * inv), -127.0f, 127.0f));
+      }
+    }
+  }
+"""
+
+_gemm_kernel = None
+_qrot_kernel = None
+
+
+def hadamard_block(k: int, max_block: int = 256) -> int:
+    """Largest power-of-two block <= max_block that divides K (at least 32, the simdgroup width)."""
+    hb = max_block
+    while hb >= 32:
+        if k % hb == 0:
+            return hb
+        hb //= 2
+    raise ValueError(f"K={k} is not a multiple of 32; W8A8 rotation needs K % 32 == 0")
+
+
+def hadamard(n: int) -> np.ndarray:
+    h = np.array([[1.0]])
+    while h.shape[0] < n:
+        h = np.block([[h, h], [h, -h]])
+    if h.shape[0] != n:
+        raise ValueError(f"Hadamard block must be a power of two, got {n}")
+    return h / np.sqrt(n)
+
+
+def rotate_weight(w: mx.array, hb: int) -> mx.array:
+    """W [N, K] -> W H with H block-diagonal (blocks of hb along K); float32."""
+    n, k = w.shape
+    h = mx.array(hadamard(hb).astype(np.float32))
+    return (w.astype(mx.float32).reshape(n, k // hb, hb) @ h).reshape(n, k)
+
+
+def quant_weight_int8(w: mx.array) -> tuple[mx.array, mx.array]:
+    """Symmetric int8 per output channel: returns (codes int8 [N, K], scale float32 [N])."""
+    wf = w.astype(mx.float32)
+    s = mx.maximum(mx.max(mx.abs(wf), axis=1), 1e-8) / 127.0
+    q = mx.clip(mx.round(wf / s[:, None]), -127, 127).astype(mx.int8)
+    return q, s
+
+
+def convert_weight(weight, scales=None, biases=None, *, group_size=32, bits=8, mode="affine", hb=None,
+                   max_hb=256):
+    """Checkpoint linear weight (affine-quantized or dense) -> (codes, scale, hb) for W8A8."""
+    if scales is not None:
+        w = mx.dequantize(weight, scales, biases, group_size=group_size, bits=bits, mode=mode)
+    else:
+        w = weight
+    w = w.astype(mx.float32)
+    hb = int(hb or hadamard_block(int(w.shape[1]), max_hb))
+    q, s = quant_weight_int8(rotate_weight(w, hb))
+    return q, s, hb
+
+
+def pick_tile(k: int, n: int) -> dict:
+    """Tile config from the Apple M6 sweep (research/m6-matmul/results/05, 06, 14)."""
+    if k >= 2 * n:
+        return dict(tm=256, tn=32, nsg=4, swz=1)
+    return dict(tm=256, tn=64, nsg=8, swz=2)
+
+
+def int8_gemm(a, b, sa, sb, *, tm=256, tn=64, nsg=8, swz=2, out_dtype=mx.bfloat16):
+    """y[M, N] = (a[M, K] int8 . b[N, K]^T int8) * sa[M] * sb[N] on the matrix units.
+
+    Requirements: K % 32 == 0 and N % tn == 0 (all H3 projection shapes); M is arbitrary.
+    """
+    global _gemm_kernel
+    if _gemm_kernel is None:
+        _gemm_kernel = mx.fast.metal_kernel(
+            name="w8a8_gemm", input_names=["a", "b", "sa", "sb"], output_names=["y"],
+            source=_GEMM_SRC, header=_HEADER, ensure_row_contiguous=True)
+    m, k = a.shape
+    n = b.shape[0]
+    if n % tn or k % 32:
+        raise ValueError(f"W8A8 GEMM needs N % {tn} == 0 and K % 32 == 0, got N={n} K={k}")
+    tiles = ((m + tm - 1) // tm) * ((n + tn - 1) // tn)
+    return _gemm_kernel(
+        inputs=[a, b, sa, sb],
+        template=[("AT", mx.int8), ("BT", mx.int8), ("CT", mx.int32), ("OT", out_dtype), ("TM", tm), ("TN", tn),
+                  ("NSG", nsg), ("SWZ", swz), ("RELAX", False)],
+        grid=(tiles * nsg * 32, 1, 1), threadgroup=(nsg * 32, 1, 1),
+        output_shapes=[(m, n)], output_dtypes=[out_dtype])[0]
+
+
+def quant_rows_int8_hadamard(x: mx.array, hb: int, nsgq: int = 8) -> tuple[mx.array, mx.array]:
+    """Rotate each row by H (block hb) and quantize symmetric int8 per row: (codes [M, K], scale [M])."""
+    global _qrot_kernel
+    if _qrot_kernel is None:
+        _qrot_kernel = mx.fast.metal_kernel(
+            name="w8a8_qrot", input_names=["x"], output_names=["q", "sx"],
+            source=_QROT_SRC, ensure_row_contiguous=True)
+    m, k = x.shape
+    if k % hb or hb % 32:
+        raise ValueError(f"rotation block {hb} must be a multiple of 32 dividing K={k}")
+    q, s = _qrot_kernel(
+        inputs=[x], template=[("T", x.dtype), ("EPL", hb // 32), ("NSGQ", nsgq)],
+        grid=(m * nsgq * 32, 1, 1), threadgroup=(nsgq * 32, 1, 1),
+        output_shapes=[(m, k), (m,)], output_dtypes=[mx.int8, mx.float32])
+    return q, s
+
+
+class W8A8Projection:
+    """One converted projection. A plain object (not an nn.Module), so attaching it to a module does
+    not add parameters to the checkpoint tree."""
+
+    def __init__(self, codes: mx.array, scale: mx.array, hb: int, bias: mx.array | None = None) -> None:
+        self.codes = codes
+        self.scale = scale.astype(mx.float32)
+        self.hb = int(hb)
+        self.bias = bias
+        n, k = codes.shape
+        self.tile = pick_tile(int(k), int(n))
+
+    def __call__(self, x: mx.array) -> mx.array:
+        if int(x.shape[-1]) != int(self.codes.shape[1]):
+            raise ValueError(f"W8A8 projection expects {int(self.codes.shape[1])} input features, got {x.shape[-1]}")
+        lead = x.shape[:-1]
+        x2 = x.reshape(-1, x.shape[-1])
+        q, sx = quant_rows_int8_hadamard(x2, self.hb)
+        y = int8_gemm(q, self.codes, sx, self.scale, out_dtype=x.dtype, **self.tile)
+        if self.bias is not None:
+            y = y + self.bias.astype(y.dtype)
+        return y.reshape(*lead, y.shape[-1])
+
+
+def attach_block(block, projections: dict | None) -> None:
+    """Route a TransformerBlock's four projections through W8A8 (``None`` restores the default path)."""
+    for path, (owner, attr) in LAYERS.items():
+        setattr(getattr(block, owner), attr, None if projections is None else projections.get(path))
+
+
+class W8A8Store:
+    """Converted projections in a directory written by scripts/convert_int8_w8a8.py."""
+
+    def __init__(self, root: str | Path) -> None:
+        self.root = Path(root)
+        manifest_path = self.root / MANIFEST_NAME
+        if not manifest_path.is_file():
+            raise FileNotFoundError(f"{manifest_path} not found; run scripts/convert_int8_w8a8.py first")
+        self.manifest = json.loads(manifest_path.read_text())
+        if self.manifest.get("format") != FORMAT:
+            raise ValueError(f"unsupported W8A8 format {self.manifest.get('format')!r}, expected {FORMAT!r}")
+        self.blocks = {int(i): entry for i, entry in self.manifest.get("blocks", {}).items()}
+
+    def has(self, index: int) -> bool:
+        return int(index) in self.blocks
+
+    def load(self, index: int, biases: dict | None = None) -> dict | None:
+        entry = self.blocks.get(int(index))
+        if entry is None:
+            return None
+        arrays = mx.load(str(self.root / entry["file"]))
+        out = {}
+        for path, layer in entry["layers"].items():
+            out[path] = W8A8Projection(arrays[f"{path}.codes"], arrays[f"{path}.scale"], int(layer["hb"]),
+                                       None if biases is None else biases.get(path))
+        return out
+
+
+_W8A8_DIR: str | None = None
+
+
+def set_w8a8_weights(path: str | Path | None) -> None:
+    """Process-wide converted-weights directory used by streamed blocks (``--w8a8-weights``)."""
+    global _W8A8_DIR
+    _W8A8_DIR = None if path is None else str(path)
+
+
+def active_w8a8_dir() -> str | None:
+    return _W8A8_DIR
+
+
+class LinearCapture:
+    """Record real inputs of the four projections for a few streamed blocks (``--w8a8-capture``).
+
+    For each selected (block, projection) and each selected call (the n-th time that block runs, i.e.
+    the n-th forward pass), keeps ``rows`` evenly spaced token rows as float32 ``.npy`` files and
+    appends one JSON line to ``metrics.jsonl`` with the relative error of the current q8g32 path and
+    of the W8A8 path, both against a float32 reference of the same checkpoint weights. Conversion
+    for the metric runs on the fly, so it also works without converted weights. Bounded size:
+    rows x K x 4 bytes per record (2048 rows: 44-117 MB; 3 blocks x 2 calls ~1.6 GB).
+    """
+
+    def __init__(self, out_dir: str | Path, blocks, calls, rows: int = 2048) -> None:
+        self.out = Path(out_dir)
+        self.out.mkdir(parents=True, exist_ok=True)
+        self.blocks = {int(b) for b in blocks}
+        self.calls = {int(c) for c in calls}
+        self.rows = int(rows)
+        self.counts: dict[tuple[int, str], int] = {}
+
+    def wants(self, block_index: int) -> bool:
+        return int(block_index) in self.blocks
+
+    def probe(self, block_index: int):
+        return _CaptureProbe(self, int(block_index))
+
+    def record(self, block_index: int, path: str, layer, x: mx.array) -> None:
+        key = (block_index, path)
+        call = self.counts.get(key, 0)
+        self.counts[key] = call + 1
+        if call not in self.calls:
+            return
+        flat = x.reshape(-1, x.shape[-1])
+        m, k = int(flat.shape[0]), int(flat.shape[1])
+        idx = mx.array(np.unique(np.linspace(0, m - 1, min(self.rows, m)).astype(np.int32)))
+        xs = flat[idx]
+        if getattr(layer, "scales", None) is not None:
+            w = mx.dequantize(layer.weight, layer.scales, getattr(layer, "biases", None),
+                              group_size=layer.group_size, bits=layer.bits, mode=getattr(layer, "mode", "affine"))
+        else:
+            w = layer.weight
+        ref = xs.astype(mx.float32) @ w.astype(mx.float32).T
+        y_cur = layer(xs)
+        codes, scale, hb = convert_weight(layer.weight, getattr(layer, "scales", None), getattr(layer, "biases", None),
+                                          group_size=getattr(layer, "group_size", 32), bits=getattr(layer, "bits", 8),
+                                          mode=getattr(layer, "mode", "affine"))
+        y_w8 = W8A8Projection(codes, scale, hb)(xs)
+        q_plain, s_plain = _quant_rows_plain(xs)
+        mx.eval(ref, y_cur, y_w8, xs, q_plain, s_plain)
+        host = np.asarray(xs.astype(mx.float32))
+        name = f"b{block_index:02d}_{path.replace('.', '_')}_call{call}.npy"
+        np.save(self.out / name, host)
+        refn = np.asarray(ref, dtype=np.float64)
+        rel = lambda y: float(np.linalg.norm(np.asarray(y.astype(mx.float32), dtype=np.float64) - refn)  # noqa: E731
+                              / max(np.linalg.norm(refn), 1e-30))
+        # error of plain per-token int8 activations (no rotation) on the activation alone, for context
+        xq = np.asarray(q_plain.astype(mx.float32)) * np.asarray(s_plain)[:, None]
+        act_rel_plain = float(np.linalg.norm(xq - host) / max(np.linalg.norm(host), 1e-30))
+        ch_absmax = np.abs(host).max(axis=0)
+        record = {
+            "block": block_index, "layer": path, "call": call, "rows_total": m, "rows_saved": int(host.shape[0]),
+            "K": k, "N": int(refn.shape[1]), "file": name, "hb": hb,
+            "rel_err_current_q8g32": rel(y_cur), "rel_err_w8a8_hadamard": rel(y_w8),
+            "act_rel_err_plain_per_token_int8": act_rel_plain,
+            "act_absmax": float(ch_absmax.max()), "act_rms": float(np.sqrt(np.mean(host ** 2))),
+            "channel_absmax_p50": float(np.median(ch_absmax)), "channel_absmax_p99": float(np.quantile(ch_absmax, 0.99)),
+            "channels_over_10x_median": int((ch_absmax > 10 * np.median(ch_absmax)).sum()),
+        }
+        with (self.out / "metrics.jsonl").open("a") as handle:
+            handle.write(json.dumps(record) + "\n")
+
+
+def _quant_rows_plain(x: mx.array):
+    xf = x.astype(mx.float32)
+    s = mx.maximum(mx.max(mx.abs(xf), axis=1), 1e-8) / 127.0
+    return mx.clip(mx.round(xf / s[:, None]), -127, 127), s
+
+
+class _CaptureProbe:
+    def __init__(self, capture: LinearCapture, block_index: int) -> None:
+        self.capture = capture
+        self.block_index = block_index
+
+    def __call__(self, path: str, layer, x: mx.array) -> None:
+        self.capture.record(self.block_index, path, layer, x)
+
+
+_CAPTURE: LinearCapture | None = None
+
+
+def set_linear_capture(capture: LinearCapture | None) -> None:
+    global _CAPTURE
+    _CAPTURE = capture
+
+
+def active_linear_capture() -> LinearCapture | None:
+    return _CAPTURE
+
+
+def attach_capture(block, probe) -> None:
+    block.attn.linear_capture = probe
+    block.mlp.linear_capture = probe

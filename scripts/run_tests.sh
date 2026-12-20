@@ -18,6 +18,7 @@ run() {
 }
 
 run tests/test_dit_smoke.py
+run tests/test_fast_linears.py
 run tests/test_dit_parity.py
 run tests/test_video_vae_parity.py
 run tests/test_audio_vae_parity.py
@@ -30,6 +31,7 @@ run tests/test_packing_parity.py
 run tests/test_turbo_lora.py
 run tests/test_native_turbo_lora.py
 run tests/test_streaming_block.py
+run tests/test_draft_refine.py
 echo
 [ $fail -eq 0 ] && echo "ALL SUITES PASSED" || echo "SOME SUITES FAILED"
 exit $fail

@@ -105,6 +105,26 @@ def test_profile_presets_parse_and_explicit_flags_win() -> None:
         env={},
     )
     assert_case("bfloat16 video VAE can be requested", bf16_vae.video_vae_dtype == "bfloat16")
+    assert_case("video VAE decode cache is off by default", memory_guard.video_vae_cache_mb == 0.0)
+    assert_case("video VAE fast q/k norm is off by default", memory_guard.video_vae_fast_qk_norm is False)
+    vae_speed = module.parse_args(
+        ["a safe prompt", "--checkpoint", "models/upstream", "--video-vae-cache-mb", "256", "--video-vae-fast-qk-norm"],
+        env={},
+    )
+    assert_case("video VAE decode cache can be requested", vae_speed.video_vae_cache_mb == 256.0)
+    assert_case("video VAE fast q/k norm can be requested", vae_speed.video_vae_fast_qk_norm is True)
+    assert_case("released video VAE decoder by default", vae_speed.video_vae_decoder is None)
+    light = module.parse_args(
+        ["a safe prompt", "--checkpoint", "models/upstream", "--video-vae-decoder", "lightvae.safetensors"],
+        env={},
+    )
+    assert_case("pruned video VAE decoder can be requested", light.video_vae_decoder == "lightvae.safetensors")
+    assert_case("audio loudness normalization is off by default", light.audio_loudness_lufs is None)
+    loud = module.parse_args(
+        ["a safe prompt", "--checkpoint", "models/upstream", "--audio-loudness-lufs", "-16", "--audio-true-peak-db", "-1.5"],
+        env={},
+    )
+    assert_case("audio loudness target can be requested", loud.audio_loudness_lufs == -16.0 and loud.audio_true_peak_db == -1.5)
     assert_case("vision encoder defaults to the checkpoint's", bf16_vae.vision_encoder is None)
     keyframes = module.parse_args(
         ["a safe prompt", "--checkpoint", "models/upstream", "--low-memory", "--image", "a.png", "--anchor", "first",

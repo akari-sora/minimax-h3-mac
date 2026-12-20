@@ -1065,6 +1065,25 @@ def sdpa_headgroup_split_rank4(
     return mx.concatenate(outputs, axis=1)
 
 
+# fc2 input-feature (K) chunks for quantized fc2 (0 = one quantized_matmul, the default). fc2 has a
+# long K (14336) and a narrow N (5376), and MLX's single qmm call runs it at about 60% of the rate of
+# the wide projections; four K-chunks summed run it at 15,476 rows in 178 ms instead of 253 ms on an
+# Apple M6 (off-device bench). Each chunk is rounded to the activation dtype before the sum, so the
+# output differs from one call by bf16 partial-sum rounding (0.35% relative). Applies with or without
+# a LoRA: the LoRA delta is added outside the base projection. Set from --fc2-split-k; off (0) until
+# the on-device A/B adopts it.
+FC2_SPLIT_K_DEFAULT = 0
+_fc2_split_k = FC2_SPLIT_K_DEFAULT
+
+
+def set_fc2_split_k(chunks: int) -> None:
+    global _fc2_split_k
+    chunks = int(chunks)
+    if chunks < 0:
+        raise ValueError(f"fc2 split-K chunks must be >= 0, got {chunks}")
+    _fc2_split_k = chunks
+
+
 # Heads per SDPA call for the default attention path (0 = one call over all heads). Apple GPUs run
 # the 56 heads of one call side by side, so every head's K/V competes for the same cache; one head at
 # a time keeps its K/V resident. Apple M6, bf16, per block: 13.7k rows 499 -> 344 ms, 16.4k rows
@@ -1414,6 +1433,12 @@ class Attention(nn.Module):
 
     def _qkv_project(self, x: mx.array, lora=None) -> mx.array:
         x = self._pre_qkv_input(x, lora=lora)
+        capture = getattr(self, "linear_capture", None)
+        if capture is not None:  # --w8a8-capture: record real inputs of selected blocks
+            capture("attn.qkv_proj", self.qkv_proj, x)
+        w8a8 = getattr(self, "w8a8_qkv", None)
+        if w8a8 is not None:  # --w8a8-weights; any LoRA delta is added by the caller in bf16
+            return w8a8(x)
         if self.use_qkv_headgroup_row_sliced_qmm_candidate and lora is None:
             return qkv_headgroup_row_sliced_projection(
                 self.qkv_proj,
@@ -1737,6 +1762,12 @@ class Attention(nn.Module):
 
     def _out_project(self, x: mx.array, lora=None) -> mx.array:
         x = self._pre_out_project_input(x, lora=lora)
+        capture = getattr(self, "linear_capture", None)
+        if capture is not None:  # --w8a8-capture: record real inputs of selected blocks
+            capture("attn.out_proj", self.out_proj, x)
+        w8a8 = getattr(self, "w8a8_out", None)
+        if w8a8 is not None:  # --w8a8-weights; any LoRA delta is added by the caller in bf16
+            return w8a8(x)
         if self.use_out_dense_dequant_candidate and lora is None:
             return dense_linear_projection(self.out_proj, x, self._out_dense_dequant_weight())
         if self.use_out_tiled_dense_dequant_candidate and lora is None:
@@ -1995,6 +2026,12 @@ class FeedForward(nn.Module):
 
     def _fc1_project(self, x: mx.array, lora=None) -> mx.array:
         x = self._pre_fc1_input(x, lora=lora)
+        capture = getattr(self, "linear_capture", None)
+        if capture is not None:  # --w8a8-capture: record real inputs of selected blocks
+            capture("mlp.fc1", self.fc1, x)
+        w8a8 = getattr(self, "w8a8_fc1", None)
+        if w8a8 is not None:  # --w8a8-weights; any LoRA delta is added by the caller in bf16
+            return w8a8(x)
         if self.use_ffn_fc1_split_gate_value_quantized_qmm_candidate and lora is None:
             gate, value = self._fc1_gate_value_from_prepared_input(x)
             return mx.concatenate([gate, value], axis=-1)
@@ -2505,6 +2542,16 @@ class FeedForward(nn.Module):
 
     def _fc2_project(self, hidden: mx.array, lora=None) -> mx.array:
         hidden = self._pre_fc2_hidden(hidden, lora=lora)
+        capture = getattr(self, "linear_capture", None)
+        if capture is not None:  # --w8a8-capture: record real inputs of selected blocks
+            capture("mlp.fc2", self.fc2, hidden)
+        w8a8 = getattr(self, "w8a8_fc2", None)
+        if w8a8 is not None:  # --w8a8-weights; any LoRA delta is added by the caller in bf16
+            return w8a8(hidden)
+        if _fc2_split_k > 1 and getattr(self.fc2, "scales", None) is not None:
+            groups = int(self.fc2.scales.shape[1])
+            chunk_groups = -(-groups // _fc2_split_k)
+            return quantized_matmul_input_chunked_projection(self.fc2, hidden, chunk_groups)
         if self.use_ffn_fc2_input_chunked_qmm_candidate and lora is None:
             return quantized_matmul_input_chunked_projection(self.fc2, hidden, self.ffn_fc2_input_chunk_groups)
         if self.use_ffn_fc2_tiled_dense_dequant_candidate and lora is None:

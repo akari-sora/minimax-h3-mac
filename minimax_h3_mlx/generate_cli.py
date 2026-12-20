@@ -188,6 +188,47 @@ def build_parser() -> argparse.ArgumentParser:
         help="canvas override as WIDTHxHEIGHT; both dimensions must be positive multiples of 32",
     )
     parser.add_argument("--height", type=int, default=None, help="legacy canvas override, multiple of 32")
+    parser.add_argument(
+        "--draft-resolution",
+        type=_parse_resolution,
+        default=None,
+        metavar="WIDTHxHEIGHT",
+        help="draft-then-refine (off by default; text-only runs): denoise the first forwards on this smaller "
+        "canvas, upsample the clean estimate in latent space, re-noise it and finish on the full canvas",
+    )
+    parser.add_argument(
+        "--draft-steps",
+        type=int,
+        default=None,
+        help="forwards on the draft canvas; the full canvas runs the rest of the same schedule "
+        "(default: all but the last). With --refine-sigma the draft runs the whole schedule",
+    )
+    parser.add_argument(
+        "--refine-sigma",
+        type=float,
+        default=None,
+        help="finish the whole draft schedule, then re-noise its result to this sigma in (0, 1) and run "
+        "--refine-steps full-canvas forwards down to 0",
+    )
+    parser.add_argument(
+        "--refine-steps",
+        type=int,
+        default=None,
+        help="full-canvas forwards after --refine-sigma (default 1)",
+    )
+    parser.add_argument(
+        "--draft-upsample",
+        choices=("bilinear", "bicubic", "lanczos3"),
+        default="bilinear",
+        help="latent resampling kernel from the draft canvas to the full canvas",
+    )
+    parser.add_argument(
+        "--refine-audio",
+        choices=("renoise", "hold"),
+        default="renoise",
+        help="with --refine-sigma: the refine forwards see the draft's final audio re-noised to the matching "
+        "audio sigma (renoise) or clean (hold); the draft's audio is the output either way",
+    )
     parser.add_argument("--width", type=int, default=None, help="legacy canvas override, multiple of 32")
     parser.add_argument("--image", action="append", default=None, help="keyframe image (repeatable)")
     parser.add_argument(
@@ -326,6 +367,39 @@ def build_parser() -> argparse.ArgumentParser:
         default="float32",
         help="video VAE decode precision; bfloat16 halves its 10.4 GB of weights (the released weights are float32)",
     )
+    parser.add_argument(
+        "--video-vae-cache-mb",
+        type=float,
+        default=0.0,
+        help="let MLX recycle up to this many MB of freed buffers during the video VAE decode, even when "
+        "--low-memory has set the cache limit to 0 (bit-identical output; emptied when the decode ends; "
+        "0 = off; the measured knee is 256 for a bfloat16 decode, 512 for float32)",
+    )
+    parser.add_argument(
+        "--video-vae-decoder",
+        default=None,
+        help="decode with this pruned ViT decoder instead of the released 36-block one, e.g. LightVAE-Lite's "
+        "lightvae-lite-h3-decoder.safetensors (12 blocks, diffusers naming; not the reference decoder)",
+    )
+    parser.add_argument(
+        "--audio-loudness-lufs",
+        type=float,
+        default=None,
+        help="apply one static gain to the decoded audio, before its [-1, 1] clamp, so its integrated loudness "
+        "(ITU-R BS.1770) is this many LUFS, e.g. -16 (default: off, audio as decoded)",
+    )
+    parser.add_argument(
+        "--audio-true-peak-db",
+        type=float,
+        default=-1.0,
+        help="with --audio-loudness-lufs: lower the gain so the 4x-oversampled true peak stays at or below this (dBTP)",
+    )
+    parser.add_argument(
+        "--video-vae-fast-qk-norm",
+        action="store_true",
+        help="fused mx.fast.rms_norm for the video VAE decoder's Q/K norm (not bit-identical: in bfloat16 "
+        "~7 elements per million of the normed Q/K differ by 1 ulp; in float32 about half by up to 6 ulp)",
+    )
     parser.add_argument("--ffmpeg", default=None, help="ffmpeg executable used for MP4 muxing; may be repo-local or an absolute path")
     parser.add_argument("--require-muxed-mp4", action="store_true", help="fail instead of writing frames+WAV fallback if MP4 muxing fails")
     parser.add_argument(
@@ -387,6 +461,40 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=1024,
         help="output rows per transient dense-dequant tile for mlp.fc2 when --dense-dequant-profile is enabled",
+    )
+    parser.add_argument(
+        "--w8a8-weights",
+        default=None,
+        help=(
+            "directory written by scripts/convert_int8_w8a8.py: streamed blocks found there run "
+            "qkv/out/fc1/fc2 as int8 x int8 on the GPU matrix units (Hadamard-rotated, per-token "
+            "activations); other blocks keep the checkpoint path. Needs --stream-blocks or --low-memory. "
+            "Off by default"
+        ),
+    )
+    parser.add_argument(
+        "--w8a8-capture",
+        default=None,
+        help=(
+            "directory: record real inputs of qkv/out/fc1/fc2 for --w8a8-capture-blocks at "
+            "--w8a8-capture-calls (.npy rows + metrics.jsonl with current vs W8A8 error); streamed blocks only"
+        ),
+    )
+    parser.add_argument("--w8a8-capture-blocks", default="0,25,49", help="blocks for --w8a8-capture")
+    parser.add_argument(
+        "--w8a8-capture-calls",
+        default="0,3",
+        help="which runs of each captured block to record (0 = first forward pass)",
+    )
+    parser.add_argument("--w8a8-capture-rows", type=int, default=2048, help="token rows kept per record")
+    parser.add_argument(
+        "--fc2-split-k",
+        type=int,
+        default=0,
+        help=(
+            "split the quantized mlp.fc2 matmul into this many input-feature chunks and sum them "
+            "(0 = one call, the default; 4 is fastest on M6; output differs by bf16 partial-sum rounding)"
+        ),
     )
     parser.add_argument(
         "--sdpa-serial-heads",
@@ -452,6 +560,20 @@ def parse_args(argv: Sequence[str] | None = None, *, env: Mapping[str, str] | No
         parser.error("--context-frames must be 17n+5 (5, 22, 39, 56)")
     if args.context_audio_frames < 0:
         parser.error("--context-audio-frames must be non-negative")
+    if args.draft_resolution is None:
+        if args.draft_steps is not None or args.refine_sigma is not None or args.refine_steps is not None:
+            parser.error("--draft-steps / --refine-sigma / --refine-steps need --draft-resolution")
+    else:
+        if args.image or args.ref_image or args.ref_video or args.ref_audio or args.context_video:
+            parser.error("--draft-resolution supports text-only runs (no --image / --ref-* / --context-video)")
+        if args.block_cache:
+            parser.error("--draft-resolution cannot be combined with the residual block cache; add --no-block-cache")
+        if args.draft_steps is not None and args.draft_steps < 1:
+            parser.error("--draft-steps must be at least 1")
+        if args.refine_sigma is not None and not 0.0 < args.refine_sigma < 1.0:
+            parser.error("--refine-sigma must be in (0, 1)")
+        if args.refine_steps is not None and args.refine_steps < 1:
+            parser.error("--refine-steps must be at least 1")
     if args.image and len(args.anchor or ()) != len(args.image):
         parser.error(f"--anchor must be given once per --image ({len(args.image)} images, {len(args.anchor or ())} anchors)")
     for name in ("width", "height"):
@@ -494,9 +616,30 @@ def main(argv: Sequence[str] | None = None) -> int:
                 pass
     args = parse_args(argv)
 
-    from minimax_h3_mlx.dit import set_sdpa_serial_heads
+    from minimax_h3_mlx.dit import set_fc2_split_k, set_sdpa_serial_heads
 
     set_sdpa_serial_heads(args.sdpa_serial_heads)
+    set_fc2_split_k(args.fc2_split_k)
+    if args.w8a8_weights:
+        if not (args.stream_blocks or args.low_memory):
+            raise SystemExit("--w8a8-weights needs --stream-blocks or --low-memory")
+        if args.dense_dequant_profile != "off":
+            raise SystemExit("--w8a8-weights replaces the projections; use --dense-dequant-profile off")
+        from minimax_h3_mlx.w8a8 import W8A8Store, set_w8a8_weights
+
+        W8A8Store(args.w8a8_weights)  # fail fast on a missing or foreign directory
+        set_w8a8_weights(args.w8a8_weights)
+    if args.w8a8_capture:
+        if not (args.stream_blocks or args.low_memory):
+            raise SystemExit("--w8a8-capture needs --stream-blocks or --low-memory")
+        from minimax_h3_mlx.w8a8 import LinearCapture, set_linear_capture
+
+        set_linear_capture(LinearCapture(
+            args.w8a8_capture,
+            blocks=[int(v) for v in args.w8a8_capture_blocks.split(",") if v],
+            calls=[int(v) for v in args.w8a8_capture_calls.split(",") if v],
+            rows=args.w8a8_capture_rows,
+        ))
 
     from minimax_h3_mlx.block_cache import BlockCacheConfig
     from minimax_h3_mlx.forward_profile import ForwardPassProfiler, active_profiler, profiled_block
@@ -539,6 +682,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             dense_dequant_attention_out_tile_size=args.attention_out_tile_size,
             memory_pressure_guard=args.memory_pressure_guard,
             video_vae_dtype=args.video_vae_dtype,
+            video_vae_cache_mb=args.video_vae_cache_mb,
+            video_vae_fast_qk_norm=args.video_vae_fast_qk_norm,
+            video_vae_decoder=args.video_vae_decoder,
+            audio_loudness_lufs=args.audio_loudness_lufs,
+            audio_true_peak_db=args.audio_true_peak_db,
             vision_encoder_dir=args.vision_encoder,
         )
         motion_context = None
@@ -586,6 +734,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             ref_image_size=args.ref_image_size,
             ref_video_size=args.ref_video_size,
             motion_context=motion_context,
+            draft_height=args.draft_resolution[1] if args.draft_resolution else None,
+            draft_width=args.draft_resolution[0] if args.draft_resolution else None,
+            draft_steps=args.draft_steps,
+            refine_sigma=args.refine_sigma,
+            refine_steps=args.refine_steps,
+            draft_upsample=args.draft_upsample,
+            refine_audio=args.refine_audio,
         )
 
         output = Path(args.output)

@@ -104,6 +104,17 @@ def _video_vae_dtype(name: str) -> mx.Dtype:
     return dtypes[name]
 
 
+def _load_decode_video_vae(root: Path, dtype: mx.Dtype, decoder_path: Path | None):
+    """The video VAE used for decoding: the released one, or its encoder plus a pruned decoder file
+    (``--video-vae-decoder``), in which case the released 9.7 GB decoder is never read."""
+    from .load import load_pruned_video_decoder, load_video_vae
+
+    if decoder_path is None:
+        return load_video_vae(root / "video_vae", dtype=dtype)
+    vae = load_video_vae(root / "video_vae", dtype=dtype, encoder_only=True)
+    return load_pruned_video_decoder(vae, decoder_path, dtype=dtype)
+
+
 def detach_bfloat16(array: mx.array) -> mx.array:
     """Materialize a small BF16 result independently of its phase-owned model graph."""
     host = np.array(array.astype(mx.float16), copy=True)
@@ -151,6 +162,11 @@ class MiniMaxH3Pipeline:
         self._memory_pressure_guard = False
         self._memory_limit_gb = 16.0
         self._video_vae_dtype = mx.float32
+        self._video_vae_cache_mb = 0.0
+        self._video_vae_fast_qk_norm = False
+        self._video_vae_decoder_path: Path | None = None
+        self._audio_loudness_lufs: float | None = None
+        self._audio_true_peak_db = -1.0
 
     @classmethod
     def from_pretrained(
@@ -176,6 +192,11 @@ class MiniMaxH3Pipeline:
         dense_dequant_attention_out_tile_size: int = 2048,
         memory_pressure_guard: bool = False,
         video_vae_dtype: str = "float32",
+        video_vae_cache_mb: float = 0.0,
+        video_vae_fast_qk_norm: bool = False,
+        video_vae_decoder: str | Path | None = None,
+        audio_loudness_lufs: float | None = None,
+        audio_true_peak_db: float = -1.0,
         vision_encoder_dir: str | Path | None = None,
         verbose: bool = True,
     ) -> "MiniMaxH3Pipeline":
@@ -236,6 +257,11 @@ class MiniMaxH3Pipeline:
             pipeline._memory_pressure_guard = bool(memory_pressure_guard)
             pipeline._memory_limit_gb = float(memory_limit_gb)
             pipeline._video_vae_dtype = _video_vae_dtype(video_vae_dtype)
+            pipeline._video_vae_cache_mb = float(video_vae_cache_mb)
+            pipeline._video_vae_fast_qk_norm = bool(video_vae_fast_qk_norm)
+            pipeline._video_vae_decoder_path = Path(video_vae_decoder) if video_vae_decoder else None
+            pipeline._audio_loudness_lufs = audio_loudness_lufs
+            pipeline._audio_true_peak_db = float(audio_true_peak_db)
             pipeline._low_memory = True
             pipeline._checkpoint_root = root
             pipeline._dit_path = dit_path
@@ -295,12 +321,18 @@ class MiniMaxH3Pipeline:
             dit = step(f"transformer ({dit_path.name})", lambda: load_dit(dit_path))
             block_provider = None
         vae_dtype = _video_vae_dtype(video_vae_dtype)
-        video_vae = step("video vae", lambda: load_video_vae(root / "video_vae", dtype=vae_dtype))
+        decoder_path = Path(video_vae_decoder) if video_vae_decoder else None
+        video_vae = step("video vae", lambda: _load_decode_video_vae(root, vae_dtype, decoder_path))
         audio_vae = step("audio vae", lambda: load_audio_vae(root / "audio_vae"))
         pipeline = cls(dit, text_encoder, video_vae, audio_vae, config)
         pipeline._memory_pressure_guard = bool(memory_pressure_guard)
         pipeline._memory_limit_gb = float(memory_limit_gb)
         pipeline._video_vae_dtype = vae_dtype
+        pipeline._video_vae_cache_mb = float(video_vae_cache_mb)
+        pipeline._video_vae_fast_qk_norm = bool(video_vae_fast_qk_norm)
+        pipeline._video_vae_decoder_path = decoder_path
+        pipeline._audio_loudness_lufs = audio_loudness_lufs
+        pipeline._audio_true_peak_db = float(audio_true_peak_db)
         pipeline._block_provider = block_provider
         pipeline._stream_block_group_size = stream_block_group_size
         pipeline.set_dense_dequant_profile(
@@ -372,8 +404,19 @@ class MiniMaxH3Pipeline:
         :class:`ModulationCache` covers the whole run. Conditioning video rows sit at
         ``max(t, 0.999)`` and reference audio rows at ``1.0``, matching the reference.
         """
+        return self._row_timestep_plan_steps(
+            [(layout, t, at) for t, at in zip(video_timesteps.tolist(), audio_timesteps.tolist())]
+        )
+
+    @staticmethod
+    def _row_timestep_plan_steps(steps):
+        """:meth:`_row_timestep_plan` over ``(layout, video_t, audio_t)`` per forward.
+
+        The layouts may differ from one forward to the next (a draft canvas, then the full one);
+        the table is still the union of every forward, so one modulation cache covers the run.
+        """
         per_step = []
-        for t, at in zip(video_timesteps.tolist(), audio_timesteps.tolist()):
+        for layout, t, at in steps:
             distinct, inverse = build_row_timesteps(
                 layout, float(t), float(at), max(float(t), KEYFRAME_NOISE_AUG), 1.0
             )
@@ -410,6 +453,186 @@ class MiniMaxH3Pipeline:
             mx.eval(self.dit.parameters())
             if verbose:
                 print(f"  dropped adaln projections, freeing {freed / 1e9:.1f} GB")
+
+    # -- draft then refine --------------------------------------------------------------------
+
+    def _matched_audio_sigma(self, video_sigma: float) -> float:
+        """Audio sigma at the same point of the base grid as ``video_sigma``.
+
+        Both schedules shift one ``linspace(1, 0, N)`` grid, ``sigma = s*u / (1 + (s-1)*u)``, so a
+        video sigma pins ``u`` and with it the audio sigma a normal run pairs it with.
+        """
+        sv, sa = self.config.sigma_shift_video, self.config.sigma_shift_audio
+        u = video_sigma / (sv - (sv - 1.0) * video_sigma)
+        return sa * u / (1.0 + (sa - 1.0) * u)
+
+    def _draft_refine_schedule(self, num_inference_steps, draft_steps, refine_sigma, refine_steps, refine_audio):
+        """Split one run into draft forwards (small canvas) and refine forwards (full canvas).
+
+        Without ``refine_sigma`` the normal schedule is cut after ``draft_steps`` forwards (default:
+        all but the last) and the full canvas runs the rest of the same grid, so every timestep the
+        model sees is one a normal run presents. With ``refine_sigma`` the draft runs the whole
+        schedule and ``refine_steps`` forwards go from ``refine_sigma`` down to 0 on a linear grid.
+
+        Returns ``(video_sched, audio_sched, refine_sched, draft_ts, refine_ts)``: ``refine_sched``
+        is ``None`` when the refine continues ``video_sched``/``audio_sched``; ``*_ts`` hold one
+        ``(video_t, audio_t)`` per forward.
+        """
+        video_sched, audio_sched = self._build_schedules(num_inference_steps)
+        n = video_sched.num_inference_steps
+        video_ts, audio_ts = video_sched.timesteps.tolist(), audio_sched.timesteps.tolist()
+        if refine_sigma is None:
+            k = n - 1 if draft_steps is None else int(draft_steps)
+            if not 1 <= k <= n - 1:
+                raise ValueError(f"draft_steps must be within 1..{n - 1} for a {n}-forward schedule, got {k}")
+            if refine_steps is not None and int(refine_steps) != n - k:
+                raise ValueError(
+                    f"without refine_sigma the full canvas runs the schedule's last {n - k} forward(s); "
+                    f"refine_steps={refine_steps} needs refine_sigma"
+                )
+            pairs = list(zip(video_ts, audio_ts))
+            return video_sched, audio_sched, None, pairs[:k], pairs[k:]
+
+        # Snapped to float32 like the schedule grid, so `0.8` lands on the grid's own timestep.
+        sigma = float(np.float32(refine_sigma))
+        if not 0.0 < sigma < 1.0:
+            raise ValueError(f"refine_sigma must be in (0, 1), got {refine_sigma}")
+        if draft_steps is not None and int(draft_steps) != n:
+            raise ValueError(f"refine_sigma refines a finished draft: draft_steps must be {n} (the whole schedule)")
+        m = 1 if refine_steps is None else int(refine_steps)
+        if m < 1:
+            raise ValueError(f"refine_steps must be at least 1, got {refine_steps}")
+        refine_sched = MiniMaxH3Scheduler(shift=self.config.sigma_shift_video)
+        refine_sched.set_timesteps(sigmas=[sigma * (m - j) / m for j in range(m)] + [0.0])
+        refine_video_ts = refine_sched.timesteps.tolist()
+        if refine_audio == "hold":
+            refine_audio_ts = [1.0] * m
+        else:
+            refine_audio_ts = [
+                float(np.float32(1.0) - np.float32(self._matched_audio_sigma(float(s))))
+                for s in refine_sched.sigmas.tolist()[:-1]
+            ]
+        return (
+            video_sched,
+            audio_sched,
+            refine_sched,
+            list(zip(video_ts, audio_ts)),
+            list(zip(refine_video_ts, refine_audio_ts)),
+        )
+
+    def _denoise_draft_refine(
+        self,
+        *,
+        schedule,
+        timestep_table,
+        plan,
+        draft_layout,
+        layout,
+        draft_noise,
+        full_noise,
+        audio_rows,
+        audio_renoise,
+        num_latent_frames,
+        draft_latent_size,
+        latent_size,
+        upsample,
+        embeds_for_dit,
+        refined_text,
+        step_times,
+        verbose,
+    ):
+        """Denoise on the draft canvas, move the clean estimate to the full canvas, finish there.
+
+        The video ``x0`` prediction of the last draft forward (``x_t + sigma*v``, the scheduler's
+        convention) is resampled over the spatial latent axes only and re-noised to the first refine
+        sigma with ``full_noise`` — the full-canvas noise a normal run draws from the same seed —
+        because interpolating the noisy state itself would break the noise statistics. Audio does
+        not depend on the canvas: when the refine continues the schedule it keeps stepping its own
+        trajectory untouched; after a finished draft its result is final, and the refine forwards
+        see it re-noised to the matching audio sigma (``audio_renoise``) or clean at t = 1.
+        """
+        from .latent_resize import resize_video_rows
+
+        video_sched, audio_sched, refine_sched, draft_ts, refine_ts = schedule
+        total = len(draft_ts) + len(refine_ts)
+        channels = self._video_config.latent_channels
+        patch_size = self._dit_config.patch_size
+
+        def forward(video_in, audio_in, lay, i, stage, sigma):
+            return profiled_call(
+                "pipeline.dit_forward_step",
+                "dit_forward_total",
+                lambda: self.dit(
+                    video_in[None].astype(mx.bfloat16),
+                    audio_in[None].astype(mx.bfloat16),
+                    embeds_for_dit,
+                    timestep_table,
+                    plan[i],
+                    lay.token_tags,
+                    lay.position_ids,
+                    lay.video_indices,
+                    lay.audio_indices,
+                    lay.text_indices,
+                    modulation_cache=self._cache,
+                    block_provider=self._block_provider,
+                    refined_text=refined_text,
+                ),
+                metadata={"step_index": i, "sigma": sigma, "stage": stage, "sequence_length": lay.sequence_length},
+            )
+
+        def finish(i, started, stage, *arrays):
+            mx.eval(*arrays)
+            if self._memory_pressure_guard:
+                self._memory_guard_boundary()
+            step_times.append(time.perf_counter() - started)
+            if verbose:
+                print(f"  step {i + 1}/{total} ({stage})  {step_times[-1]:.1f}s", flush=True)
+
+        x0 = None
+        video_rows = draft_noise
+        for i, (t, at) in enumerate(draft_ts):
+            started = time.perf_counter()
+            video_pred, audio_pred = forward(
+                video_rows, audio_rows, draft_layout, i, "draft", float(video_sched.sigmas[i].item())
+            )
+            video_pred = video_pred[0].astype(mx.float32)
+            x0 = video_rows + float(np.float32(1.0) - np.float32(t)) * video_pred
+            video_rows = video_sched.step(video_pred, float(t), video_rows)
+            audio_rows = audio_sched.step(audio_pred[0].astype(mx.float32), float(at), audio_rows)
+            video_pred = audio_pred = None
+            finish(i, started, "draft", x0, video_rows, audio_rows)
+
+        (draft_h, draft_w), (full_h, full_w) = draft_latent_size, latent_size
+        upsampled = resize_video_rows(
+            x0, num_latent_frames, draft_h, draft_w, full_h, full_w, channels, patch_size, upsample
+        )
+        first_t = refine_ts[0][0]
+        video_rows = video_sched.scale_noise(upsampled, first_t, full_noise)
+        mx.eval(video_rows)
+        x0 = upsampled = draft_noise = full_noise = None
+        if verbose:
+            print(f"  draft -> full canvas: x0 {draft_w}x{draft_h} -> {full_w}x{full_h} latents ({upsample}), "
+                  f"re-noised to sigma {1.0 - first_t:.4f}")
+
+        final_audio = audio_rows if refine_sched is not None else None
+        for j, (t, at) in enumerate(refine_ts):
+            i = len(draft_ts) + j
+            started = time.perf_counter()
+            if final_audio is None:
+                audio_in = audio_rows
+            elif audio_renoise is None:
+                audio_in = final_audio
+            else:
+                audio_in = audio_sched.scale_noise(final_audio, at, audio_renoise)
+            stepper = refine_sched if refine_sched is not None else video_sched
+            sigma = float(stepper.sigmas[j if refine_sched is not None else i].item())
+            video_pred, audio_pred = forward(video_rows, audio_in, layout, i, "refine", sigma)
+            video_rows = stepper.step(video_pred[0].astype(mx.float32), float(t), video_rows)
+            if final_audio is None:
+                audio_rows = audio_sched.step(audio_pred[0].astype(mx.float32), float(at), audio_rows)
+            video_pred = audio_pred = audio_in = None
+            finish(i, started, "refine", video_rows, audio_rows)
+        return video_rows, audio_rows
 
     # -- keyframe conditioning ----------------------------------------------------------------
 
@@ -655,6 +878,13 @@ class MiniMaxH3Pipeline:
         ref_video_size: str = "canvas",
         motion_context: dict | None = None,
         verbose: bool = True,
+        draft_height: int | None = None,
+        draft_width: int | None = None,
+        draft_steps: int | None = None,
+        refine_sigma: float | None = None,
+        refine_steps: int | None = None,
+        draft_upsample: str = "bilinear",
+        refine_audio: str = "renoise",
     ) -> GenerationResult:
         """Generate a clip.
 
@@ -683,9 +913,41 @@ class MiniMaxH3Pipeline:
                 audio ending at the same instant, at the audio VAE's rate}. The frames are pinned
                 at the head of this clip and the audio window ends where they end; the head is cut
                 off the result, so the returned clip is the continuation alone.
+            draft_height, draft_width: draft-then-refine (off unless both are given): denoise the
+                first ``draft_steps`` forwards on this smaller canvas, upsample the clean estimate in
+                latent space, re-noise it and finish on the full canvas, which is decoded once.
+                Text-only runs. See :meth:`_draft_refine_schedule` for ``draft_steps``,
+                ``refine_sigma`` and ``refine_steps``, and :meth:`_denoise_draft_refine` for audio.
+            draft_upsample: latent resampling kernel, ``"bilinear"`` (default: the smallest error
+                against a full-canvas encode of the same clip), ``"bicubic"`` or ``"lanczos3"``.
+            refine_audio: after a finished draft (``refine_sigma``), the refine forwards see the final
+                audio re-noised to the matching audio sigma (``"renoise"``) or clean at t = 1
+                (``"hold"``); the draft's audio is the output either way.
         """
         run_started = time.perf_counter()
         conditioned = references is not None or motion_context is not None
+        draft = draft_height is not None or draft_width is not None
+        if draft:
+            from .latent_resize import KERNELS
+
+            if draft_height is None or draft_width is None:
+                raise ValueError("draft-then-refine needs both draft_height and draft_width")
+            if draft_height <= 0 or draft_width <= 0 or draft_height % 32 or draft_width % 32:
+                raise ValueError(f"the draft canvas must be positive multiples of 32, got {draft_width}x{draft_height}")
+            if conditioned or images:
+                raise ValueError("draft-then-refine supports text-only runs (no keyframes, references or context)")
+            if block_cache_config is not None:
+                raise ValueError("draft-then-refine cannot be combined with the residual block cache")
+            if draft_upsample not in KERNELS:
+                raise ValueError(f"draft_upsample must be one of {sorted(KERNELS)}, got {draft_upsample!r}")
+            if refine_audio not in ("renoise", "hold"):
+                raise ValueError(f"refine_audio must be 'renoise' or 'hold', got {refine_audio!r}")
+            # Built (and validated) before anything loads; the schedulers are first stepped in the loop.
+            draft_schedule = self._draft_refine_schedule(
+                num_inference_steps, draft_steps, refine_sigma, refine_steps, refine_audio
+            )
+        elif draft_steps is not None or refine_sigma is not None or refine_steps is not None:
+            raise ValueError("draft_steps, refine_sigma and refine_steps need a draft canvas (draft_height, draft_width)")
         if conditioned and images:
             raise ValueError("keyframe `images` cannot be combined with Ref2VA references or a motion context")
         prepared_refs, timeline, ref_presentation = [], (), None
@@ -850,6 +1112,18 @@ class MiniMaxH3Pipeline:
                   f"{num_audio_latents} audio latents")
             print(f"packed sequence: {layout.sequence_length:,} rows "
                   f"({len(text_token_tags):,} text, {layout.num_condition_video_rows:,} condition)")
+        if draft:
+            draft_latent_height, draft_latent_width = draft_height // ratio, draft_width // ratio
+            draft_layout = build_packed_sequence(
+                text_token_tags,
+                num_latent_frames,
+                draft_latent_height,
+                draft_latent_width,
+                num_audio_latents,
+                patch_size,
+            )
+            if verbose:
+                print(f"draft canvas {draft_width}x{draft_height}: {draft_layout.sequence_length:,} rows")
 
         # 3. Keyframe conditioning rows, encoded before any request noise is drawn.
         condition_rows = None
@@ -888,10 +1162,30 @@ class MiniMaxH3Pipeline:
         if audio_condition_rows is not None:
             # reference / context audio rides along clean (t = 1.0) and is never written back
             audio_rows = mx.concatenate([audio_condition_rows, audio_rows])
+        if draft:
+            # Drawn after every normal draw, so the full-canvas video noise (used at the re-noise)
+            # and the audio noise are exactly a normal run's.
+            draft_video_rows = patchify_video_latents(
+                mx.random.normal(
+                    (1, self._video_config.latent_channels, num_latent_frames, draft_latent_height, draft_latent_width)
+                ).astype(mx.float32),
+                patch_size,
+            )
 
         # 5. Two schedules over one shared forward.
-        video_sched, audio_sched = self._build_schedules(num_inference_steps)
-        timestep_table, plan = self._row_timestep_plan(layout, video_sched.timesteps, audio_sched.timesteps)
+        if draft:
+            draft_ts, refine_ts = draft_schedule[3], draft_schedule[4]
+            timestep_table, plan = self._row_timestep_plan_steps(
+                [(draft_layout, t, at) for t, at in draft_ts] + [(layout, t, at) for t, at in refine_ts]
+            )
+            audio_renoise = None
+            if draft_schedule[2] is not None and refine_audio == "renoise":
+                audio_renoise = mx.random.normal(audio_rows.shape).astype(mx.float32)
+            if verbose:
+                print(f"draft-then-refine: {len(draft_ts)} draft + {len(refine_ts)} full-canvas forward(s)")
+        else:
+            video_sched, audio_sched = self._build_schedules(num_inference_steps)
+            timestep_table, plan = self._row_timestep_plan(layout, video_sched.timesteps, audio_sched.timesteps)
         profiled_call(
             "pipeline.adaln_cache_build",
             "load_overhead",
@@ -933,63 +1227,85 @@ class MiniMaxH3Pipeline:
         # 6. Denoise. One forward per step; only generated rows are written back, so the
         #    conditioning anchors survive without any masking.
         step_times = []
-        for i, t in enumerate(video_sched.timesteps.tolist()):
-            started = time.perf_counter()
-            video_pred, audio_pred = profiled_call(
-                "pipeline.dit_forward_step",
-                "dit_forward_total",
-                lambda i=i: self.dit(
-                    video_rows[None].astype(mx.bfloat16),
-                    audio_rows[None].astype(mx.bfloat16),
-                    embeds_for_dit,
-                    timestep_table,
-                    plan[i],
-                    layout.token_tags,
-                    layout.position_ids,
-                    layout.video_indices,
-                    layout.audio_indices,
-                    layout.text_indices,
-                    modulation_cache=self._cache,
-                    block_cache=block_cache,
-                    block_cache_sigma=float(video_sched.sigmas[i].item()),
-                    block_cache_step=i,
-                    block_cache_total_steps=len(video_sched.timesteps),
-                    block_provider=self._block_provider,
-                    refined_text=refined_text,
-                ),
-                metadata={"step_index": i, "sigma": float(video_sched.sigmas[i].item())},
+        if draft:
+            video_rows, audio_rows = self._denoise_draft_refine(
+                schedule=draft_schedule,
+                timestep_table=timestep_table,
+                plan=plan,
+                draft_layout=draft_layout,
+                layout=layout,
+                draft_noise=draft_video_rows,
+                full_noise=video_rows,
+                audio_rows=audio_rows,
+                audio_renoise=audio_renoise,
+                num_latent_frames=num_latent_frames,
+                draft_latent_size=(draft_latent_height, draft_latent_width),
+                latent_size=(latent_height, latent_width),
+                upsample=draft_upsample,
+                embeds_for_dit=embeds_for_dit,
+                refined_text=refined_text,
+                step_times=step_times,
+                verbose=verbose,
             )
-            # Rebind rather than assign into a slice: the stepped result is a lazy graph reading the
-            # very rows it would overwrite, and with conditioning rows present the two halves must
-            # stay distinct. Concatenating is unambiguous and costs nothing next to the forward.
-            stepped_video = video_sched.step(
-                video_pred[0, n_cond_v:].astype(mx.float32), float(t), video_rows[n_cond_v:]
-            )
-            stepped_audio = audio_sched.step(
-                audio_pred[0, n_cond_a:].astype(mx.float32),
-                float(audio_sched.timesteps[i].item()),
-                audio_rows[n_cond_a:],
-            )
-            video_rows = (
-                mx.concatenate([video_rows[:n_cond_v], stepped_video]) if n_cond_v else stepped_video
-            )
-            audio_rows = (
-                mx.concatenate([audio_rows[:n_cond_a], stepped_audio]) if n_cond_a else stepped_audio
-            )
-            mx.eval(video_rows, audio_rows)
-            if self._memory_pressure_guard:
-                video_pred = None
-                audio_pred = None
-                stepped_video = None
-                stepped_audio = None
-                self._memory_guard_boundary()
-            step_times.append(time.perf_counter() - started)
-            if verbose:
-                done = i + 1
-                mean = sum(step_times) / len(step_times)
-                eta = mean * (len(video_sched.timesteps) - done)
-                print(f"  step {done}/{len(video_sched.timesteps)}  "
-                      f"{step_times[-1]:.1f}s  eta {eta / 60:.1f} min", flush=True)
+            draft_video_rows = audio_renoise = None
+        else:
+            for i, t in enumerate(video_sched.timesteps.tolist()):
+                started = time.perf_counter()
+                video_pred, audio_pred = profiled_call(
+                    "pipeline.dit_forward_step",
+                    "dit_forward_total",
+                    lambda i=i: self.dit(
+                        video_rows[None].astype(mx.bfloat16),
+                        audio_rows[None].astype(mx.bfloat16),
+                        embeds_for_dit,
+                        timestep_table,
+                        plan[i],
+                        layout.token_tags,
+                        layout.position_ids,
+                        layout.video_indices,
+                        layout.audio_indices,
+                        layout.text_indices,
+                        modulation_cache=self._cache,
+                        block_cache=block_cache,
+                        block_cache_sigma=float(video_sched.sigmas[i].item()),
+                        block_cache_step=i,
+                        block_cache_total_steps=len(video_sched.timesteps),
+                        block_provider=self._block_provider,
+                        refined_text=refined_text,
+                    ),
+                    metadata={"step_index": i, "sigma": float(video_sched.sigmas[i].item())},
+                )
+                # Rebind rather than assign into a slice: the stepped result is a lazy graph reading the
+                # very rows it would overwrite, and with conditioning rows present the two halves must
+                # stay distinct. Concatenating is unambiguous and costs nothing next to the forward.
+                stepped_video = video_sched.step(
+                    video_pred[0, n_cond_v:].astype(mx.float32), float(t), video_rows[n_cond_v:]
+                )
+                stepped_audio = audio_sched.step(
+                    audio_pred[0, n_cond_a:].astype(mx.float32),
+                    float(audio_sched.timesteps[i].item()),
+                    audio_rows[n_cond_a:],
+                )
+                video_rows = (
+                    mx.concatenate([video_rows[:n_cond_v], stepped_video]) if n_cond_v else stepped_video
+                )
+                audio_rows = (
+                    mx.concatenate([audio_rows[:n_cond_a], stepped_audio]) if n_cond_a else stepped_audio
+                )
+                mx.eval(video_rows, audio_rows)
+                if self._memory_pressure_guard:
+                    video_pred = None
+                    audio_pred = None
+                    stepped_video = None
+                    stepped_audio = None
+                    self._memory_guard_boundary()
+                step_times.append(time.perf_counter() - started)
+                if verbose:
+                    done = i + 1
+                    mean = sum(step_times) / len(step_times)
+                    eta = mean * (len(video_sched.timesteps) - done)
+                    print(f"  step {done}/{len(video_sched.timesteps)}  "
+                          f"{step_times[-1]:.1f}s  eta {eta / 60:.1f} min", flush=True)
 
         # 7. Decode both modalities.
         if self._low_memory:
@@ -1005,7 +1321,7 @@ class MiniMaxH3Pipeline:
             self.video_vae = profiled_call(
                 "load.video_vae_low_memory",
                 "load_overhead",
-                lambda: load_video_vae(self._checkpoint_root / "video_vae", dtype=self._video_vae_dtype),
+                lambda: _load_decode_video_vae(self._checkpoint_root, self._video_vae_dtype, self._video_vae_decoder_path),
                 eval_output=False,
             )
             video = profiled_call(
@@ -1071,7 +1387,15 @@ class MiniMaxH3Pipeline:
         std = mx.array(np.array(cfg.latents_std, np.float32)).reshape(1, -1, 1, 1, 1)
         latents = latents * std + mean
 
-        frames = np.array(self.video_vae.decode(latents.astype(self._video_vae_dtype)).astype(mx.float32))
+        from .video_vae import decode_buffer_cache
+
+        self.video_vae.set_fast_qk_norm(self._video_vae_fast_qk_norm)
+        # Only the tile decodes run with the buffer cache: the lazily stitched frames are evaluated
+        # by np.array below, after it has been emptied, so the final assembly peaks as before.
+        with decode_buffer_cache(self._video_vae_cache_mb):
+            decoded = self.video_vae.decode(latents.astype(self._video_vae_dtype))
+        frames = np.array(decoded.astype(mx.float32))
+        del decoded
         # The VAE decodes into ImageNet-normalized RGB over a [0, 1] base range.
         pixel_mean = np.array(PIXEL_MEAN, np.float32).reshape(1, 3, 1, 1, 1)
         pixel_std = np.array(PIXEL_STD, np.float32).reshape(1, 3, 1, 1, 1)
@@ -1085,5 +1409,13 @@ class MiniMaxH3Pipeline:
         mean = mx.array(np.array(cfg.latents_mean, np.float32)).reshape(1, -1, 1)
         std = mx.array(np.array(cfg.latents_std, np.float32)).reshape(1, -1, 1)
         latents = latents * std + mean
-        waveform = np.array(self.audio_vae.decode(latents.astype(mx.float32)))
-        return waveform[:, 0, :].astype(np.float32)  # (2, samples), one row per stereo channel
+        if self._audio_loudness_lufs is None:
+            waveform = np.array(self.audio_vae.decode(latents.astype(mx.float32)))
+            return waveform[:, 0, :].astype(np.float32)  # (2, samples), one row per stereo channel
+        # --audio-loudness-lufs: one static gain on the raw decoder output, then the usual clamp
+        from .loudness import loudness_gain
+
+        raw = np.array(self.audio_vae.decode(latents.astype(mx.float32), clamp=False))[:, 0, :].astype(np.float32)
+        gain = loudness_gain(raw, cfg.sampling_rate, self._audio_loudness_lufs, self._audio_true_peak_db)
+        print(f"  {gain.describe()}", flush=True)
+        return np.clip(raw * np.float32(gain.gain), -1.0, 1.0).astype(np.float32)

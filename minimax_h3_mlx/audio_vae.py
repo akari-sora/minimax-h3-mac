@@ -438,7 +438,7 @@ class BigVGANDecoder(nn.Module):
         self.activation_post = Activation1d(SnakeBeta(channels))
         self.conv_post = WNConv1d(channels, 1, 7, 1, padding=3, bias=False)
 
-    def __call__(self, x: mx.array) -> mx.array:
+    def __call__(self, x: mx.array, clamp: bool = True) -> mx.array:
         x = self.conv_pre(x)
         for i in range(self.num_upsamples):
             x = self.ups[i][0](x)
@@ -448,7 +448,8 @@ class BigVGANDecoder(nn.Module):
                 residual = block if residual is None else residual + block
             x = residual / self.num_kernels
         x = self.conv_post(self.activation_post(x))
-        return mx.clip(x, -1.0, 1.0)
+        # `clamp=False` hands back the raw output, so a gain can be applied before the clamp
+        return mx.clip(x, -1.0, 1.0) if clamp else x
 
 
 class AudioVAE(nn.Module):
@@ -496,12 +497,13 @@ class AudioVAE(nn.Module):
         mean, logs = self.mean_proj(h), self.logs_proj(h)
         return mean.transpose(0, 2, 1), logs.transpose(0, 2, 1)
 
-    def decode(self, latents: mx.array) -> mx.array:
-        """Decode ``(B, 32, num_frames)`` latents into ``(B, 1, num_frames * 800)``, clamped to [-1, 1]."""
+    def decode(self, latents: mx.array, clamp: bool = True) -> mx.array:
+        """Decode ``(B, 32, num_frames)`` latents into ``(B, 1, num_frames * 800)``, clamped to [-1, 1]
+        unless ``clamp=False``."""
         if latents.ndim != 3:
             raise ValueError(
                 f"`latents` must have shape (batch, latent_channels, num_frames), got {latents.shape}."
             )
         x = latents.transpose(0, 2, 1)
-        out = self.decoder(self.dec_in_proj(x))
+        out = self.decoder(self.dec_in_proj(x), clamp=clamp)
         return out.transpose(0, 2, 1)
