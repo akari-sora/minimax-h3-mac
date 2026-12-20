@@ -16,7 +16,7 @@
 
 在搭載 Apple M6、24GB 記憶體的 Mac mini 上，一段 864x480、5 秒、帶立體聲音訊的影片：狐狸提示詞
 **只要 {{CLAIM_FOX_MEDIAN}} s，原本需 {{CTRL_FOX_MEDIAN}} s**；語音提示詞 **只要 {{CLAIM_SPEECH_MEDIAN}} s，原本需
-{{CTRL_SPEECH_MEDIAN}} s**。每個數字是每個提示詞 {{CLAIM_FOX_N}} 次交錯執行的中位數。峰值記憶體從 8.5 GB 降到
+{{CTRL_SPEECH_MEDIAN}} s**。每個數字是每個提示詞 {{CLAIM_FOX_N}} 次交錯執行的中位數。峰值記憶體從 7.9-8.5 GB 降到
 6.1 GB。
 
 ![總耗時：原始設定、先前的快速路徑與快速路徑](docs/img/perf-walltime.svg)

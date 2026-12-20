@@ -38,19 +38,19 @@
         ]
       },
       "stages_fox_s": {
-        "text": 8.7,
-        "adaln": 3.04,
+        "text": 8.72,
+        "adaln": 3.05,
         "dit_draft": 0,
         "dit_audio_extra": 0,
-        "dit_refine": 327.39,
-        "vae": 99.87,
+        "dit_refine": 324.68,
+        "vae": 99.98,
         "audio_dec": 2.38,
-        "wall": 445.65
+        "wall": 443.1
       },
       "note": "Earlier session, same flags. The claim compares the fast path with the stock runs interleaved with it (final.controls_s, peak 8.0-8.5 GB); the wall-clock chart draws the stock bar from those.",
       "short": "Stock",
       "sub": "Turbo-v4 LoRA, 4 steps",
-      "stages_fox_note": "from the first interleaved control run"
+      "stages_fox_note": "from the median interleaved control run (run 2)"
     },
     {
       "id": "earlier",
@@ -89,51 +89,80 @@
     {
       "id": "final",
       "label": "Fast path: + bit-identical switches, VAE W8A8, audio step",
-      "status": "provisional",
+      "status": "final",
       "nfe": 2,
       "runs_s": {
         "fox": [
-          113.3
+          113.3,
+          113.24,
+          113.22
         ],
         "speech": [
-          112.82
+          112.82,
+          113.02,
+          113.12
         ]
       },
       "controls_s": {
         "fox": [
-          445.65
+          445.65,
+          443.1,
+          442.94
         ],
         "speech": [
-          448.13
+          448.13,
+          443.13,
+          443.9
         ]
       },
       "peak_gb": {
         "fox": [
+          6.12,
+          6.12,
           6.12
         ],
         "speech": [
+          6.12,
+          6.12,
           6.12
         ]
       },
       "stages_fox_s": {
-        "text": 2.07,
+        "text": 2.06,
         "adaln": 0.01,
-        "dit_draft": 15.77,
-        "dit_audio_extra": 4.89,
-        "dit_refine": 57.24,
-        "vae": 27.78,
+        "dit_draft": 15.85,
+        "dit_audio_extra": 4.91,
+        "dit_refine": 57.05,
+        "vae": 27.81,
         "audio_dec": 2.52,
-        "wall": 113.3
+        "wall": 113.24
       },
-      "note": "Claim round: control and fast path interleaved, 3 runs per prompt. Runs 2-3 pending.",
+      "note": "Claim round: stock control and fast path interleaved in one session, 3 runs each per prompt. Repeats of each arm gave md5-identical outputs.",
       "short": "Fast path",
       "sub": "+ switches, VAE W8A8, audio step",
       "controls_peak_gb": {
         "fox": [
-          8.52
+          8.52,
+          8.08,
+          8.01
         ],
         "speech": [
-          8.04
+          8.04,
+          7.93,
+          8.24
+        ]
+      },
+      "stages_fox_note": "from the median fox run (run 2)",
+      "per_pair_speedup": {
+        "fox": [
+          3.933,
+          3.913,
+          3.912
+        ],
+        "speech": [
+          3.972,
+          3.921,
+          3.924
         ]
       }
     }
@@ -253,5 +282,14 @@
     "seed_spread_same_model": "fox sharpness 0.29x and flow motion 3.18x between seed 43 and seed 44 of the stock model",
     "audio_step_video_psnr_db": 28.8,
     "audio_step_video_note": "fox: fast path with vs without the extra audio step, same seed; the audio-only step also nudges the joint video latent"
+  },
+  "older_reference": {
+    "label": "stock 4-NFE text run in docs/apple-m6-24gb.md (older engine, seed 42)",
+    "wall_s": 480,
+    "speedup_vs_final_fox": 4.24
+  },
+  "cold_cache_cost_s": {
+    "adaln_disk_cache": 3.0,
+    "video_vae_param_cache": 3.5
   }
 }

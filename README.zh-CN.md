@@ -16,7 +16,7 @@
 
 在一台 Apple M6、24GB 内存的 Mac mini 上，生成一段 864x480、5 秒、带立体声音频的视频：狐狸提示词用时
 **{{CLAIM_FOX_MEDIAN}} s，而不是 {{CTRL_FOX_MEDIAN}} s**；语音提示词用时 **{{CLAIM_SPEECH_MEDIAN}} s，而不是
-{{CTRL_SPEECH_MEDIAN}} s**。每个数字都是每个提示词 {{CLAIM_FOX_N}} 次交替运行的中位数。峰值内存从 8.5 GB 降到 6.1 GB。
+{{CTRL_SPEECH_MEDIAN}} s**。每个数字都是每个提示词 {{CLAIM_FOX_N}} 次交替运行的中位数。峰值内存从 7.9-8.5 GB 降到 6.1 GB。
 
 ![耗时：原版、早期快速路径与快速路径](docs/img/perf-walltime.svg)
 

@@ -3,7 +3,7 @@
 On an Apple M6 Mac mini with 24 GB, the fast path makes a 864x480, 5-second clip with stereo audio in
 **{{CLAIM_FOX_MEDIAN}} s instead of {{CTRL_FOX_MEDIAN}} s ({{CLAIM_FOX_SPEEDUP}}x)** for the fox prompt and in
 **{{CLAIM_SPEECH_MEDIAN}} s instead of {{CTRL_SPEECH_MEDIAN}} s ({{CLAIM_SPEECH_SPEEDUP}}x)** for a speech prompt.
-Peak memory drops from 8.5 GB to 6.1 GB. Every switch is a command-line flag and is off by default, so the stock
+Peak memory drops from 7.9-8.5 GB to 6.1 GB. Every switch is a command-line flag and is off by default, so the stock
 path is unchanged.
 
 ![Wall clock: stock vs earlier fast path vs fast path](img/perf-walltime.svg)
@@ -29,11 +29,13 @@ The fast path has three layers:
 | Stock: Turbo-v4 LoRA, 4 NFE, INT8 DiT (earlier session) | 442.5 s | 443.2 s | 8.3 GB |
 | Earlier fast path: pDMD 2 NFE + W8A8 + 448x256 draft + tight VAE tiles | 144.3 s | 144.8 s | 8.2-8.4 GB |
 | Fast path: the row above + all switches + audio-only step | {{CLAIM_FOX_RUNS}} s | {{CLAIM_SPEECH_RUNS}} s | 6.1 GB |
-| Stock runs interleaved with the fast path (claim control) | {{CTRL_FOX_RUNS}} s | {{CTRL_SPEECH_RUNS}} s | 8.0-8.5 GB |
+| Stock runs interleaved with the fast path (claim control) | {{CTRL_FOX_RUNS}} s | {{CTRL_SPEECH_RUNS}} s | 7.9-8.5 GB |
 
 The claim compares the fast path with stock runs interleaved with it in the same session: n = {{CLAIM_FOX_N}} per
-prompt, median shown in the summary. The other rows are single runs from earlier sessions on the same machine,
-with the same engine flags.
+prompt, median shown in the summary. Per pair, the speedup ranged from 3.91x to 3.93x (fox) and 3.92x to 3.97x
+(speech). The other rows are single runs from earlier sessions on the same machine, with the same engine flags.
+Against the older 480 s stock 4-NFE run in [apple-m6-24gb.md](apple-m6-24gb.md) (earlier engine, seed 42) the fast
+path would be 4.24x; the same-session control above is the fairer comparison.
 
 ## Where the time goes
 
@@ -100,7 +102,8 @@ python scripts/generate.py "$PROMPT" "${BASE[@]}" "${PDMD[@]}" "${AUDIO[@]}" "${
   --output out/fox-fast.mp4
 ```
 
-The two cache directories are filled on the first run, which is about 3 s slower; the timings above are warm.
+The two cache directories are filled on the first run, which is about 6.5 s slower (about 3 s to build the AdaLN
+cache, about 3.5 s for the VAE parameter cache); the timings above are warm.
 `--forward-profile-json FILE` writes the stage profile used for the charts.
 
 ## The switches
@@ -181,14 +184,16 @@ the speech prompt only.
   around each profiled call, so absolute times include that overhead on both sides. The stage charts come from
   these profiles.
 - **Claim round:** stock and fast-path runs alternate in one session, {{CLAIM_FOX_N}} of each per prompt. The ratio
-  is median(stock) / median(fast path).
+  is median(stock) / median(fast path). Repeats of each arm gave md5-identical outputs, so the spread between runs is
+  timing only.
 
 ## Limits
 
 - **One device, one seed for timing, two prompts.** The switch A/B is one run per switch. The claim is
-  n = {{CLAIM_FOX_N}} per prompt. Other Macs, resolutions and durations will differ.
+  n = {{CLAIM_FOX_N}} per prompt. Quality was also checked at a second seed. Other Macs,
+  resolutions and durations will differ.
 - **Warm caches.** The AdaLN and VAE parameter caches are warm in the fast-path timings. A cold first run is about
-  3 s slower.
+  6.5 s slower: about 3 s for the AdaLN cache and 3.5 s for the VAE parameter cache.
 - **Profiled timing.** Both sides ran with the profiler on. Unprofiled runs may be slightly faster or slower in
   absolute terms.
 - **Model scores at n = 1.** The audio scores come from one speech clip at one seed. The fox audio changes
