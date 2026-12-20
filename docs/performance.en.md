@@ -2,7 +2,8 @@
 
 On an Apple M6 Mac mini with 24 GB, the fast path makes a 864x480, 5-second clip with stereo audio in
 **113.2 s instead of 443.1 s (3.91x)** for the fox prompt and in
-**113.0 s instead of 443.9 s (3.93x)** for a speech prompt.
+**113.0 s instead of 443.9 s (3.93x)** for a speech prompt. These are the n = 3 claim, timed with the profiler on, as
+the production tooling runs; an unprofiled check (n = 1, fox) gives 3.75x.
 Peak memory drops from 7.9-8.5 GB to 6.1 GB. Every switch is a command-line flag and is off by default, so the stock
 path is unchanged.
 
@@ -31,6 +32,8 @@ The fast path has three layers:
 | Earlier fast path: pDMD 2 NFE + W8A8 + 448x256 draft + tight VAE tiles | 144.3 s | 144.8 s | 8.2-8.4 GB |
 | Fast path: the row above + all switches + audio-only step (warm caches) | 113.30, 113.24, 113.22 s | 112.82, 113.02, 113.12 s | 6.1 GB |
 | Fast path, cold first run (builds the AdaLN and VAE parameter caches once) | about 118.3 s (3.74x) | about 118.3 s (3.75x) | 6.1 GB |
+| Stock, unprofiled check, n=1 | 429.17 s | | |
+| Fast path, unprofiled check, n=1 | 114.36 s (3.75x) | | |
 | Stock runs interleaved with the fast path (claim control) | 445.65, 443.10, 442.94 s | 448.13, 443.13, 443.90 s | 7.9-8.5 GB |
 
 The claim compares the fast path with stock runs interleaved with it in the same session: n = 3 per
@@ -109,13 +112,18 @@ cache key depends on the preset, not on the prompt, so every later run with the 
 timings above.
 `--forward-profile-json FILE` writes the stage profile used for the charts.
 
+**Faster preset.** Adding `--dit-cache-mb 6144` and replacing `--video-vae-w8a8 all` with `--video-vae-w8a8 fused` gives
+about 104 s on the fox prompt (104.14 s profiled, about 4.25x; 104.84 s and 106.49 s unprofiled, about 4.06x), with
+peak memory about 10 GB instead of 6.1 GB. This is n = 1 and not part of the n = 3 claim.
+
 ## The switches
 
 ![Per-switch A/B on the fox prompt](img/perf-switches.svg)
 
 Each of the first five rows is one switch alone against the earlier fast path (144.67 s, fox, one run each). All
 five together reach 110.64 s, 5.5 s more than the sum of their single effects. The decoder-only row is measured
-against all five together, and the two audio rows against the run before them, in a second session.
+against all five together, and the two audio rows against the run before them, in a second session. The last two
+rows are measured against the fast path, one run each, in a third session.
 
 | Flag | What it does | Fox wall clock | Output |
 |---|---|---:|---|
@@ -127,6 +135,8 @@ against all five together, and the two audio rows against the run before them, i
 | `--video-vae-decoder-only --video-vae-param-cache DIR` | loads the video VAE without its encoder (never used by decode) and stores/reloads the decoder's loaded parameters (cast, channels-last) verbatim | -2.8 s | md5-identical |
 | `--audio-extra-steps 1 --audio-extra-context none` | one extra audio-only denoising forward with no video rows | +5.0 s | new audio (see below) |
 | `--audio-extra-steps 1 --audio-extra-context draft` | the same forward, with the draft video rows as context | about +15 s | new audio (see below) |
+| `--dit-cache-mb 6144` (faster preset) | keeps an MLX buffer cache of up to 6,144 MB during the DiT forwards, so intermediates are recycled instead of freshly allocated | -4.1 s; peak about 9.8 GB | md5-identical |
+| `--video-vae-w8a8 fused` instead of `all` (faster preset) | as `all`, plus the norms, bias, residual and Q/K norm + rotary fused around the int8 matrix multiplies | -3.1 s | raw-frame PSNR 51.9 dB vs bf16; WAV identical |
 
 "md5-identical" means the MP4 and WAV files have the same md5 as without the switch, at the same seed.
 
@@ -207,13 +217,14 @@ the speech prompt only.
 - **Warm caches.** The AdaLN and VAE parameter caches are warm in the fast-path timings. The first run with a preset
   builds them once: about 5.1 s more, about 118.3 s in all, which is 3.74x (fox) and 3.75x (speech). The cache key
   does not depend on the prompt.
-- **Profiled timing.** Both sides ran with the profiler on. Unprofiled runs may be slightly faster or slower in
-  absolute terms.
+- **Profiled timing.** Both sides of the claim ran with the profiler on, as the production tooling does. In an
+  unprofiled check (n = 1, fox), the stock control took 429.17 s (about 14 s less than profiled) and the fast path
+  114.36 s (about 1 s more), which gives 3.75x.
 - **Model scores at n = 1 per seed.** The audio scores come from one speech clip at each of two seeds. The fox audio changes
   character with the audio step. pDMD is a different distillation from Turbo-v4, so clips differ in composition, not
   only in detail.
-- **Same engine build for the control.** The control ran on this branch's engine with the new switches off, not on
-  the released upstream engine.
+- **The control does not depend on the engine build.** Re-run on the released engine (the production code, without
+  any of the new switches), the control took 441.70 s with output md5-identical to the claim control's.
 - **Video quality has no single number.** It is judged by eye and by measured comparisons: the fast path is a
   different sampler, so its frames differ from the stock frames, and a fidelity score against them would measure
   that difference rather than quality.

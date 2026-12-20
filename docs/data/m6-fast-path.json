@@ -224,7 +224,22 @@
         "check": "new audio: see audio quality"
       }
     ],
-    "note": "n=1 per row. The five single switches were measured in one session against base; the two later rows in a second session."
+    "note": "n=1 per row. The five single switches were measured in one session against base; the two later rows in a second session.",
+    "third_session": [
+      {
+        "label": "DiT buffer cache",
+        "flag": "--dit-cache-mb 6144",
+        "delta_s": -4.1,
+        "check": "md5-identical",
+        "peak_gb": 9.8
+      },
+      {
+        "label": "Video VAE W8A8 fused instead of all",
+        "flag": "--video-vae-w8a8 fused",
+        "delta_s": -3.1,
+        "check": "raw-frame PSNR 51.9 dB vs bf16; WAV identical"
+      }
+    ]
   },
   "audio_quality": {
     "prompt": "speech",
@@ -336,5 +351,39 @@
       "speech": 3.75
     },
     "note": "Caches (AdaLN table, VAE parameters) are built once per preset; the key does not depend on the prompt."
+  },
+  "control_on_released_engine": {
+    "wall_s": 441.7,
+    "prompt": "fox",
+    "note": "production code without the new switches; output md5-identical to the claim control"
+  },
+  "unprofiled_check": {
+    "n": 1,
+    "prompt": "fox",
+    "stock_s": 429.17,
+    "fast_path_s": 114.36,
+    "speedup": 3.75,
+    "profiled_medians_s": {
+      "stock": 443.1,
+      "fast_path": 113.24
+    }
+  },
+  "faster_preset": {
+    "flags_added": [
+      "--dit-cache-mb 6144",
+      "--video-vae-w8a8 fused (instead of all)"
+    ],
+    "prompt": "fox",
+    "profiled_s": [
+      104.14
+    ],
+    "unprofiled_s": [
+      104.84,
+      106.49
+    ],
+    "speedup_profiled": 4.25,
+    "speedup_unprofiled": 4.06,
+    "peak_gb": 9.8,
+    "note": "n=1, not part of the n=3 claim"
   }
 }
