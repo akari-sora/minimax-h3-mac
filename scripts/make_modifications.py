@@ -36,7 +36,7 @@ def render(upstream: str) -> str:
         if code == "R" or code == "C":
             rows.append((parts[2], STATUS[code], f"from `{parts[1]}`"))
         else:
-            rows.append((parts[1], STATUS.get(code, code), ""))
+            rows.append((parts[1], STATUS.get(code, code), "this file" if parts[1] == OUT.name else ""))
     if not any(r[0] == OUT.name for r in rows):
         rows.append((OUT.name, "added", "this file"))
     rows.sort()
