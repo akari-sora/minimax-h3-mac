@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="454" viewBox="0 0 900 454" role="img" aria-labelledby="t d">
+<title id="t">Per-switch A/B on the fox prompt, earlier fast path as base</title>
+<desc id="d">Text encoder fast stream: -5.4 s (md5-identical); AdaLN disk cache (warm): -3.1 s (md5-identical); Five fused LoRA-aware Metal kernels: -6.8 s (md5-identical); W8A8 next-block prefetch: -5.1 s (md5-identical); Video VAE decoder in W8A8: -8.1 s (PSNR 41.3 dB vs bf16, peak 6.5 GB); Combined, beyond the sum: -5.5 s (all five on together: 110.6 s); VAE decoder-only load + parameter cache: -2.8 s (md5-identical); Extra audio-only step: +5.0 s (new audio: see audio quality)</desc>
+<style>text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;fill:#191919}.s{fill:#666666;font-size:12px}.l{font-size:13px}.v{font-size:12px}.h{font-size:13px;font-weight:600}.in{font-size:12px;fill:#ffffff}.t{font-size:18px;font-weight:600}.g{font-size:12px;font-weight:600;fill:#666666}</style>
+<rect width="900" height="454" rx="10" fill="#ffffff"/>
+<text x="24.0" y="34.0" class="t">Switches: 144.7 s to 110.6 s, then 112.9 s with the audio step</text>
+<text x="24.0" y="56.0" class="s">Fox prompt, one run per row. Bars: change in wall clock (left = faster). First five: each switch alone vs the base.</text>
+<line x1="340.0" y1="106.0" x2="340.0" y2="378.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="340.0" y="394.0" class="s" text-anchor="middle">-10</text>
+<line x1="372.0" y1="106.0" x2="372.0" y2="378.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="372.0" y="394.0" class="s" text-anchor="middle">-8</text>
+<line x1="404.0" y1="106.0" x2="404.0" y2="378.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="404.0" y="394.0" class="s" text-anchor="middle">-6</text>
+<line x1="436.0" y1="106.0" x2="436.0" y2="378.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="436.0" y="394.0" class="s" text-anchor="middle">-4</text>
+<line x1="468.0" y1="106.0" x2="468.0" y2="378.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="468.0" y="394.0" class="s" text-anchor="middle">-2</text>
+<line x1="500.0" y1="106.0" x2="500.0" y2="378.0" stroke="#c2c2c2" stroke-width="1"/>
+<text x="500.0" y="394.0" class="s" text-anchor="middle">0</text>
+<line x1="532.0" y1="106.0" x2="532.0" y2="378.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="532.0" y="394.0" class="s" text-anchor="middle">+2</text>
+<line x1="564.0" y1="106.0" x2="564.0" y2="378.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="564.0" y="394.0" class="s" text-anchor="middle">+4</text>
+<line x1="596.0" y1="106.0" x2="596.0" y2="378.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="596.0" y="394.0" class="s" text-anchor="middle">+6</text>
+<text x="500.0" y="410.0" class="s" text-anchor="middle">seconds</text>
+<text x="640.0" y="98.0" class="h">Output check</text>
+<text x="24.0" y="130.0" class="l">Text encoder fast stream</text>
+<path d="M500.0,118.0h-83.0a4.0,4.0 0 0 0 -4.0,4.0v8.0a4.0,4.0 0 0 0 4.0,4.0h83.0z" fill="#257de0"/>
+<text x="407.0" y="130.0" class="v" text-anchor="end">-5.4 s</text>
+<text x="640.0" y="130.0" class="s">md5-identical</text>
+<text x="24.0" y="164.0" class="l">AdaLN disk cache (warm)</text>
+<path d="M500.0,152.0h-46.1a4.0,4.0 0 0 0 -4.0,4.0v8.0a4.0,4.0 0 0 0 4.0,4.0h46.1z" fill="#257de0"/>
+<text x="443.9" y="164.0" class="v" text-anchor="end">-3.1 s</text>
+<text x="640.0" y="164.0" class="s">md5-identical</text>
+<text x="24.0" y="198.0" class="l">Five fused LoRA-aware Metal kernels</text>
+<path d="M500.0,186.0h-104.6a4.0,4.0 0 0 0 -4.0,4.0v8.0a4.0,4.0 0 0 0 4.0,4.0h104.6z" fill="#257de0"/>
+<text x="385.4" y="198.0" class="v" text-anchor="end">-6.8 s</text>
+<text x="640.0" y="198.0" class="s">md5-identical</text>
+<text x="24.0" y="232.0" class="l">W8A8 next-block prefetch</text>
+<path d="M500.0,220.0h-77.1a4.0,4.0 0 0 0 -4.0,4.0v8.0a4.0,4.0 0 0 0 4.0,4.0h77.1z" fill="#257de0"/>
+<text x="412.9" y="232.0" class="v" text-anchor="end">-5.1 s</text>
+<text x="640.0" y="232.0" class="s">md5-identical</text>
+<text x="24.0" y="266.0" class="l">Video VAE decoder in W8A8</text>
+<path d="M500.0,254.0h-125.4a4.0,4.0 0 0 0 -4.0,4.0v8.0a4.0,4.0 0 0 0 4.0,4.0h125.4z" fill="#257de0"/>
+<text x="364.6" y="266.0" class="v" text-anchor="end">-8.1 s</text>
+<text x="640.0" y="266.0" class="s">PSNR 41.3 dB vs bf16, peak 6.5 GB</text>
+<line x1="24.0" y1="279.0" x2="876.0" y2="279.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="24.0" y="300.0" class="l">Combined, beyond the sum</text>
+<path d="M500.0,288.0h-84.2a4.0,4.0 0 0 0 -4.0,4.0v8.0a4.0,4.0 0 0 0 4.0,4.0h84.2z" fill="#257de0"/>
+<text x="405.8" y="300.0" class="v" text-anchor="end">-5.5 s</text>
+<text x="640.0" y="300.0" class="s">all five on together: 110.6 s</text>
+<text x="24.0" y="334.0" class="l">VAE decoder-only load + parameter cache</text>
+<path d="M500.0,322.0h-40.5a4.0,4.0 0 0 0 -4.0,4.0v8.0a4.0,4.0 0 0 0 4.0,4.0h40.5z" fill="#257de0"/>
+<text x="449.5" y="334.0" class="v" text-anchor="end">-2.8 s</text>
+<text x="640.0" y="334.0" class="s">md5-identical</text>
+<text x="24.0" y="368.0" class="l">Extra audio-only step</text>
+<path d="M500.0,356.0h76.6a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-76.6z" fill="#f47230"/>
+<text x="586.6" y="368.0" class="v">+5.0 s</text>
+<text x="640.0" y="368.0" class="s">new audio: see audio quality</text>
+<text x="24.0" y="440.0" class="s">Two sessions: the five switches and their combination in one, the last two rows in another. Data: docs/data/m6-fast-path.json.</text>
+</svg>

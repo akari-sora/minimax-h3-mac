@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="352" viewBox="0 0 900 352" role="img" aria-labelledby="t d">
+<title id="t">Where the time goes: earlier fast path vs fast path, fox prompt</title>
+<desc id="d">Earlier fast path: Text encoder 8.4 s, AdaLN cache 3.0 s, DiT draft (448x256) 19.1 s, Audio-only step 0.0 s, DiT full canvas 70.0 s, Video VAE decode 36.9 s, Other 4.3 s; Fast path: Text encoder 2.1 s, AdaLN cache 0.0 s, DiT draft (448x256) 15.8 s, Audio-only step 4.9 s, DiT full canvas 57.2 s, Video VAE decode 27.8 s, Other 3.0 s</desc>
+<style>text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;fill:#191919}.s{fill:#666666;font-size:12px}.l{font-size:13px}.v{font-size:12px}.h{font-size:13px;font-weight:600}.in{font-size:12px;fill:#ffffff}.t{font-size:18px;font-weight:600}.g{font-size:12px;font-weight:600;fill:#666666}</style>
+<rect width="900" height="352" rx="10" fill="#ffffff"/>
+<text x="24.0" y="34.0" class="t">Where the time goes (fox prompt)</text>
+<text x="24.0" y="56.0" class="s">Stage times from --forward-profile-json of one run each. Other = model loading, audio decode, MP4 mux.</text>
+<rect x="24.0" y="88.0" width="12" height="12" rx="3" fill="#257de0"/>
+<text x="42.0" y="98.0" class="s">Text encoder</text>
+<rect x="137.4" y="88.0" width="12" height="12" rx="3" fill="#f47230"/>
+<text x="155.4" y="98.0" class="s">AdaLN cache</text>
+<rect x="253.0" y="88.0" width="12" height="12" rx="3" fill="#00b894"/>
+<text x="271.0" y="98.0" class="s">DiT draft (448x256)</text>
+<rect x="405.1" y="88.0" width="12" height="12" rx="3" fill="#f2a600"/>
+<text x="423.1" y="98.0" class="s">Audio-only step</text>
+<rect x="531.8" y="88.0" width="12" height="12" rx="3" fill="#ee7fac"/>
+<text x="549.8" y="98.0" class="s">DiT full canvas</text>
+<rect x="657.4" y="88.0" width="12" height="12" rx="3" fill="#008a17"/>
+<text x="675.4" y="98.0" class="s">Video VAE decode</text>
+<rect x="802.3" y="88.0" width="12" height="12" rx="3" fill="#a3a3a3"/>
+<text x="820.3" y="98.0" class="s">Other</text>
+<text x="250.0" y="298.0" class="s" text-anchor="middle">0</text>
+<line x1="348.3" y1="148.0" x2="348.3" y2="282.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="348.3" y="298.0" class="s" text-anchor="middle">25</text>
+<line x1="446.7" y1="148.0" x2="446.7" y2="282.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="446.7" y="298.0" class="s" text-anchor="middle">50</text>
+<line x1="545.0" y1="148.0" x2="545.0" y2="282.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="545.0" y="298.0" class="s" text-anchor="middle">75</text>
+<line x1="643.3" y1="148.0" x2="643.3" y2="282.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="643.3" y="298.0" class="s" text-anchor="middle">100</text>
+<line x1="741.7" y1="148.0" x2="741.7" y2="282.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="741.7" y="298.0" class="s" text-anchor="middle">125</text>
+<line x1="840.0" y1="148.0" x2="840.0" y2="282.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="840.0" y="298.0" class="s" text-anchor="middle">150</text>
+<line x1="250.0" y1="148.0" x2="250.0" y2="282.0" stroke="#c2c2c2" stroke-width="1"/>
+<text x="250.0" y="140.0" class="h">Seconds</text>
+<text x="24.0" y="171.0" class="l">Earlier fast path</text>
+<text x="24.0" y="187.0" class="s">pDMD 2 steps, W8A8, draft</text>
+<rect x="250.0" y="160.0" width="31.2" height="26.0" fill="#257de0"/>
+<text x="265.6" y="177.0" class="in" text-anchor="middle">8</text>
+<rect x="283.2" y="160.0" width="9.8" height="26.0" fill="#f47230"/>
+<rect x="295.0" y="160.0" width="73.0" height="26.0" fill="#00b894"/>
+<text x="331.5" y="177.0" class="v" text-anchor="middle">19</text>
+<rect x="370.0" y="160.0" width="273.5" height="26.0" fill="#ee7fac"/>
+<text x="506.8" y="177.0" class="v" text-anchor="middle">70</text>
+<rect x="645.5" y="160.0" width="143.0" height="26.0" fill="#008a17"/>
+<text x="717.0" y="177.0" class="in" text-anchor="middle">37</text>
+<path d="M790.5,160.0h13.1a4.0,4.0 0 0 1 4.0,4.0v18.0a4.0,4.0 0 0 1 -4.0,4.0h-13.1z" fill="#a3a3a3"/>
+<text x="815.5" y="177.0" class="h">144.3 s</text>
+<text x="250.0" y="202.0" class="s">small stages (s): adaln cache 3.0, other 4.3</text>
+<text x="24.0" y="241.0" class="l">Fast path</text>
+<text x="24.0" y="257.0" class="s">+ switches, VAE W8A8, audio step</text>
+<rect x="250.0" y="230.0" width="6.1" height="26.0" fill="#257de0"/>
+<rect x="258.1" y="230.0" width="60.0" height="26.0" fill="#00b894"/>
+<text x="288.2" y="247.0" class="v" text-anchor="middle">16</text>
+<rect x="320.2" y="230.0" width="17.2" height="26.0" fill="#f2a600"/>
+<text x="328.8" y="247.0" class="v" text-anchor="middle">5</text>
+<rect x="339.4" y="230.0" width="223.1" height="26.0" fill="#ee7fac"/>
+<text x="451.0" y="247.0" class="v" text-anchor="middle">57</text>
+<rect x="564.5" y="230.0" width="107.3" height="26.0" fill="#008a17"/>
+<text x="618.2" y="247.0" class="in" text-anchor="middle">28</text>
+<path d="M673.8,230.0h7.9a4.0,4.0 0 0 1 4.0,4.0v18.0a4.0,4.0 0 0 1 -4.0,4.0h-7.9z" fill="#a3a3a3"/>
+<text x="693.7" y="247.0" class="h">113.3 s</text>
+<text x="250.0" y="272.0" class="s">provisional: run 1 of 3; small stages (s): text encoder 2.1, audio-only step 4.9, other 3.0</text>
+<text x="24.0" y="338.0" class="s">Data: docs/data/m6-fast-path.json (stages_fox_s).</text>
+</svg>

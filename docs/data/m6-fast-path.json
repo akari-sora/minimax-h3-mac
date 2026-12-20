@@ -1,0 +1,252 @@
+{
+  "schema_version": 1,
+  "updated": "2026-12-20",
+  "about": "Measured speed and quality of the two-step fast path on a 24 GB Apple M6. scripts/make_perf_figures.py draws docs/img/perf-*.svg from this file; `--fill` also replaces the {{...}} placeholders in the READMEs and docs/performance.*.md. To add a run: append its wall clock to runs_s, set status to final when the run set is complete, rerun the script.",
+  "machine": "Mac mini, Apple M6 (12-core GPU), 24 GB unified memory, macOS 27.3, MLX 0.32.0",
+  "workload": {
+    "canvas": "864x480",
+    "duration_s": 5,
+    "frames": 124,
+    "packed_rows": 15476,
+    "seed": 43,
+    "prompts": {
+      "fox": "examples/int8-turbo-768x448/prompt.txt (a fox in a forest; no speech)",
+      "speech": "one person speaking a short line to camera (numbers only, no media published)"
+    }
+  },
+  "timing_method": "Wall clock = `real` of /usr/bin/time -l around the whole generate.py process (model loading, text encoder, DiT, VAE decode, audio decode, MP4 mux). Every run, control and candidate, used --forward-profile-json; stage times come from that profile. Peak = macOS peak memory footprint, decimal GB. Caches (AdaLN disk cache, VAE parameter cache) were warm for the fast path.",
+  "configs": [
+    {
+      "id": "stock",
+      "label": "Stock: Turbo-v4 LoRA, 4 steps",
+      "status": "final",
+      "nfe": 4,
+      "runs_s": {
+        "fox": [
+          442.5,
+          445.65
+        ],
+        "speech": [
+          443.24,
+          448.13
+        ]
+      },
+      "peak_gb": {
+        "fox": [
+          8.29,
+          8.52
+        ],
+        "speech": [
+          8.26,
+          8.04
+        ]
+      },
+      "stages_fox_s": {
+        "text": 8.7,
+        "adaln": 3.04,
+        "dit_draft": 0,
+        "dit_audio_extra": 0,
+        "dit_refine": 327.39,
+        "vae": 99.87,
+        "audio_dec": 2.38,
+        "wall": 445.65
+      },
+      "note": "Two runs per prompt, about 1 h apart, same engine and flags; the second run is the claim control.",
+      "short": "Stock",
+      "sub": "Turbo-v4 LoRA, 4 steps"
+    },
+    {
+      "id": "v1",
+      "label": "Earlier fast path: pDMD 2 steps, W8A8, draft",
+      "status": "final",
+      "nfe": 2,
+      "runs_s": {
+        "fox": [
+          144.28
+        ],
+        "speech": [
+          144.82
+        ]
+      },
+      "peak_gb": {
+        "fox": [
+          8.24
+        ],
+        "speech": [
+          8.39
+        ]
+      },
+      "stages_fox_s": {
+        "text": 8.44,
+        "adaln": 3.0,
+        "dit_draft": 19.07,
+        "dit_audio_extra": 0,
+        "dit_refine": 70.04,
+        "vae": 36.86,
+        "audio_dec": 2.53,
+        "wall": 144.28
+      },
+      "short": "Earlier fast path",
+      "sub": "pDMD 2 steps, W8A8, draft"
+    },
+    {
+      "id": "final",
+      "label": "Fast path: + bit-identical switches, VAE W8A8, audio step",
+      "status": "provisional",
+      "nfe": 2,
+      "runs_s": {
+        "fox": [
+          113.3
+        ],
+        "speech": [
+          112.82
+        ]
+      },
+      "controls_s": {
+        "fox": [
+          445.65
+        ],
+        "speech": [
+          448.13
+        ]
+      },
+      "peak_gb": {
+        "fox": [
+          6.12
+        ],
+        "speech": [
+          6.12
+        ]
+      },
+      "stages_fox_s": {
+        "text": 2.07,
+        "adaln": 0.01,
+        "dit_draft": 15.77,
+        "dit_audio_extra": 4.89,
+        "dit_refine": 57.24,
+        "vae": 27.78,
+        "audio_dec": 2.52,
+        "wall": 113.3
+      },
+      "note": "Claim round: control and fast path interleaved, 3 runs per prompt. Runs 2-3 pending.",
+      "short": "Fast path",
+      "sub": "+ switches, VAE W8A8, audio step"
+    }
+  ],
+  "switches": {
+    "prompt": "fox",
+    "base_s": 144.67,
+    "rows": [
+      {
+        "label": "Text encoder fast stream",
+        "flag": "--text-encoder-fast-stream",
+        "wall_s": 139.23,
+        "check": "md5-identical"
+      },
+      {
+        "label": "AdaLN disk cache (warm)",
+        "flag": "--adaln-disk-cache DIR",
+        "wall_s": 141.54,
+        "check": "md5-identical",
+        "note": "cold run 148.07 s (+3.4 s: builds and saves the cache)"
+      },
+      {
+        "label": "Five fused LoRA-aware Metal kernels",
+        "flag": "--lora-fused-qkv --sdpa-out-concat --lora-fused-swiglu --lora-fused-residual --adaln-affine-metal",
+        "wall_s": 137.88,
+        "check": "md5-identical"
+      },
+      {
+        "label": "W8A8 next-block prefetch",
+        "flag": "--w8a8-prefetch",
+        "wall_s": 139.6,
+        "check": "md5-identical"
+      },
+      {
+        "label": "Video VAE decoder in W8A8",
+        "flag": "--video-vae-w8a8 all",
+        "wall_s": 136.58,
+        "check": "PSNR 41.3 dB vs bf16, peak 6.5 GB"
+      }
+    ],
+    "all_together_s": 110.64,
+    "later": [
+      {
+        "label": "VAE decoder-only load + parameter cache",
+        "flag": "--video-vae-decoder-only --video-vae-param-cache DIR",
+        "wall_s": 107.86,
+        "check": "md5-identical"
+      },
+      {
+        "label": "Extra audio-only step",
+        "flag": "--audio-extra-steps 1 --audio-extra-context none",
+        "wall_s": 112.9,
+        "check": "new audio: see audio quality"
+      }
+    ],
+    "note": "n=1 per row. The five single switches were measured in one session against base; the two later rows in a second session."
+  },
+  "audio_quality": {
+    "prompt": "speech",
+    "seed": 43,
+    "n": 1,
+    "method": "DNSMOS P.835 (SIG speech, BAK background, OVRL overall; 1-5, a model score, not a human MOS) at -23 LUFS; Whisper WER against the intended line; SyncNet LSE-D (lower is better) and LSE-C (higher is better).",
+    "rows": [
+      {
+        "id": "stock",
+        "label": "Stock (4 steps)",
+        "sig": 3.3,
+        "ovrl": 2.62,
+        "lse_d": 9.3,
+        "lse_c": 3.87,
+        "offset": -1
+      },
+      {
+        "id": "v1",
+        "label": "Earlier fast path (2 steps)",
+        "sig": 2.58,
+        "ovrl": 2.33,
+        "lse_d": 9.76,
+        "lse_c": 3.83,
+        "offset": -1
+      },
+      {
+        "id": "final",
+        "label": "Fast path + audio step, no video rows",
+        "sig": 3.55,
+        "ovrl": 3.1,
+        "lse_d": 8.97,
+        "lse_c": 4.64,
+        "offset": -1,
+        "wer": 0.0
+      },
+      {
+        "id": "alt",
+        "label": "Audio step with draft video rows",
+        "sig": 3.38,
+        "ovrl": 2.89,
+        "lse_d": 9.3,
+        "lse_c": 4.46,
+        "offset": -1,
+        "wer": 0.0,
+        "extra_cost_s": 15
+      }
+    ]
+  },
+  "video_quality": {
+    "vae_w8a8_psnr_db": 41.3,
+    "w8a8_vs_bf16_dit_same_model": {
+      "fox": {
+        "sharpness": 1.0,
+        "motion": 1.01
+      },
+      "speech": {
+        "sharpness": 0.89,
+        "motion": 1.04
+      }
+    },
+    "seed_spread_same_model": "fox sharpness 0.29x and flow motion 3.18x between seed 43 and seed 44 of the stock model",
+    "audio_step_video_psnr_db": 28.8,
+    "audio_step_video_note": "fox: fast path with vs without the extra audio step, same seed; the audio-only step also nudges the joint video latent"
+  }
+}
