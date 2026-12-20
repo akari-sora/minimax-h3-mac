@@ -7,7 +7,7 @@
 > MiniMax-H3。這個 fork 新增：在 24GB Apple M6 Mac mini 上跑通所有模式，以及一條需主動開啟的兩步快速路徑（`mac-m6`
 > 分支）。快速路徑一節以下是上游的指南，並持續更新。
 
-## 新增：在 24GB Apple M6 上快 {{CLAIM_FOX_SPEEDUP}}x（快速路徑，需主動開啟）
+## 新增：在 24GB Apple M6 上快 3.91x（快速路徑，需主動開啟）
 
 ![狐狸：原始設定與快速路徑，先後執行](docs/img/m6-fox-stock-vs-fast.webp)
 
@@ -15,8 +15,8 @@
 40 倍速重播該次執行實測的總耗時。</sub>
 
 在搭載 Apple M6、24GB 記憶體的 Mac mini 上，一段 864x480、5 秒、帶立體聲音訊的影片：狐狸提示詞
-**只要 {{CLAIM_FOX_MEDIAN}} s，原本需 {{CTRL_FOX_MEDIAN}} s**；語音提示詞 **只要 {{CLAIM_SPEECH_MEDIAN}} s，原本需
-{{CTRL_SPEECH_MEDIAN}} s**。每個數字是每個提示詞 {{CLAIM_FOX_N}} 次交錯執行的中位數。峰值記憶體從 7.9-8.5 GB 降到
+**只要 113.2 s，原本需 443.1 s**；語音提示詞 **只要 113.0 s，原本需
+443.9 s**。每個數字是每個提示詞 3 次交錯執行的中位數。峰值記憶體從 7.9-8.5 GB 降到
 6.1 GB。
 
 ![總耗時：原始設定、先前的快速路徑與快速路徑](docs/img/perf-walltime.svg)

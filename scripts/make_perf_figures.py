@@ -452,10 +452,10 @@ def placeholders(data: dict) -> dict:
         P = p.upper()
         out[f"CLAIM_{P}_MEDIAN"] = r1(med(runs))
         out[f"CLAIM_{P}_MAX"] = r1(max(runs))
-        out[f"CLAIM_{P}_RUNS"] = ", ".join(r1(x) for x in runs)
+        out[f"CLAIM_{P}_RUNS"] = ", ".join(f"{x:.2f}" for x in runs)
         out[f"CLAIM_{P}_N"] = str(len(runs))
         out[f"CTRL_{P}_MEDIAN"] = r1(med(ctrl))
-        out[f"CTRL_{P}_RUNS"] = ", ".join(r1(x) for x in ctrl)
+        out[f"CTRL_{P}_RUNS"] = ", ".join(f"{x:.2f}" for x in ctrl)
         out[f"CLAIM_{P}_SPEEDUP"] = f"{med(ctrl) / med(runs):.2f}"
     return out
 

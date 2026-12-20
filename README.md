@@ -7,16 +7,16 @@ English | [繁體中文](README.zh-TW.md) | [简体中文](README.zh-CN.md)
 > Silicon with MLX weight streaming. This fork adds every mode on a 24 GB Apple M6 Mac mini and an opt-in two-step
 > fast path (branch `mac-m6`). Everything below the fast-path section is the upstream guide, kept up to date.
 
-## New: {{CLAIM_FOX_SPEEDUP}}x faster on a 24 GB Apple M6 (fast path, opt-in)
+## New: 3.91x faster on a 24 GB Apple M6 (fast path, opt-in)
 
 ![Fox: stock vs fast path, run one after the other](docs/img/m6-fox-stock-vs-fast.webp)
 
 <sub>AI-generated with MiniMax H3. Same prompt and seed. The two runs were made one after the other on the same
 machine, not at the same time. Each timer replays that run's measured wall clock at 40x speed.</sub>
 
-On a Mac mini with an Apple M6 and 24 GB, an 864x480, 5-second clip with stereo audio takes **{{CLAIM_FOX_MEDIAN}} s
-instead of {{CTRL_FOX_MEDIAN}} s** for the fox prompt and **{{CLAIM_SPEECH_MEDIAN}} s instead of
-{{CTRL_SPEECH_MEDIAN}} s** for a speech prompt. Each figure is the median of {{CLAIM_FOX_N}} interleaved runs per
+On a Mac mini with an Apple M6 and 24 GB, an 864x480, 5-second clip with stereo audio takes **113.2 s
+instead of 443.1 s** for the fox prompt and **113.0 s instead of
+443.9 s** for a speech prompt. Each figure is the median of 3 interleaved runs per
 prompt. Peak memory falls from 7.9-8.5 GB to 6.1 GB.
 
 ![Wall clock: stock vs earlier fast path vs fast path](docs/img/perf-walltime.svg)

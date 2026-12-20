@@ -1,8 +1,8 @@
 # Two-step fast path on an Apple M6 Mac mini, 24 GB
 
 On an Apple M6 Mac mini with 24 GB, the fast path makes a 864x480, 5-second clip with stereo audio in
-**{{CLAIM_FOX_MEDIAN}} s instead of {{CTRL_FOX_MEDIAN}} s ({{CLAIM_FOX_SPEEDUP}}x)** for the fox prompt and in
-**{{CLAIM_SPEECH_MEDIAN}} s instead of {{CTRL_SPEECH_MEDIAN}} s ({{CLAIM_SPEECH_SPEEDUP}}x)** for a speech prompt.
+**113.2 s instead of 443.1 s (3.91x)** for the fox prompt and in
+**113.0 s instead of 443.9 s (3.93x)** for a speech prompt.
 Peak memory drops from 7.9-8.5 GB to 6.1 GB. Every switch is a command-line flag and is off by default, so the stock
 path is unchanged.
 
@@ -28,10 +28,10 @@ The fast path has three layers:
 |---|---:|---:|---:|
 | Stock: Turbo-v4 LoRA, 4 NFE, INT8 DiT (earlier session) | 442.5 s | 443.2 s | 8.3 GB |
 | Earlier fast path: pDMD 2 NFE + W8A8 + 448x256 draft + tight VAE tiles | 144.3 s | 144.8 s | 8.2-8.4 GB |
-| Fast path: the row above + all switches + audio-only step | {{CLAIM_FOX_RUNS}} s | {{CLAIM_SPEECH_RUNS}} s | 6.1 GB |
-| Stock runs interleaved with the fast path (claim control) | {{CTRL_FOX_RUNS}} s | {{CTRL_SPEECH_RUNS}} s | 7.9-8.5 GB |
+| Fast path: the row above + all switches + audio-only step | 113.30, 113.24, 113.22 s | 112.82, 113.02, 113.12 s | 6.1 GB |
+| Stock runs interleaved with the fast path (claim control) | 445.65, 443.10, 442.94 s | 448.13, 443.13, 443.90 s | 7.9-8.5 GB |
 
-The claim compares the fast path with stock runs interleaved with it in the same session: n = {{CLAIM_FOX_N}} per
+The claim compares the fast path with stock runs interleaved with it in the same session: n = 3 per
 prompt, median shown in the summary. Per pair, the speedup ranged from 3.91x to 3.93x (fox) and 3.92x to 3.97x
 (speech). The other rows are single runs from earlier sessions on the same machine, with the same engine flags.
 Against the older 480 s stock 4-NFE run in [apple-m6-24gb.md](apple-m6-24gb.md) (earlier engine, seed 42) the fast
@@ -183,14 +183,14 @@ the speech prompt only.
 - **Profiling:** every run, control and candidate alike, used `--forward-profile-json`. It synchronises the GPU
   around each profiled call, so absolute times include that overhead on both sides. The stage charts come from
   these profiles.
-- **Claim round:** stock and fast-path runs alternate in one session, {{CLAIM_FOX_N}} of each per prompt. The ratio
+- **Claim round:** stock and fast-path runs alternate in one session, 3 of each per prompt. The ratio
   is median(stock) / median(fast path). Repeats of each arm gave md5-identical outputs, so the spread between runs is
   timing only.
 
 ## Limits
 
 - **One device, one seed for timing, two prompts.** The switch A/B is one run per switch. The claim is
-  n = {{CLAIM_FOX_N}} per prompt. Quality was also checked at a second seed. Other Macs,
+  n = 3 per prompt. Quality was also checked at a second seed. Other Macs,
   resolutions and durations will differ.
 - **Warm caches.** The AdaLN and VAE parameter caches are warm in the fast-path timings. A cold first run is about
   6.5 s slower: about 3 s for the AdaLN cache and 3.5 s for the VAE parameter cache.
