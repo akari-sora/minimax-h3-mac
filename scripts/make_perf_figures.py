@@ -186,7 +186,7 @@ def nice_max(v: float, step: float) -> float:
 
 def chart_walltime(data: dict) -> str:
     by = data["by_id"]
-    order = ["stock", "v1", "final"]
+    order = ["stock", "earlier", "final"]
     prompts = [("fox", "Fox prompt (no speech)"), ("speech", "Speech prompt")]
     row_h, bar_h = 40, 18
     x0, x1 = 300.0, 690.0
@@ -273,7 +273,7 @@ def stages_of(c: dict) -> dict:
 
 def chart_breakdown(data: dict) -> str:
     by = data["by_id"]
-    rows = [by["v1"], by["final"]]
+    rows = [by["earlier"], by["final"]]
     row_h, bar_h, gap = 70, 26, 2
     x0, x1 = 250.0, 840.0
     vmax = 150.0

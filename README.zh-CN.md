@@ -1,12 +1,40 @@
-# 在 MacBook 上本地运行「满血」MiniMax-H3
+# 在 Mac 上运行 MiniMax-H3：24GB MacBook 跑满精度，24GB Apple M6 跑两步快速路径
 
-[中文](README.md) | [English](README_EN.md)
+[English](README.md) | [繁體中文](README.zh-TW.md) | 简体中文
 
-> **本仓库的代码适配、实验执行、性能验证与文档主要由 [Argus](https://github.com/lbx154/Argus) 自主完成，参考并受益于社区贡献，整个过程仅包含极少量的 Human-in-the-Loop。**
+> 本仓库是 [Argus-AiTeam/minimax-h3-mac](https://github.com/Argus-AiTeam/minimax-h3-mac)（Apache-2.0）的 fork。
+> 上游项目主要由 [Argus](https://github.com/lbx154/Argus) Agent 完成，通过 MLX 权重流式加载在 Apple Silicon 上运行
+> MiniMax-H3。这个 fork 让所有模式都能在 24GB 的 Apple M6 Mac mini 上运行，并加入一条需手动开启的两步快速路径
+> （`mac-m6` 分支）。快速路径一节之后的内容是上游指南，并保持更新。
 
-> **强烈推荐大家使用 [Argus](https://github.com/lbx154/Argus)：让 Agent 直接阅读代码、修改工程、运行长时间实验、分析结果并持续迭代。欢迎 Star、试用和参与贡献。**
+## 新增：24GB Apple M6 上快 {{CLAIM_FOX_SPEEDUP}}x（快速路径，需手动开启）
 
-> **本仓库由 Argus Agent / Argus-AiTeam 持续维护，并将继续优化 MiniMax-H3 在 Apple Silicon Mac 芯片上的推理性能、内存占用、稳定性与生成质量。**
+![狐狸：原版与快速路径，先后运行](docs/img/m6-fox-stock-vs-fast.webp)
+
+<sub>由 MiniMax H3 AI 生成。提示词和种子相同。两次运行在同一台机器上先后进行，并非同时运行。
+每个计时器以 40 倍速回放该次运行实测的耗时。</sub>
+
+在一台 Apple M6、24GB 内存的 Mac mini 上，生成一段 864x480、5 秒、带立体声音频的视频：狐狸提示词用时
+**{{CLAIM_FOX_MEDIAN}} s，而不是 {{CTRL_FOX_MEDIAN}} s**；语音提示词用时 **{{CLAIM_SPEECH_MEDIAN}} s，而不是
+{{CTRL_SPEECH_MEDIAN}} s**。每个数字都是每个提示词 {{CLAIM_FOX_N}} 次交替运行的中位数。峰值内存从 8.5 GB 降到 6.1 GB。
+
+![耗时：原版、早期快速路径与快速路径](docs/img/perf-walltime.svg)
+
+快的原因如下。每一项都是命令行开关，默认关闭：
+
+- **两步 pDMD 采样**，取代 4 步的 Turbo-v4 LoRA。第一次前向在 448x256 的草稿画布上运行，再上采样。
+  DiT 使用 W8A8 权重（int8 权重与激活，经 Hadamard 旋转）。
+- **额外一步仅音频的去噪前向**（`--audio-extra-steps 1 --audio-extra-context none`，约 5 秒）。它补上两步采样的
+  音频差距：语音的 DNSMOS SIG 从 2.58 提高到 3.55，原版 4 步输出为 3.30；SyncNet 测得的口型同步不变。
+- **逐位一致的加速**，输出 md5 相同：更快的文本编码器流式加载、AdaLN 磁盘缓存、五个感知 LoRA 的融合 Metal 内核、
+  W8A8 下一个 block 预取，以及只加载 VAE 解码器并配合参数缓存。
+- **int8 视频 VAE 解码器**（`--video-vae-w8a8 all`）：-8.1 秒，相对 bf16 的 PSNR 为 41.3 dB。
+
+![音频质量：DNSMOS SIG 与 OVRL](docs/img/perf-audio.svg)
+
+完整的预设命令、权重（只给官方链接）、逐个开关的 A/B、阶段耗时拆分、质量评判方法和局限，见
+**[docs/performance.zh-CN.md](docs/performance.zh-CN.md)**。全部结果都在一台设备上测得，计时只用一个种子；
+原版路径保持不变。
 
 > **不用云端 GPU，不用 80GB 显存。** 这个项目让一台 **24GB 内存的 Apple M4 Pro MacBook Pro**，通过 MLX 流式加载，直接运行 MiniMax-H3 原始 BF16 DiT、原始 BF16 Text Encoder，并生成带立体声音频的 1344×768 视频。
 
@@ -476,3 +504,17 @@ Powered by MiniMax H3.
 - “满血 BF16”指推理使用上游原始 BF16 DiT/Text Encoder 权重和完整 H3 计算路径，不代表改变或绕过上游模型本身的架构定义。
 
 **现在，一台 24GB 的 MacBook Pro，也可以在本地完整跑起 MiniMax-H3。**
+
+---
+
+# 许可证
+
+- **代码：** Apache-2.0，见 [LICENSE](LICENSE)。上游代码由 Argus-AiTeam 及其贡献者编写；本 fork 改动过的文件，
+  其改动记录在 git 历史中。
+- **模型权重：** 本仓库不包含任何权重，所有链接都指向官方来源。MiniMax-H3 以及由它派生的一切（INT8 DiT、Turbo 与
+  pDMD LoRA、你自己构建的 W8A8 权重目录）都受 [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)
+  约束。该许可证只在其“Applicable Territory”（适用地区）内有效，适用地区不包括欧盟、英国、大韩民国和美利坚合众国。
+  许可证中包含可接受使用政策（Acceptable Use Policy）。下载前请先阅读。
+- **生成内容：** 可接受使用政策要求，在公开场合发布机器生成的内容时，必须清楚、显著地标明。本仓库中的每段视频和每一帧
+  都是由 MiniMax H3 AI 生成的。
+- 必需的声明与署名见 [NOTICE](NOTICE)。

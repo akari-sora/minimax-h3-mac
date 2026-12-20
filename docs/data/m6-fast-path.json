@@ -51,12 +51,12 @@
         "audio_dec": 2.38,
         "wall": 445.65
       },
-      "note": "Two runs per prompt, about 1 h apart, same engine and flags; the second run is the claim control.",
+      "note": "Two runs per prompt from two sessions, same flags; the second run is the first claim control.",
       "short": "Stock",
       "sub": "Turbo-v4 LoRA, 4 steps"
     },
     {
-      "id": "v1",
+      "id": "earlier",
       "label": "Earlier fast path: pDMD 2 steps, W8A8, draft",
       "status": "final",
       "nfe": 2,
@@ -202,7 +202,7 @@
         "offset": -1
       },
       {
-        "id": "v1",
+        "id": "earlier",
         "label": "Earlier fast path (2 steps)",
         "sig": 2.58,
         "ovrl": 2.33,
