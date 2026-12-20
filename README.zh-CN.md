@@ -24,8 +24,9 @@
 
 - **两步 pDMD 采样**，取代 4 步的 Turbo-v4 LoRA。第一次前向在 448x256 的草稿画布上运行，再上采样。
   DiT 使用 W8A8 权重（int8 权重与激活，经 Hadamard 旋转）。
-- **额外一步仅音频的去噪前向**（`--audio-extra-steps 1 --audio-extra-context none`，约 5 秒）。它补上两步采样的
-  音频差距：语音的 DNSMOS SIG 从 2.58 提高到 3.55，原版 4 步输出为 3.30；SyncNet 测得的口型同步不变。
+- **额外一步仅音频的去噪前向**（`--audio-extra-steps 1 --audio-extra-context none`，约 5 秒）。它让两步采样的
+  语音达到原版水平（种子 44 时持平，种子 43 时更高）：语音 DNSMOS OVRL 在种子 44 为 2.84，原版 2.85；在种子 43 为
+  3.10，原版 2.62；不加这一步时是 2.36 / 2.33。SyncNet 测得的口型同步不变。
 - **逐位一致的加速**，输出 md5 相同：更快的文本编码器流式加载、AdaLN 磁盘缓存、五个感知 LoRA 的融合 Metal 内核、
   W8A8 下一个 block 预取，以及只加载 VAE 解码器并配合参数缓存。
 - **int8 视频 VAE 解码器**（`--video-vae-w8a8 all`）：-8.1 秒，相对 bf16 的 PSNR 为 41.3 dB。

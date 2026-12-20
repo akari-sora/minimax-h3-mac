@@ -1,56 +1,71 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="356" viewBox="0 0 900 356" role="img" aria-labelledby="t d">
-<title id="t">DNSMOS speech quality: stock vs fast path, speech prompt</title>
-<desc id="d">Stock (4 steps): SIG 3.30, OVRL 2.62; Earlier fast path (2 steps): SIG 2.58, OVRL 2.33; Fast path + audio step, no video rows: SIG 3.55, OVRL 3.10; Audio step with draft video rows: SIG 3.38, OVRL 2.89</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="440" viewBox="0 0 900 440" role="img" aria-labelledby="t d">
+<title id="t">DNSMOS speech quality: stock vs fast path, speech prompt, two seeds</title>
+<desc id="d">Stock (4 steps), seed 43: SIG 3.30, OVRL 2.62; Earlier fast path (2 steps), seed 43: SIG 2.58, OVRL 2.33; Fast path + audio step, no video rows, seed 43: SIG 3.55, OVRL 3.10; Audio step with draft video rows, seed 43: SIG 3.38, OVRL 2.89; Stock (4 steps), seed 44: SIG 3.38, OVRL 2.85; Earlier fast path (2 steps), seed 44: SIG 2.76, OVRL 2.36; Fast path + audio step, no video rows, seed 44: SIG 3.55, OVRL 2.84</desc>
 <style>text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;fill:#191919}.s{fill:#666666;font-size:12px}.l{font-size:13px}.v{font-size:12px}.h{font-size:13px;font-weight:600}.in{font-size:12px;fill:#ffffff}.t{font-size:18px;font-weight:600}.g{font-size:12px;font-weight:600;fill:#666666}</style>
-<rect width="900" height="356" rx="10" fill="#ffffff"/>
-<text x="24.0" y="34.0" class="t">Speech quality: the audio step closes the gap</text>
-<text x="24.0" y="56.0" class="s">Speech prompt, seed 43, one run each. DNSMOS P.835 at -23 LUFS: a model score on a 1-5 scale, not a human MOS.</text>
+<rect width="900" height="440" rx="10" fill="#ffffff"/>
+<text x="400.0" y="400.0" class="s" text-anchor="middle">1.0</text>
+<line x1="448.8" y1="124.0" x2="448.8" y2="384.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="448.8" y="400.0" class="s" text-anchor="middle">1.5</text>
+<line x1="497.5" y1="124.0" x2="497.5" y2="384.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="497.5" y="400.0" class="s" text-anchor="middle">2.0</text>
+<line x1="546.2" y1="124.0" x2="546.2" y2="384.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="546.2" y="400.0" class="s" text-anchor="middle">2.5</text>
+<line x1="595.0" y1="124.0" x2="595.0" y2="384.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="595.0" y="400.0" class="s" text-anchor="middle">3.0</text>
+<line x1="643.8" y1="124.0" x2="643.8" y2="384.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="643.8" y="400.0" class="s" text-anchor="middle">3.5</text>
+<line x1="692.5" y1="124.0" x2="692.5" y2="384.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="692.5" y="400.0" class="s" text-anchor="middle">4.0</text>
+<line x1="741.2" y1="124.0" x2="741.2" y2="384.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="741.2" y="400.0" class="s" text-anchor="middle">4.5</text>
+<line x1="790.0" y1="124.0" x2="790.0" y2="384.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="790.0" y="400.0" class="s" text-anchor="middle">5.0</text>
+<line x1="400.0" y1="124.0" x2="400.0" y2="384.0" stroke="#c2c2c2" stroke-width="1"/>
+<text x="24.0" y="34.0" class="t">Speech quality: the audio step brings two-step speech up to stock</text>
+<text x="24.0" y="56.0" class="s">Speech prompt, seeds 43 and 44, one run each. DNSMOS P.835 at -23 LUFS: a model score on a 1-5 scale, not a human MOS.</text>
 <circle cx="30.0" cy="96.0" r="6" fill="#257de0"/>
 <text x="42.0" y="100.0" class="s">SIG (speech signal)</text>
 <circle cx="184.7" cy="96.0" r="6" fill="#f47230"/>
 <text x="196.7" y="100.0" class="s">OVRL (overall)</text>
-<text x="330.0" y="300.0" class="s" text-anchor="middle">1.0</text>
-<line x1="383.8" y1="124.0" x2="383.8" y2="284.0" stroke="#e7e7e7" stroke-width="1"/>
-<text x="383.8" y="300.0" class="s" text-anchor="middle">1.5</text>
-<line x1="437.5" y1="124.0" x2="437.5" y2="284.0" stroke="#e7e7e7" stroke-width="1"/>
-<text x="437.5" y="300.0" class="s" text-anchor="middle">2.0</text>
-<line x1="491.2" y1="124.0" x2="491.2" y2="284.0" stroke="#e7e7e7" stroke-width="1"/>
-<text x="491.2" y="300.0" class="s" text-anchor="middle">2.5</text>
-<line x1="545.0" y1="124.0" x2="545.0" y2="284.0" stroke="#e7e7e7" stroke-width="1"/>
-<text x="545.0" y="300.0" class="s" text-anchor="middle">3.0</text>
-<line x1="598.8" y1="124.0" x2="598.8" y2="284.0" stroke="#e7e7e7" stroke-width="1"/>
-<text x="598.8" y="300.0" class="s" text-anchor="middle">3.5</text>
-<line x1="652.5" y1="124.0" x2="652.5" y2="284.0" stroke="#e7e7e7" stroke-width="1"/>
-<text x="652.5" y="300.0" class="s" text-anchor="middle">4.0</text>
-<line x1="706.2" y1="124.0" x2="706.2" y2="284.0" stroke="#e7e7e7" stroke-width="1"/>
-<text x="706.2" y="300.0" class="s" text-anchor="middle">4.5</text>
-<line x1="760.0" y1="124.0" x2="760.0" y2="284.0" stroke="#e7e7e7" stroke-width="1"/>
-<text x="760.0" y="300.0" class="s" text-anchor="middle">5.0</text>
-<line x1="330.0" y1="124.0" x2="330.0" y2="284.0" stroke="#c2c2c2" stroke-width="1"/>
+<text x="24.0" y="157.0" class="l">Stock (4 steps)</text>
+<text x="388.0" y="157.0" class="s" text-anchor="end">seed 43</text>
+<text x="388.0" y="185.0" class="s" text-anchor="end">seed 44</text>
+<text x="24.0" y="227.0" class="l">Earlier fast path (2 steps)</text>
+<text x="388.0" y="227.0" class="s" text-anchor="end">seed 43</text>
+<text x="388.0" y="255.0" class="s" text-anchor="end">seed 44</text>
+<text x="24.0" y="297.0" class="l">Fast path + audio step, no video rows</text>
+<text x="388.0" y="297.0" class="s" text-anchor="end">seed 43</text>
+<text x="388.0" y="325.0" class="s" text-anchor="end">seed 44</text>
+<text x="24.0" y="367.0" class="l">Audio step with draft video rows</text>
+<text x="388.0" y="367.0" class="s" text-anchor="end">seed 43</text>
 <text x="876.0" y="116.0" class="h" text-anchor="end">SIG / OVRL</text>
-<text x="24.0" y="152.0" class="l">Stock (4 steps)</text>
-<line x1="330.0" y1="148.0" x2="760.0" y2="148.0" stroke="#e7e7e7" stroke-width="1"/>
-<line x1="504.1" y1="148.0" x2="577.2" y2="148.0" stroke="#c2c2c2" stroke-width="2"/>
-<circle cx="504.1" cy="148.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
-<circle cx="577.2" cy="148.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<text x="876.0" y="152.0" class="v" text-anchor="end">3.30 / 2.62</text>
-<text x="24.0" y="192.0" class="l">Earlier fast path (2 steps)</text>
-<line x1="330.0" y1="188.0" x2="760.0" y2="188.0" stroke="#e7e7e7" stroke-width="1"/>
-<line x1="473.0" y1="188.0" x2="499.9" y2="188.0" stroke="#c2c2c2" stroke-width="2"/>
-<circle cx="473.0" cy="188.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
-<circle cx="499.9" cy="188.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<text x="876.0" y="192.0" class="v" text-anchor="end">2.58 / 2.33</text>
-<text x="24.0" y="232.0" class="l">Fast path + audio step, no video rows</text>
-<line x1="330.0" y1="228.0" x2="760.0" y2="228.0" stroke="#e7e7e7" stroke-width="1"/>
-<line x1="555.8" y1="228.0" x2="604.1" y2="228.0" stroke="#c2c2c2" stroke-width="2"/>
-<circle cx="555.8" cy="228.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
-<circle cx="604.1" cy="228.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<text x="876.0" y="232.0" class="v" text-anchor="end">3.55 / 3.10</text>
-<text x="24.0" y="272.0" class="l">Audio step with draft video rows</text>
-<line x1="330.0" y1="268.0" x2="760.0" y2="268.0" stroke="#e7e7e7" stroke-width="1"/>
-<line x1="533.2" y1="268.0" x2="585.9" y2="268.0" stroke="#c2c2c2" stroke-width="2"/>
-<circle cx="533.2" cy="268.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
-<circle cx="585.9" cy="268.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<text x="876.0" y="272.0" class="v" text-anchor="end">3.38 / 2.89</text>
-<text x="24.0" y="342.0" class="s">Lip sync (SyncNet LSE-D / LSE-C) and Whisper WER: docs/performance.en.md. Data: docs/data/m6-fast-path.json.</text>
+<line x1="558.0" y1="153.0" x2="624.2" y2="153.0" stroke="#c2c2c2" stroke-width="2"/>
+<circle cx="558.0" cy="153.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="624.2" cy="153.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="876.0" y="157.0" class="v" text-anchor="end">3.30 / 2.62</text>
+<line x1="580.4" y1="181.0" x2="632.0" y2="181.0" stroke="#c2c2c2" stroke-width="2"/>
+<circle cx="580.4" cy="181.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="632.0" cy="181.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="876.0" y="185.0" class="v" text-anchor="end">3.38 / 2.85</text>
+<line x1="529.7" y1="223.0" x2="554.0" y2="223.0" stroke="#c2c2c2" stroke-width="2"/>
+<circle cx="529.7" cy="223.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="554.0" cy="223.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="876.0" y="227.0" class="v" text-anchor="end">2.58 / 2.33</text>
+<line x1="532.6" y1="251.0" x2="571.6" y2="251.0" stroke="#c2c2c2" stroke-width="2"/>
+<circle cx="532.6" cy="251.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="571.6" cy="251.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="876.0" y="255.0" class="v" text-anchor="end">2.76 / 2.36</text>
+<line x1="604.8" y1="293.0" x2="648.6" y2="293.0" stroke="#c2c2c2" stroke-width="2"/>
+<circle cx="604.8" cy="293.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="648.6" cy="293.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="876.0" y="297.0" class="v" text-anchor="end">3.55 / 3.10</text>
+<line x1="579.4" y1="321.0" x2="648.6" y2="321.0" stroke="#c2c2c2" stroke-width="2"/>
+<circle cx="579.4" cy="321.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="648.6" cy="321.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="876.0" y="325.0" class="v" text-anchor="end">3.55 / 2.84</text>
+<line x1="584.3" y1="363.0" x2="632.0" y2="363.0" stroke="#c2c2c2" stroke-width="2"/>
+<circle cx="584.3" cy="363.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="632.0" cy="363.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="876.0" y="367.0" class="v" text-anchor="end">3.38 / 2.89</text>
+<text x="24.0" y="426.0" class="s">BAK, lip sync (SyncNet) and Whisper WER: docs/performance.en.md. Data: docs/data/m6-fast-path.json.</text>
 </svg>

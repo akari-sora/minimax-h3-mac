@@ -228,8 +228,7 @@
   },
   "audio_quality": {
     "prompt": "speech",
-    "seed": 43,
-    "n": 1,
+    "n": "1 per configuration and seed",
     "method": "DNSMOS P.835 (SIG speech, BAK background, OVRL overall; 1-5, a model score, not a human MOS) at -23 LUFS; Whisper WER against the intended line; SyncNet LSE-D (lower is better) and LSE-C (higher is better).",
     "rows": [
       {
@@ -239,7 +238,8 @@
         "ovrl": 2.62,
         "lse_d": 9.3,
         "lse_c": 3.87,
-        "offset": -1
+        "offset": -1,
+        "seed": 43
       },
       {
         "id": "earlier",
@@ -248,7 +248,8 @@
         "ovrl": 2.33,
         "lse_d": 9.76,
         "lse_c": 3.83,
-        "offset": -1
+        "offset": -1,
+        "seed": 43
       },
       {
         "id": "final",
@@ -258,7 +259,8 @@
         "lse_d": 8.97,
         "lse_c": 4.64,
         "offset": -1,
-        "wer": 0.0
+        "wer": 0.0,
+        "seed": 43
       },
       {
         "id": "alt",
@@ -269,9 +271,41 @@
         "lse_c": 4.46,
         "offset": -1,
         "wer": 0.0,
-        "extra_cost_s": 15
+        "extra_cost_s": 15,
+        "seed": 43
+      },
+      {
+        "id": "stock",
+        "seed": 44,
+        "label": "Stock (4 steps)",
+        "sig": 3.38,
+        "bak": 3.49,
+        "ovrl": 2.85
+      },
+      {
+        "id": "earlier",
+        "seed": 44,
+        "label": "Earlier fast path (2 steps)",
+        "sig": 2.76,
+        "bak": 3.47,
+        "ovrl": 2.36
+      },
+      {
+        "id": "final",
+        "seed": 44,
+        "label": "Fast path + audio step, no video rows",
+        "sig": 3.55,
+        "bak": 3.26,
+        "ovrl": 2.84,
+        "wer": 0.0,
+        "offset": -1
       }
-    ]
+    ],
+    "seeds": [
+      43,
+      44
+    ],
+    "claim": "The extra audio step brings two-step speech up to the stock level (on par at seed 44, above at seed 43)."
   },
   "video_quality": {
     "vae_w8a8_psnr_db": 41.3,

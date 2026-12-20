@@ -392,31 +392,51 @@ def chart_switches(data: dict) -> str:
 
 def chart_audio(data: dict) -> str:
     aq = data["audio_quality"]
-    rows = aq["rows"]
-    row_h = 40
-    x0, x1 = 330.0, 760.0
+    groups = []  # one group per configuration, one row per seed, in first-seen order
+    for r in aq["rows"]:
+        g = next((g for g in groups if g[0] == r["id"]), None)
+        if g is None:
+            g = (r["id"], r["label"], [])
+            groups.append(g)
+        g[2].append(r)
+    row_h, group_gap = 28, 14
+    x0, x1 = 400.0, 790.0
     vmin, vmax = 1.0, 5.0
     top = 132.0
-    height = int(top + row_h * len(rows) + 64)
-    desc = "; ".join(f"{r['label']}: SIG {r['sig']:.2f}, OVRL {r['ovrl']:.2f}" for r in rows)
-    svg = Svg("DNSMOS speech quality: stock vs fast path, speech prompt", desc, height)
+    n_rows = sum(len(g[2]) for g in groups)
+    height = int(top + row_h * n_rows + group_gap * len(groups) + 56)
+    desc = "; ".join(f"{r['label']}, seed {r['seed']}: SIG {r['sig']:.2f}, OVRL {r['ovrl']:.2f}" for r in aq["rows"])
+    svg = Svg("DNSMOS speech quality: stock vs fast path, speech prompt, two seeds", desc, height)
     header(
         svg,
-        "Speech quality: the audio step closes the gap",
+        "Speech quality: the audio step brings two-step speech up to stock",
         [
-            "Speech prompt, seed 43, one run each. DNSMOS P.835 at -23 LUFS: a model score on a 1-5 scale, not a human MOS.",
+            "Speech prompt, seeds 43 and 44, one run each. DNSMOS P.835 at -23 LUFS: a model score on a 1-5 scale, not a human MOS.",
         ],
     )
     xs = svg.swatch(24, 100, SLOT[0], "SIG (speech signal)", "circle")
     svg.swatch(xs, 100, SLOT[1], "OVRL (overall)", "circle")
-    plot_bottom = top + row_h * len(rows) - 8
-    svg.axis(x0, x1, top - 8, plot_bottom, vmin, vmax, 0.5, lambda v: f"{v:.1f}")
-    svg.text(W - 24, top - 16, "SIG / OVRL", "h", "end")
     sx = lambda v: x0 + (x1 - x0) * (v - vmin) / (vmax - vmin)
-    for i, r in enumerate(rows):
-        yc = top + row_h * i + row_h / 2 - 4
-        svg.text(24, yc + 4, r["label"])
-        svg.hline(x0, x1, yc, GRID)
+    y = top
+    plot_top = top - 8
+    rows_out = []
+    for gid, glabel, rows in groups:
+        y += group_gap / 2
+        for j, r in enumerate(rows):
+            yc = y + row_h / 2
+            if j == 0:
+                svg.text(24, yc + 4, glabel)
+            svg.text(x0 - 12, yc + 4, f"seed {r['seed']}", "s", "end")
+            rows_out.append((yc, r))
+            y += row_h
+        y += group_gap / 2
+    plot_bottom = y
+    grid = Svg("", "", 10)
+    grid.parts = []
+    grid.axis(x0, x1, plot_top, plot_bottom, vmin, vmax, 0.5, lambda v: f"{v:.1f}")
+    svg.parts[5:5] = grid.parts
+    svg.text(W - 24, top - 16, "SIG / OVRL", "h", "end")
+    for yc, r in rows_out:
         a, b = sorted([sx(r["sig"]), sx(r["ovrl"])])
         svg.add(f'<line x1="{a:.1f}" y1="{yc:.1f}" x2="{b:.1f}" y2="{yc:.1f}" stroke="{AXIS}" stroke-width="2"/>')
         svg.dot(sx(r["ovrl"]), yc, SLOT[1])
@@ -425,7 +445,7 @@ def chart_audio(data: dict) -> str:
     svg.text(
         24,
         height - 14,
-        "Lip sync (SyncNet LSE-D / LSE-C) and Whisper WER: docs/performance.en.md. Data: docs/data/m6-fast-path.json.",
+        "BAK, lip sync (SyncNet) and Whisper WER: docs/performance.en.md. Data: docs/data/m6-fast-path.json.",
         "s",
     )
     return svg.done()

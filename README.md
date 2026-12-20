@@ -25,9 +25,10 @@ What makes it fast. Every item is a command-line switch and off by default:
 
 - **Two-step pDMD sampling** instead of the 4-step Turbo-v4 LoRA. The first forward runs on a 448x256 draft canvas
   and is upsampled. The DiT uses W8A8 weights (int8 weights and activations, Hadamard-rotated).
-- **One extra audio-only step** (`--audio-extra-steps 1 --audio-extra-context none`, about 5 s). It closes the
-  audio gap of two-step sampling: speech DNSMOS SIG goes from 2.58 to 3.55, against 3.30 for the stock 4-step
-  output, and lip sync by SyncNet is unchanged.
+- **One extra audio-only step** (`--audio-extra-steps 1 --audio-extra-context none`, about 5 s). It brings
+  two-step speech up to the stock level (on par at seed 44, above at seed 43): speech DNSMOS OVRL 2.84 against 2.85
+  for stock at seed 44 and 3.10 against 2.62 at seed 43, up from 2.36 / 2.33 without the step. Lip sync by SyncNet is
+  unchanged.
 - **Bit-identical speedups**, whose output is md5-identical: a faster text-encoder stream, an AdaLN disk cache, five
   LoRA-aware fused Metal kernels, W8A8 next-block prefetch, and a decoder-only VAE load with a parameter cache.
 - **An int8 video VAE decoder** (`--video-vae-w8a8 all`): -8.1 s, PSNR 41.3 dB against bf16.
