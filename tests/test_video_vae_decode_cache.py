@@ -101,7 +101,7 @@ def test_fast_qk_norm_is_off_by_default_and_close() -> None:
 
 
 def test_pipeline_decode_applies_both_switches() -> None:
-    """The integrator's path: ``MiniMaxH3Pipeline._decode_video`` with the switches set."""
+    """The pipeline's decode path: ``MiniMaxH3Pipeline._decode_video`` with the switches set."""
     from types import SimpleNamespace
 
     from minimax_h3_mlx.pipeline import MiniMaxH3Pipeline
