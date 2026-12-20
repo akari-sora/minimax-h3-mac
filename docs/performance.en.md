@@ -28,12 +28,13 @@ The fast path has three layers:
 |---|---:|---:|---:|
 | Stock: Turbo-v4 LoRA, 4 NFE, INT8 DiT (earlier session) | 442.5 s | 443.2 s | 8.3 GB |
 | Earlier fast path: pDMD 2 NFE + W8A8 + 448x256 draft + tight VAE tiles | 144.3 s | 144.8 s | 8.2-8.4 GB |
-| Fast path: the row above + all switches + audio-only step | 113.30, 113.24, 113.22 s | 112.82, 113.02, 113.12 s | 6.1 GB |
+| Fast path: the row above + all switches + audio-only step (warm caches) | 113.30, 113.24, 113.22 s | 112.82, 113.02, 113.12 s | 6.1 GB |
+| Fast path, cold first run (builds the AdaLN and VAE parameter caches once) | about 118.3 s (3.74x) | about 118.3 s (3.75x) | 6.1 GB |
 | Stock runs interleaved with the fast path (claim control) | 445.65, 443.10, 442.94 s | 448.13, 443.13, 443.90 s | 7.9-8.5 GB |
 
 The claim compares the fast path with stock runs interleaved with it in the same session: n = 3 per
 prompt, median shown in the summary. Per pair, the speedup ranged from 3.91x to 3.93x (fox) and 3.92x to 3.97x
-(speech). The other rows are single runs from earlier sessions on the same machine, with the same engine flags.
+(speech); the slowest fast-path run against the fastest control still gives 3.909x and 3.917x. The other rows are single runs from earlier sessions on the same machine, with the same engine flags.
 Against the older 480 s stock 4-NFE run in [apple-m6-24gb.md](apple-m6-24gb.md) (earlier engine, seed 42) the fast
 path would be 4.24x; the same-session control above is the fairer comparison.
 
@@ -102,8 +103,9 @@ python scripts/generate.py "$PROMPT" "${BASE[@]}" "${PDMD[@]}" "${AUDIO[@]}" "${
   --output out/fox-fast.mp4
 ```
 
-The two cache directories are filled on the first run, which is about 6.5 s slower (about 3 s to build the AdaLN
-cache, about 3.5 s for the VAE parameter cache); the timings above are warm.
+The two cache directories are filled on the first run, which takes about 5.1 s longer (about 118.3 s in all). The
+cache key depends on the preset, not on the prompt, so every later run with the same preset is warm, as in the
+timings above.
 `--forward-profile-json FILE` writes the stage profile used for the charts.
 
 ## The switches
@@ -183,6 +185,8 @@ the speech prompt only.
 - **Profiling:** every run, control and candidate alike, used `--forward-profile-json`. It synchronises the GPU
   around each profiled call, so absolute times include that overhead on both sides. The stage charts come from
   these profiles.
+- **Control:** the production command line (Turbo-v4 LoRA, 4 NFE, INT8 DiT) on the same engine build as the fast
+  path, with all the new switches off.
 - **Claim round:** stock and fast-path runs alternate in one session, 3 of each per prompt. The ratio
   is median(stock) / median(fast path). Repeats of each arm gave md5-identical outputs, so the spread between runs is
   timing only.
@@ -192,13 +196,19 @@ the speech prompt only.
 - **One device, one seed for timing, two prompts.** The switch A/B is one run per switch. The claim is
   n = 3 per prompt. Quality was also checked at a second seed. Other Macs,
   resolutions and durations will differ.
-- **Warm caches.** The AdaLN and VAE parameter caches are warm in the fast-path timings. A cold first run is about
-  6.5 s slower: about 3 s for the AdaLN cache and 3.5 s for the VAE parameter cache.
+- **Warm caches.** The AdaLN and VAE parameter caches are warm in the fast-path timings. The first run with a preset
+  builds them once: about 5.1 s more, about 118.3 s in all, which is 3.74x (fox) and 3.75x (speech). The cache key
+  does not depend on the prompt.
 - **Profiled timing.** Both sides ran with the profiler on. Unprofiled runs may be slightly faster or slower in
   absolute terms.
 - **Model scores at n = 1.** The audio scores come from one speech clip at one seed. The fox audio changes
   character with the audio step. pDMD is a different distillation from Turbo-v4, so clips differ in composition, not
   only in detail.
+- **Same engine build for the control.** The control ran on this branch's engine with the new switches off, not on
+  the released upstream engine.
+- **Video quality has no single number.** It is judged by eye and by measured comparisons: the fast path is a
+  different sampler, so its frames differ from the stock frames, and a fidelity score against them would measure
+  that difference rather than quality.
 - **Not the default.** Every switch is opt-in. The stock path and its output are unchanged.
 
 ## Reproducing the figures

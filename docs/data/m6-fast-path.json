@@ -164,7 +164,13 @@
           3.921,
           3.924
         ]
-      }
+      },
+      "worst_pair_speedup": {
+        "fox": 3.909,
+        "speech": 3.917,
+        "note": "fastest control / slowest fast-path run"
+      },
+      "control_note": "Production command line (Turbo-v4 LoRA, 4 NFE) on the same engine build as the fast path, new switches off."
     }
   ],
   "switches": {
@@ -289,7 +295,12 @@
     "speedup_vs_final_fox": 4.24
   },
   "cold_cache_cost_s": {
-    "adaln_disk_cache": 3.0,
-    "video_vae_param_cache": 3.5
+    "measured_total_s": 5.1,
+    "cold_first_run_s": 118.3,
+    "cold_speedup": {
+      "fox": 3.74,
+      "speech": 3.75
+    },
+    "note": "Caches (AdaLN table, VAE parameters) are built once per preset; the key does not depend on the prompt."
   }
 }

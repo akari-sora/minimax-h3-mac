@@ -17,7 +17,7 @@ machine, not at the same time. Each timer replays that run's measured wall clock
 On a Mac mini with an Apple M6 and 24 GB, an 864x480, 5-second clip with stereo audio takes **113.2 s
 instead of 443.1 s** for the fox prompt and **113.0 s instead of
 443.9 s** for a speech prompt. Each figure is the median of 3 interleaved runs per
-prompt. Peak memory falls from 7.9-8.5 GB to 6.1 GB.
+prompt with warm caches; the first run with the preset builds them and takes about 118 s. Peak memory falls from 7.9-8.5 GB to 6.1 GB.
 
 ![Wall clock: stock vs earlier fast path vs fast path](docs/img/perf-walltime.svg)
 
