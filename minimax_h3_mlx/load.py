@@ -174,8 +174,37 @@ def read_video_vae_config(model_dir: str | Path):
     )
 
 
+def video_vae_param_cache_path(
+    cache_dir: str | Path, model_dir: str | Path, dtype: mx.Dtype | None, encoder_only: bool, decoder_only: bool
+) -> tuple[Path, str]:
+    """File + key of a ``--video-vae-param-cache`` entry: the loaded parameters, bit for bit.
+
+    Key: wrapper/source config bytes, the weights file's size/mtime_ns/safetensors header, dtype, the
+    encoder/decoder selection, this package's load.py + video_vae.py, MLX version.
+    """
+    import hashlib
+    import struct
+
+    model_dir = Path(model_dir)
+    weights = model_dir / "source" / "model.safetensors"
+    digest = hashlib.sha256(b"h3-video-vae-param-cache-v1\0")
+    for path in (model_dir / "config.json", model_dir / "source" / "config.json"):
+        digest.update(path.read_bytes() + b"\0")
+    stat = weights.stat()
+    digest.update(f"{stat.st_size}|{stat.st_mtime_ns}\0".encode())
+    with weights.open("rb") as handle:
+        digest.update(handle.read(struct.unpack("<Q", handle.read(8))[0]) + b"\0")
+    digest.update(f"{dtype}|{encoder_only}|{decoder_only}|{mx.__version__}\0".encode())
+    package = Path(__file__).resolve().parent
+    for name in ("load.py", "video_vae.py"):
+        digest.update((package / name).read_bytes() + b"\0")
+    key = digest.hexdigest()
+    return Path(cache_dir) / f"video-vae-{key[:32]}.safetensors", key
+
+
 def load_video_vae(
-    model_dir: str | Path, strict: bool = True, dtype: mx.Dtype | None = None, encoder_only: bool = False
+    model_dir: str | Path, strict: bool = True, dtype: mx.Dtype | None = None, encoder_only: bool = False,
+    decoder_only: bool = False, param_cache_dir: str | Path | None = None,
 ):
     """Load the video VAE from a released ``video_vae/`` directory.
 
@@ -214,10 +243,31 @@ def load_video_vae(
         latents_std=tuple(wrapper.get("latents_std", ())),
     )
     model = VideoVAE(config)
+    if encoder_only and decoder_only:
+        raise ValueError("encoder_only and decoder_only are exclusive")
     if encoder_only:
         # drop the decoder before anything is evaluated: its freshly initialised parameters are never materialized
         model.decoder = nn.Module()
+    if decoder_only:
+        # --video-vae-decoder-only: decode() reads only decoder + post_quant_conv; the encoder's 0.7 GB
+        # float32 read and its CPU-stream conv transposes are skipped. Decoder tensors load unchanged.
+        model.encoder = nn.Module()
+        model.quant_conv = nn.Module()
     expected = {key for key, _ in tree_flatten(model.parameters())}
+
+    cache_path = cache_key = None
+    if param_cache_dir is not None:
+        # --video-vae-param-cache: the loaded parameters (cast + channels-last) stored once, verbatim
+        cache_path, cache_key = video_vae_param_cache_path(param_cache_dir, model_dir, dtype, encoder_only,
+                                                           decoder_only)
+        if cache_path.is_file():
+            cached, metadata = mx.load(str(cache_path), return_metadata=True)
+            if metadata.get("key") == cache_key and set(cached) == expected:
+                model.update(tree_unflatten(list(cached.items())))
+                del cached
+                mx.eval(model.parameters())
+                return model
+            del cached
 
     weights: dict[str, mx.array] = {}
     unexpected: list[str] = []
@@ -227,6 +277,8 @@ def load_video_vae(
         tensor = arrays.pop(key)
         # An all-zero buffer of the masked-autoencoding objective; the decoder never reads it.
         if key == "decoder.mask_token" or (encoder_only and key.startswith("decoder.")):
+            continue
+        if decoder_only and key.startswith(("encoder.", "quant_conv.")):
             continue
         if key not in expected:
             unexpected.append(key)
@@ -259,6 +311,13 @@ def load_video_vae(
         )
     model.update(tree_unflatten(list(weights.items())))
     mx.eval(model.parameters())
+    if cache_path is not None and not missing and not unexpected:
+        import os
+
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = cache_path.with_name(f".{cache_path.stem}.{os.getpid()}.tmp.safetensors")
+        mx.save_safetensors(str(tmp), dict(tree_flatten(model.parameters())), metadata={"key": cache_key})
+        os.replace(tmp, cache_path)
     return model
 
 

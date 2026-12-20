@@ -439,6 +439,31 @@ def build_parser() -> argparse.ArgumentParser:
             "load/DiT component/VAE/media timings as JSON"
         ),
     )
+    overhead = parser.add_argument_group("overhead stages (opt-in, bit-identical outputs)")
+    overhead.add_argument(
+        "--text-encoder-fast-stream", action="store_true",
+        help="low-memory text encoder: MLX lazy loader + async read-ahead of the next layers (same bytes, same graph)",
+    )
+    overhead.add_argument(
+        "--text-encoder-prefetch-layers", type=int, default=2, metavar="N",
+        help="layers read ahead by --text-encoder-fast-stream (each ~0.27 GB at 4-bit; default 2: 8 and 16 measured no faster)",
+    )
+    overhead.add_argument(
+        "--adaln-disk-cache", default=None, metavar="DIR",
+        help="store/load the exact AdaLN modulation table keyed by DiT weights, LoRA and timestep table",
+    )
+    overhead.add_argument(
+        "--video-vae-decoder-only", action="store_true",
+        help="decode path loads the video VAE without its encoder (never used by decode)",
+    )
+    overhead.add_argument(
+        "--video-vae-param-cache", default=None, metavar="DIR",
+        help="store/load the decode video VAE's loaded (cast, channels-last) parameters verbatim",
+    )
+    overhead.add_argument(
+        "--decode-audio-first", action="store_true",
+        help="low-memory decode: audio first while a thread warms the video VAE file into the page cache",
+    )
     parser.add_argument(
         "--video-vae-tight-tiles", action="store_true",
         help="experimental decoder-only tile fitting with the same tile count and minimum overlap",
@@ -662,6 +687,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             calls=[int(v) for v in args.w8a8_capture_calls.split(",") if v],
             rows=args.w8a8_capture_rows,
         ))
+
+    from minimax_h3_mlx.overhead import set_overhead_options
+
+    if args.text_encoder_prefetch_layers < 0:
+        raise SystemExit("--text-encoder-prefetch-layers must be >= 0")
+    set_overhead_options(
+        text_encoder_fast_stream=args.text_encoder_fast_stream,
+        text_encoder_prefetch_layers=args.text_encoder_prefetch_layers,
+        adaln_cache_dir=Path(args.adaln_disk_cache) if args.adaln_disk_cache else None,
+        video_vae_decoder_only=args.video_vae_decoder_only,
+        video_vae_param_cache_dir=Path(args.video_vae_param_cache) if args.video_vae_param_cache else None,
+        audio_first=args.decode_audio_first,
+    )
 
     from minimax_h3_mlx.block_cache import BlockCacheConfig
     from minimax_h3_mlx.forward_profile import ForwardPassProfiler, active_profiler, profiled_block

@@ -70,12 +70,30 @@ class MiniMaxH3TextEncoder:
         processor_dir: str | Path | None = None,
         stream_layers: bool = False,
         vision_dir: str | Path | None = None,
+        fast_stream: bool = False,
+        prefetch_layers: int = 2,
     ):
+        model_dir = Path(model_dir)
+        early_prefetch = bool(fast_stream) and bool(stream_layers) and not load_vision
+        if early_prefetch:
+            # Start reading the first layers before the ~1 s mlx_vlm/transformers import below; the
+            # keys come from the index here and are checked against the built slot afterwards.
+            from .selective_loading import load_weight_map
+
+            self._model_dir = model_dir
+            self._weight_map = load_weight_map(model_dir)
+            self.quantized = (model_dir / "quant_config.json").exists()
+            self.dtype = dtype
+            self.num_layers = num_layers
+            self.prefetch_layers = max(0, int(prefetch_layers))
+            prefix0 = "model.language_model.layers.0."
+            self._slot_keys = sorted(k[len(prefix0):] for k in self._weight_map if k.startswith(prefix0))
+            self._fast_start_prefetch()
+
         from mlx_vlm.models.qwen3_vl.config import ModelConfig, TextConfig, VisionConfig
         from mlx_vlm.models.qwen3_vl.language import Qwen3VLDecoderLayer, Qwen3VLModel
         from mlx_vlm.models.qwen3_vl.vision import VisionModel
 
-        model_dir = Path(model_dir)
         with open(model_dir / "config.json") as fh:
             raw = json.load(fh)
 
@@ -92,6 +110,10 @@ class MiniMaxH3TextEncoder:
         self.full_layers = full_layers
         self.dtype = dtype
         self.stream_layers = bool(stream_layers)
+        # --text-encoder-fast-stream: same bytes, same per-layer graph; only how they reach the slot
+        # changes (MLX's native lazy loader + async prefetch of the next layers while one computes).
+        self.fast_stream = bool(fast_stream) and self.stream_layers
+        self.prefetch_layers = max(0, int(prefetch_layers))
 
         text_raw = dict(raw["text_config"])
         # Resident mode builds the 50 evaluated layers. Streamed mode builds only one reusable
@@ -152,6 +174,16 @@ class MiniMaxH3TextEncoder:
             from .selective_loading import load_weight_map
 
             self._weight_map = load_weight_map(model_dir)
+            if self.fast_stream:
+                from mlx.utils import tree_flatten
+
+                slot_keys = sorted(key for key, _ in tree_flatten(self._stream_layer.parameters()))
+                if self.__dict__.get("_slot_keys") not in (None, slot_keys):
+                    # the index-derived early keys do not match the slot: drop the early reads, the
+                    # slot's own keys drive the stream from here (correctness first)
+                    self._lazy_shards = {}
+                    self._fast_state = {"next": 0, "pending": []}
+                self._slot_keys = slot_keys
             self.skipped_tensors = len(self._weight_map) - sum(
                 key == "model.language_model.embed_tokens.weight"
                 or any(key.startswith(f"model.language_model.layers.{i}.") for i in range(num_layers))
@@ -484,6 +516,117 @@ class MiniMaxH3TextEncoder:
         layer.update(tree_unflatten(updates))
         mx.eval(*(tensor for _, tensor in updates))
 
+    # -- fast stream (--text-encoder-fast-stream) ----------------------------------------------
+    #
+    # The reference streamed path above reads every tensor through the Python safetensors binding
+    # (re-parsing the index and a shard header per key, then copying twice), forces a gc.collect()
+    # twice per layer, and only starts reading layer i+1 after layer i has finished computing. On a
+    # 24 GB Mac that serializes ~13.7 GB of reads with the forward at ~1.6 GB/s. The fast path keeps
+    # the exact same bytes and the exact same per-layer graph, but:
+    #   * reads with MLX's native lazy safetensors loader (one header parse per shard),
+    #   * issues mx.async_eval() for the next ``prefetch_layers`` layers' weights so the reads run on
+    #     the CPU stream while the GPU computes the current layer,
+    #   * starts that prefetch before tokenization, and gathers only the prompt's embedding rows
+    #     straight from the file instead of reading the whole 151936-row table.
+
+    def _lazy_shard(self, name: str) -> dict:
+        shards = self.__dict__.setdefault("_lazy_shards", {})
+        if name not in shards:
+            shards[name] = mx.load(str(self._model_dir / name))
+        return shards[name]
+
+    def _fast_layer_updates(self, layer_idx: int) -> list:
+        from mlx.utils import tree_flatten
+
+        keys = self.__dict__.get("_slot_keys")
+        if keys is None:
+            keys = sorted(key for key, _ in tree_flatten(self._stream_layer.parameters()))
+            self._slot_keys = keys
+        prefix = f"model.language_model.layers.{layer_idx}."
+        updates = []
+        for key in keys:
+            source = prefix + key
+            if source not in self._weight_map:
+                raise KeyError(f"text encoder layer {layer_idx} is missing tensor {source!r}")
+            tensor = self._lazy_shard(self._weight_map[source]).pop(source)
+            updates.append((key, tensor if self.quantized else tensor.astype(self.dtype)))
+        return updates
+
+    def _fast_schedule(self) -> None:
+        state = self.__dict__.setdefault("_fast_state", {"next": 0, "pending": []})
+        if state["next"] >= self.num_layers:
+            return
+        updates = self._fast_layer_updates(state["next"])
+        state["next"] += 1
+        mx.async_eval(*(tensor for _, tensor in updates))
+        state["pending"].append(updates)
+
+    def _fast_start_prefetch(self) -> None:
+        state = self.__dict__.setdefault("_fast_state", {"next": 0, "pending": []})
+        while state["next"] < min(self.num_layers, 1 + self.prefetch_layers):
+            self._fast_schedule()
+
+    def _fast_embedding_rows(self, input_ids: mx.array) -> mx.array:
+        """``embed_tokens`` rows for ``input_ids`` read straight from the shard, bit-exact."""
+        import struct
+
+        ids = np.array(input_ids).astype(np.int64)
+
+        def rows(key: str) -> mx.array:
+            path = self._model_dir / self._weight_map[key]
+            with path.open("rb") as handle:
+                header_len = struct.unpack("<Q", handle.read(8))[0]
+                record = json.loads(handle.read(header_len))[key]
+            start, end = (int(v) for v in record["data_offsets"])
+            shape = tuple(int(v) for v in record["shape"])
+            np_dtype = {"U32": np.uint32, "BF16": np.uint16, "F16": np.float16, "F32": np.float32}[record["dtype"]]
+            table = np.memmap(path, dtype=np_dtype, mode="r", offset=8 + header_len + start, shape=shape)
+            picked = np.ascontiguousarray(table[ids])
+            del table
+            out = mx.array(picked)
+            return out.view(mx.bfloat16) if record["dtype"] == "BF16" else out
+
+        weight_key = "model.language_model.embed_tokens.weight"
+        if not self.quantized:
+            return rows(weight_key).astype(self.dtype)
+        stem = weight_key[: -len("weight")]
+        return mx.dequantize(
+            rows(weight_key),
+            rows(stem + "scales"),
+            rows(stem + "biases"),
+            group_size=int(self.quant_config["group_size"]),
+            bits=int(self.quant_config["bits"]),
+            mode=str(self.quant_config.get("mode", "affine")),
+        )
+
+    def _hidden_states_fast(self, input_ids, position_ids, visual_pos_masks, deepstack_visual_embeds, vision_rows):
+        from mlx.utils import tree_unflatten
+        from mlx_vlm.models.base import create_attention_mask
+
+        self._fast_start_prefetch()
+        h = self._fast_embedding_rows(input_ids)
+        if vision_rows is not None:
+            h = merge_vision_rows(h, visual_pos_masks, vision_rows)
+        mx.eval(h)
+        mask = create_attention_mask(h, None)
+        layer = self._stream_layer
+        position_embeddings = None
+        if position_ids is not None and not layer.self_attn.rotary_emb.fused_apply:
+            position_embeddings = layer.self_attn.rotary_emb(h, position_ids)
+        state = self._fast_state
+        for layer_idx in range(self.num_layers):
+            updates = state["pending"].pop(0)
+            self._fast_schedule()
+            layer.update(tree_unflatten(updates))
+            del updates
+            h = layer(h, mask, None, position_ids, position_embeddings)
+            if deepstack_visual_embeds is not None and layer_idx < len(deepstack_visual_embeds):
+                h = add_vision_rows(h, visual_pos_masks, deepstack_visual_embeds[layer_idx])
+            mx.eval(h)
+        self._lazy_shards = {}
+        self._fast_state = {"next": 0, "pending": []}
+        return h
+
     def _stream_vision_features(self, pixel_values: np.ndarray, grid_thw: mx.array) -> tuple[mx.array, list]:
         """Vision tower for a streamed request: built, run and dropped here (BF16 ~1.2 GB for Qwen3-VL-32B)."""
         from mlx.utils import tree_flatten, tree_unflatten
@@ -535,6 +678,13 @@ class MiniMaxH3TextEncoder:
         resident mlx-vlm stack.
         """
         from mlx_vlm.models.base import create_attention_mask
+
+        if self.stream_layers and self.fast_stream:
+            if inputs_embeds is not None:
+                raise ValueError("streamed text encoder builds its own embeddings; pass vision_rows instead")
+            return self._hidden_states_fast(
+                input_ids, position_ids, visual_pos_masks, deepstack_visual_embeds, vision_rows
+            )
 
         if self.stream_layers:
             if inputs_embeds is not None:
@@ -610,6 +760,9 @@ class MiniMaxH3TextEncoder:
         """
         from mlx_vlm.models.qwen3_vl.language import LanguageModel
 
+        if self.fast_stream and not images and not references:
+            # text-only: the layer reads do not depend on the prompt, start them under tokenization
+            self._fast_start_prefetch()
         if references is not None:
             if images:
                 raise ValueError("pass keyframe `images` or Ref2VA `references`, not both")

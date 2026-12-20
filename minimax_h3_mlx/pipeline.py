@@ -108,11 +108,56 @@ def _load_decode_video_vae(root: Path, dtype: mx.Dtype, decoder_path: Path | Non
     """The video VAE used for decoding: the released one, or its encoder plus a pruned decoder file
     (``--video-vae-decoder``), in which case the released 9.7 GB decoder is never read."""
     from .load import load_pruned_video_decoder, load_video_vae
+    from .overhead import overhead_options
 
     if decoder_path is None:
-        return load_video_vae(root / "video_vae", dtype=dtype)
+        opts = overhead_options()
+        return load_video_vae(root / "video_vae", dtype=dtype, decoder_only=opts.video_vae_decoder_only,
+                              param_cache_dir=opts.video_vae_param_cache_dir)
     vae = load_video_vae(root / "video_vae", dtype=dtype, encoder_only=True)
     return load_pruned_video_decoder(vae, decoder_path, dtype=dtype)
+
+
+def _video_vae_decode_files(root: Path, decoder_path: Path | None, dtype: mx.Dtype) -> list[Path]:
+    """Files the low-memory decode path's video VAE load will read."""
+    from .overhead import overhead_options
+
+    opts = overhead_options()
+    if decoder_path is None and opts.video_vae_param_cache_dir is not None:
+        from .load import video_vae_param_cache_path
+
+        cached, _ = video_vae_param_cache_path(opts.video_vae_param_cache_dir, root / "video_vae", dtype, False,
+                                               opts.video_vae_decoder_only)
+        if cached.is_file():
+            return [cached]
+    files = [root / "video_vae" / "source" / "model.safetensors"]
+    if decoder_path is not None:
+        files.append(Path(decoder_path))
+    return [f for f in files if f.is_file()]
+
+
+def _start_page_cache_warm(files: list[Path], chunk_mb: int = 64):
+    """Read ``files`` sequentially on a daemon thread, discarding the bytes (page-cache warm only).
+
+    Pure file I/O with no MLX or NumPy compute, so it cannot change any result; ``join()`` returns
+    once every file has been read (or on the first OSError, which is ignored: warming is advisory).
+    """
+    import threading
+
+    def run() -> None:
+        buffer = bytearray(chunk_mb << 20)
+        view = memoryview(buffer)
+        for path in files:
+            try:
+                with open(path, "rb", buffering=0) as handle:
+                    while handle.readinto(view):
+                        pass
+            except OSError:
+                return
+
+    thread = threading.Thread(target=run, name="h3-page-cache-warm", daemon=True)
+    thread.start()
+    return thread
 
 
 def detach_bfloat16(array: mx.array) -> mx.array:
@@ -453,7 +498,48 @@ class MiniMaxH3Pipeline:
         if self._cache is not None and self._cache_timesteps == key:
             return
         started = time.perf_counter()
-        if self._block_provider is None:
+        from .overhead import overhead_options
+
+        disk_dir = overhead_options().adaln_cache_dir
+        source = "built"
+        if disk_dir is not None and self._block_provider is not None:
+            from .adaln import adaln_cache_key
+
+            disk_key = adaln_cache_key(
+                self._dit_path if self._dit_path is not None else self._block_provider.model_dir,
+                timesteps,
+                lora_path=self._turbo_lora_path,
+                lora_alpha=self._turbo_lora_alpha,
+                lora_scale=self._turbo_lora_scale,
+                dtype=mx.bfloat16,
+                extra={
+                    "dense_dequant_profile": str(self._dense_dequant_profile),
+                    "tiles": [self._dense_dequant_attention_qkv_tile_size, self._dense_dequant_ffn_fc2_tile_size,
+                              self._dense_dequant_attention_out_tile_size],
+                },
+            )
+            disk_path = Path(disk_dir) / f"adaln-{disk_key[:32]}.safetensors"
+            loaded = None
+            if disk_path.is_file():
+                try:
+                    loaded = ModulationCache.load_rows(
+                        disk_path, timesteps, self._dit_config.hidden_size, self._block_provider.block_count,
+                        disk_key, dtype=mx.bfloat16,
+                    )
+                except Exception as exc:  # unreadable file: rebuild, never trust it
+                    print(f"  adaln disk cache unreadable ({type(exc).__name__}: {exc}); rebuilding", flush=True)
+                    loaded = None
+            if loaded is not None:
+                self._cache = loaded
+                source = f"disk {disk_path.name}"
+            else:
+                self._cache, rows = ModulationCache.build_streaming_with_rows(
+                    self.dit, self._block_provider, timesteps, dtype=mx.bfloat16
+                )
+                ModulationCache.save_rows(disk_path, rows, disk_key)
+                del rows
+                source = f"built, saved {disk_path.name}"
+        elif self._block_provider is None:
             self._cache = ModulationCache.build(self.dit, timesteps, dtype=mx.bfloat16)
         else:
             self._cache = ModulationCache.build_streaming(
@@ -465,7 +551,7 @@ class MiniMaxH3Pipeline:
         self._cache_timesteps = key
         if verbose:
             print(f"  adaln cache: {len(key)} timesteps, {self._cache.nbytes() / 1e6:.0f} MB "
-                  f"in {time.perf_counter() - started:.1f}s")
+                  f"in {time.perf_counter() - started:.1f}s" + ("" if source == "built" else f" ({source})"))
         if drop_adaln and self._block_provider is None:
             freed = drop_adaln_weights(self.dit)
             mx.eval(self.dit.parameters())
@@ -1002,8 +1088,10 @@ class MiniMaxH3Pipeline:
                       for index, image in enumerate(images)]
 
         if self._low_memory:
+            from .overhead import overhead_options
             from .text_encoder import MiniMaxH3TextEncoder
 
+            opts = overhead_options()
             self.text_encoder = profiled_call(
                 "load.text_encoder_low_memory",
                 "load_overhead",
@@ -1015,6 +1103,8 @@ class MiniMaxH3Pipeline:
                     processor_dir=self._checkpoint_root / "processor",
                     stream_layers=True,
                     vision_dir=self._vision_encoder_path,
+                    fast_stream=opts.text_encoder_fast_stream,
+                    prefetch_layers=opts.text_encoder_prefetch_layers,
                 ),
                 eval_output=False,
             )
@@ -1335,6 +1425,30 @@ class MiniMaxH3Pipeline:
             self._release_component("dit")
 
             from .load import load_audio_vae, load_video_vae
+            from .overhead import overhead_options
+
+            audio_first = overhead_options().audio_first
+            if audio_first:
+                # --decode-audio-first: the audio decode is GPU work that needs no video VAE; run it
+                # first while a plain-Python thread (no MLX calls) reads the video VAE file into the
+                # page cache, so the VAE load that follows reads from memory instead of the SSD.
+                warm = _start_page_cache_warm(
+                    _video_vae_decode_files(self._checkpoint_root, self._video_vae_decoder_path, self._video_vae_dtype)
+                )
+                self.audio_vae = profiled_call(
+                    "load.audio_vae_low_memory",
+                    "load_overhead",
+                    lambda: load_audio_vae(self._checkpoint_root / "audio_vae"),
+                    eval_output=False,
+                )
+                audio = profiled_call(
+                    "pipeline.audio_vae_decode",
+                    "vae_decode",
+                    lambda: self._decode_audio(audio_rows, num_audio_latents),
+                    eval_output=False,
+                )
+                self._release_component("audio_vae")
+                warm.join()
 
             self.video_vae = profiled_call(
                 "load.video_vae_low_memory",
@@ -1350,19 +1464,20 @@ class MiniMaxH3Pipeline:
             )
             self._release_component("video_vae")
 
-            self.audio_vae = profiled_call(
-                "load.audio_vae_low_memory",
-                "load_overhead",
-                lambda: load_audio_vae(self._checkpoint_root / "audio_vae"),
-                eval_output=False,
-            )
-            audio = profiled_call(
-                "pipeline.audio_vae_decode",
-                "vae_decode",
-                lambda: self._decode_audio(audio_rows, num_audio_latents),
-                eval_output=False,
-            )
-            self._release_component("audio_vae")
+            if not audio_first:
+                self.audio_vae = profiled_call(
+                    "load.audio_vae_low_memory",
+                    "load_overhead",
+                    lambda: load_audio_vae(self._checkpoint_root / "audio_vae"),
+                    eval_output=False,
+                )
+                audio = profiled_call(
+                    "pipeline.audio_vae_decode",
+                    "vae_decode",
+                    lambda: self._decode_audio(audio_rows, num_audio_latents),
+                    eval_output=False,
+                )
+                self._release_component("audio_vae")
         else:
             video = profiled_call(
                 "pipeline.video_vae_decode",
