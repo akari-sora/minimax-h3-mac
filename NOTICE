@@ -6,7 +6,8 @@ minimax-h3-mac (fork)
 This repository is a fork of https://github.com/Argus-AiTeam/minimax-h3-mac, an MLX runtime for running MiniMax-H3
 on Apple Silicon Macs. The upstream code is by Argus-AiTeam and its contributors and builds on the MiniMax-H3 MLX
 port by PipeNetwork (https://github.com/PipeNetwork/minimax-h3-mlx). This fork adds changes for Apple M6 Macs
-with 24 GB of memory; the git history records which files were modified and how.
+with 24 GB of memory. MODIFICATIONS.md lists every file this fork added, modified or deleted relative to
+upstream; the git history records each change in detail.
 
 Code
 ----

@@ -510,8 +510,8 @@ Powered by MiniMax H3.
 
 # License
 
-- **Code:** Apache-2.0, see [LICENSE](LICENSE). The upstream code is by Argus-AiTeam and its contributors; files
-  changed in this fork carry that in their git history.
+- **Code:** Apache-2.0, see [LICENSE](LICENSE). The upstream code is by Argus-AiTeam and its contributors; every file
+  this fork added, modified or deleted is listed in [MODIFICATIONS.md](MODIFICATIONS.md).
 - **Model weights:** this repository contains no weights; every link points to the official source. MiniMax-H3 is under the
   [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE), and so are its
   "Model Derivatives" as that licence defines them (such as the INT8 DiT, the Turbo and pDMD LoRAs and the W8A8 store

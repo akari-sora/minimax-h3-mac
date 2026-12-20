@@ -510,8 +510,8 @@ Powered by MiniMax H3.
 
 # 许可证
 
-- **代码：** Apache-2.0，见 [LICENSE](LICENSE)。上游代码由 Argus-AiTeam 及其贡献者编写；本 fork 改动过的文件，
-  其改动记录在 git 历史中。
+- **代码：** Apache-2.0，见 [LICENSE](LICENSE)。上游代码由 Argus-AiTeam 及其贡献者编写；本 fork 新增、修改或删除的
+  每个文件都列在 [MODIFICATIONS.md](MODIFICATIONS.md) 中。
 - **模型权重：** 本仓库不包含任何权重，所有链接都指向官方来源。MiniMax-H3 受 [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)
   约束；该许可证所定义的“Model Derivatives”（例如 INT8 DiT、Turbo 与 pDMD LoRA、你自己构建的 W8A8 权重目录）同样
   受其约束，并另受各自的许可证约束（例如 pDMD LoRA 标注为 Apache-2.0）。该许可证只在其“Applicable Territory”（适用地区）内有效，适用地区不包括欧盟、英国、大韩民国和美利坚合众国。
