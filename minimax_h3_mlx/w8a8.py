@@ -131,8 +131,20 @@ _QROT_SRC = r"""
   }
 """
 
+# Same rotate-and-quantize, but the input row is a fused [gate; up] projection (width 2K) and the
+# value rotated is SiLU(gate) * up, computed in float32 (used by the video VAE decoder's FFN).
+_QROT_SWIGLU_SRC = (
+    _QROT_SRC.replace("const int K = x_shape[1];", "const int K = x_shape[1] / 2;")
+    .replace("const device T* xr = x + (size_t)row * K;", "const device T* xr = x + (size_t)row * 2 * K;")
+    .replace("for (int j = 0; j < EPL; ++j) v[j] = float(xr[base + j]);",
+             "for (int j = 0; j < EPL; ++j) { float g = float(xr[base + j]); float u = float(xr[K + base + j]);"
+             " v[j] = g / (1.0f + metal::exp(-g)) * u; }")
+)
+assert _QROT_SWIGLU_SRC.count("x_shape[1] / 2") == 1 and "metal::exp(-g)" in _QROT_SWIGLU_SRC
+
 _gemm_kernel = None
 _qrot_kernel = None
+_qrot_swiglu_kernel = None
 
 
 def hadamard_block(k: int, max_block: int = 256) -> int:
@@ -229,6 +241,24 @@ def quant_rows_int8_hadamard(x: mx.array, hb: int, nsgq: int = 8) -> tuple[mx.ar
     return q, s
 
 
+def quant_swiglu_rows_int8_hadamard(fused: mx.array, hb: int, nsgq: int = 8) -> tuple[mx.array, mx.array]:
+    """``fused`` [M, 2K] = [gate | up] -> int8 codes of rot(SiLU(gate) * up) [M, K] and per-row scale [M]."""
+    global _qrot_swiglu_kernel
+    if _qrot_swiglu_kernel is None:
+        _qrot_swiglu_kernel = mx.fast.metal_kernel(
+            name="w8a8_qrot_swiglu", input_names=["x"], output_names=["q", "sx"],
+            source=_QROT_SWIGLU_SRC, ensure_row_contiguous=True)
+    m, k2 = fused.shape
+    k = k2 // 2
+    if k2 % 2 or k % hb or hb % 32:
+        raise ValueError(f"rotation block {hb} must be a multiple of 32 dividing K={k} (fused width {k2})")
+    q, s = _qrot_swiglu_kernel(
+        inputs=[fused], template=[("T", fused.dtype), ("EPL", hb // 32), ("NSGQ", nsgq)],
+        grid=(m * nsgq * 32, 1, 1), threadgroup=(nsgq * 32, 1, 1),
+        output_shapes=[(m, k), (m,)], output_dtypes=[mx.int8, mx.float32])
+    return q, s
+
+
 class W8A8Projection:
     """One converted projection. A plain object (not an nn.Module), so attaching it to a module does
     not add parameters to the checkpoint tree."""
@@ -248,6 +278,18 @@ class W8A8Projection:
         x2 = x.reshape(-1, x.shape[-1])
         q, sx = quant_rows_int8_hadamard(x2, self.hb)
         y = int8_gemm(q, self.codes, sx, self.scale, out_dtype=x.dtype, **self.tile)
+        if self.bias is not None:
+            y = y + self.bias.astype(y.dtype)
+        return y.reshape(*lead, y.shape[-1])
+
+    def swiglu(self, fused: mx.array) -> mx.array:
+        """This projection applied to SiLU(gate) * up, where ``fused`` = [gate | up] (width 2K)."""
+        k = int(self.codes.shape[1])
+        if int(fused.shape[-1]) != 2 * k:
+            raise ValueError(f"W8A8 SwiGLU projection expects {2 * k} fused features, got {fused.shape[-1]}")
+        lead = fused.shape[:-1]
+        q, sx = quant_swiglu_rows_int8_hadamard(fused.reshape(-1, 2 * k), self.hb)
+        y = int8_gemm(q, self.codes, sx, self.scale, out_dtype=fused.dtype, **self.tile)
         if self.bias is not None:
             y = y + self.bias.astype(y.dtype)
         return y.reshape(*lead, y.shape[-1])

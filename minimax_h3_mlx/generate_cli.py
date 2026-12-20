@@ -473,6 +473,21 @@ def build_parser() -> argparse.ArgumentParser:
         help="experimental decoder tile overlap in pixels, a multiple of 16 from 16 to 240 (default 64)",
     )
     parser.add_argument(
+        "--video-vae-w8a8", choices=("off", "ffn", "all", "fused"), default="off",
+        help="video VAE decoder projections as W8A8 Hadamard int8 GEMMs on the matrix units, converted from the "
+        "loaded weights: ffn = ff.w1/ff.w2, all = also attention qkv/out, fused = all plus norms/bias/residual/"
+        "Q/K norm+rotary fused around the GEMMs (default off)",
+    )
+    parser.add_argument(
+        "--video-vae-batch-tiles", type=int, default=1, metavar="N",
+        help="decode up to N spatial tiles of a clip as one batch (default 1; on M6 at 864x480: slower on the float "
+        "path, bit-identical and no faster at full length with --video-vae-w8a8 fused)",
+    )
+    parser.add_argument(
+        "--dump-video-latent", default=None, metavar="PATH.npy",
+        help="save the final VAE-space video latent (float32 .npy) right before decoding (diagnostic, default off)",
+    )
+    parser.add_argument(
         "--video-vae-rope-cache", action="store_true",
         help="reuse decoder rotary embeddings for matching tile shapes within one decode (default off)",
     )
@@ -560,6 +575,10 @@ def parse_args(argv: Sequence[str] | None = None, *, env: Mapping[str, str] | No
     args = parser.parse_args(argv)
     if args.video_vae_stage_profile and not args.forward_profile_json:
         parser.error("--video-vae-stage-profile requires --forward-profile-json")
+    if args.video_vae_stage_profile and args.video_vae_w8a8 != "off":
+        parser.error("--video-vae-stage-profile profiles the float decoder path; it cannot be combined with --video-vae-w8a8")
+    if args.video_vae_batch_tiles < 1:
+        parser.error("--video-vae-batch-tiles must be >= 1")
     if args.video_vae_decode_overlap is not None:
         value = args.video_vae_decode_overlap
         if value <= 0 or value >= 256 or value % 16:
@@ -749,6 +768,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             video_vae_rope_cache=args.video_vae_rope_cache,
             video_vae_decode_overlap=args.video_vae_decode_overlap,
             video_vae_tight_tiles=args.video_vae_tight_tiles,
+            video_vae_w8a8=args.video_vae_w8a8,
+            video_vae_batch_tiles=args.video_vae_batch_tiles,
+            dump_video_latent=args.dump_video_latent,
             video_vae_decoder=args.video_vae_decoder,
             audio_loudness_lufs=args.audio_loudness_lufs,
             audio_true_peak_db=args.audio_true_peak_db,

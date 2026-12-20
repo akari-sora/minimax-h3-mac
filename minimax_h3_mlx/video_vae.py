@@ -346,6 +346,9 @@ class ViTAttention(nn.Module):
     """
 
     fast_qk_norm: bool = False
+    # Optional W8A8 projections (plain objects, not parameters); see VideoVAE.set_decoder_w8a8.
+    w8a8_qkv = None
+    w8a8_out = None
 
     def __init__(self, dim: int, heads: int, dim_head: int, eps: float = 1e-5, bias: bool = True):
         super().__init__()
@@ -365,7 +368,7 @@ class ViTAttention(nn.Module):
     def __call__(self, x: mx.array, rotary: tuple[mx.array, mx.array] | None = None) -> mx.array:
         b, n, _ = x.shape
         # Per-head interleaved, as in the DiT: (..., heads, 3, head_dim).
-        qkv = self.to_qkv(x).reshape(b, n, self.heads, 3, self.dim_head)
+        qkv = (self.to_qkv(x) if self.w8a8_qkv is None else self.w8a8_qkv(x)).reshape(b, n, self.heads, 3, self.dim_head)
         q, k, v = qkv[:, :, :, 0], qkv[:, :, :, 1], qkv[:, :, :, 2]
 
         if self.fast_qk_norm:
@@ -383,11 +386,20 @@ class ViTAttention(nn.Module):
         v = v.transpose(0, 2, 1, 3)
         out = mx.fast.scaled_dot_product_attention(q, k, v, scale=self.scale)
         out = out.transpose(0, 2, 1, 3).reshape(b, n, self.heads * self.dim_head)
-        return self.to_out(out)
+        return self.to_out(out) if self.w8a8_out is None else self.w8a8_out(out)
 
 
 class ViTFeedForward(nn.Module):
-    """Gated SwiGLU FFN. ``w1`` is the fused ``[gate; up]`` projection."""
+    """Gated SwiGLU FFN. ``w1`` is the fused ``[gate; up]`` projection.
+
+    With W8A8 attached (``VideoVAE.set_decoder_w8a8``) ``w1`` runs as int8 x int8 on the matrix
+    units, and ``w2``'s input quantization reads the fused ``[gate; up]`` row directly, computing
+    SiLU(gate) * up in float32 inside the rotate-and-quantize kernel (the bf16 product is never
+    materialized).
+    """
+
+    w8a8_w1 = None
+    w8a8_w2 = None
 
     def __init__(self, dim: int, mult: int = 4, bias: bool = True):
         super().__init__()
@@ -397,7 +409,9 @@ class ViTFeedForward(nn.Module):
         self._inner = inner
 
     def __call__(self, x: mx.array) -> mx.array:
-        fused = self.w1(x)
+        fused = self.w1(x) if self.w8a8_w1 is None else self.w8a8_w1(x)
+        if self.w8a8_w2 is not None:
+            return self.w8a8_w2.swiglu(fused)
         gate, up = fused[..., : self._inner], fused[..., self._inner :]
         return self.w2(nn.silu(gate) * up)
 
@@ -407,6 +421,8 @@ class ViTBlock(nn.Module):
 
     Both norms run in float32 regardless of the compute dtype, as in the reference.
     """
+
+    w8a8_fused = None  # vae_w8a8.FusedBlock when ``--video-vae-w8a8 fused`` (plain object, not a parameter)
 
     def __init__(self, dim: int, heads: int, dim_head: int, ffn_mult: int = 4, eps: float = 1e-5):
         super().__init__()
@@ -418,6 +434,10 @@ class ViTBlock(nn.Module):
         self.scale2 = mx.zeros((dim,))
 
     def __call__(self, x: mx.array, rotary: tuple[mx.array, mx.array] | None = None) -> mx.array:
+        if self.w8a8_fused is not None and rotary is not None:
+            from .vae_w8a8 import fused_block_forward
+
+            return fused_block_forward(self.w8a8_fused, x, rotary)
         h = self.norm1(x.astype(mx.float32)).astype(x.dtype)
         x = x + self.attn(h, rotary) * self.scale1
         h = self.norm2(x.astype(mx.float32)).astype(x.dtype)
@@ -491,7 +511,12 @@ class ViTDecoder3d(nn.Module):
         # Profiling forces extra evaluation boundaries; these numbers are diagnostic only.
         from .forward_profile import current_profiler
         profiler = current_profiler()
-        if profiler is None or not getattr(profiler, "video_vae_stage_profile", False):
+        w8a8_active = any(
+            blk.w8a8_fused is not None or blk.ff.w8a8_w1 is not None or blk.attn.w8a8_qkv is not None
+            for blk in self.transformer_blocks
+        )
+        # the stage diagnostic calls the float sub-modules directly, so it is skipped under W8A8
+        if profiler is None or not getattr(profiler, "video_vae_stage_profile", False) or w8a8_active:
             for block in self.transformer_blocks:
                 tokens = block(tokens, rotary)
                 mx.eval(tokens)
@@ -545,6 +570,85 @@ class VideoVAE(nn.Module):
         self.tile_sample_min_width = 256
         self.tile_sample_min_overlap_height = 64
         self.tile_sample_min_overlap_width = 64
+
+    batch_tiles: int = 1
+    decoder_w8a8: str = "off"
+
+    def set_decode_batch_tiles(self, n: int) -> None:
+        """Decode up to ``n`` equal-shaped spatial tiles of a clip as one batch (1 = one at a time).
+
+        Every tile of a clip has the same shape (``_split_tiles`` returns one tile size per axis),
+        so they stack along the batch axis: one pass through the 36 blocks instead of ``n``, with
+        ``n`` times the matmul rows. Each tile still attends only within itself.
+        """
+        n = int(n)
+        if n < 1:
+            raise ValueError("batch_tiles must be >= 1")
+        self.batch_tiles = n
+
+    def set_decoder_w8a8(self, mode: str, *, drop_float: bool = False) -> float:
+        """Route ViT decoder projections through W8A8 Hadamard int8 GEMMs (see ``w8a8.py``).
+
+        ``off`` restores the bf16/float projections; ``ffn`` converts ``ff.w1``/``ff.w2``; ``all``
+        also ``attn.to_qkv``/``attn.to_out``; ``fused`` is ``all`` with the norms, biases, layer
+        scales, residuals and Q/K norm + rotary fused around the GEMMs (``vae_w8a8.py``). Weights are rotated and quantized from the loaded
+        decoder weights on first use (per output channel, symmetric). ``drop_float`` frees each
+        converted layer's float weight (it cannot be switched back to ``off`` afterwards). Returns
+        seconds spent.
+        """
+        import time
+
+        from . import w8a8 as w8
+
+        if mode not in ("off", "ffn", "all", "fused"):
+            raise ValueError(f"decoder_w8a8 must be off, ffn, all or fused, got {mode!r}")
+        started = time.perf_counter()
+        blocks = getattr(self.decoder, "transformer_blocks", ())
+        if mode == "fused":
+            from .vae_w8a8 import FusedBlock
+
+            for block in blocks:
+                for owner, attr in ((block.ff, "w8a8_w1"), (block.ff, "w8a8_w2"), (block.attn, "w8a8_qkv"),
+                                    (block.attn, "w8a8_out")):
+                    owner.__dict__.pop(attr, None)
+                if block.__dict__.get("w8a8_fused") is None:
+                    if block.ff.w1.weight.size == 0:
+                        raise RuntimeError("decoder float weights were dropped; reload the VAE to change W8A8 mode")
+                    object.__setattr__(block, "w8a8_fused", FusedBlock(block))
+                    if drop_float:
+                        for linear in (block.attn.to_qkv, block.attn.to_out, block.ff.w1, block.ff.w2):
+                            linear.weight = mx.zeros((0,), dtype=linear.weight.dtype)
+            self.decoder_w8a8 = mode
+            return time.perf_counter() - started
+        for block in blocks:
+            if block.__dict__.get("w8a8_fused") is not None:
+                if block.ff.w1.weight.size == 0:
+                    raise RuntimeError("decoder float weights were dropped; reload the VAE to change W8A8 mode")
+                block.__dict__.pop("w8a8_fused")
+        targets = {"ffn": ("ff.w1", "ff.w2"), "all": ("ff.w1", "ff.w2", "attn.to_qkv", "attn.to_out")}.get(mode, ())
+        for block in blocks:
+            for path, owner, attr, name in (("ff.w1", block.ff, "w8a8_w1", "w1"), ("ff.w2", block.ff, "w8a8_w2", "w2"),
+                                            ("attn.to_qkv", block.attn, "w8a8_qkv", "to_qkv"),
+                                            ("attn.to_out", block.attn, "w8a8_out", "to_out")):
+                if path not in targets:
+                    if owner.__dict__.get(attr) is not None and getattr(owner, name).weight.size == 0:
+                        raise RuntimeError("decoder float weights were dropped; reload the VAE to change W8A8 mode")
+                    owner.__dict__.pop(attr, None)
+                    continue
+                if owner.__dict__.get(attr) is not None:
+                    continue
+                linear = getattr(owner, name)
+                if linear.weight.size == 0:
+                    raise RuntimeError("decoder float weights were dropped; reload the VAE to change W8A8 mode")
+                codes, scale, hb = w8.convert_weight(linear.weight)
+                bias = linear.bias if "bias" in linear else None
+                proj = w8.W8A8Projection(codes, scale, hb, bias)
+                mx.eval(proj.codes, proj.scale)
+                object.__setattr__(owner, attr, proj)
+                if drop_float:
+                    linear.weight = mx.zeros((0,), dtype=linear.weight.dtype)
+        self.decoder_w8a8 = mode
+        return time.perf_counter() - started
 
     def set_fast_qk_norm(self, enabled: bool) -> None:
         """Select the decoder's Q/K RMSNorm kernel (see :class:`ViTAttention`); off is the reference."""
@@ -649,6 +753,8 @@ class VideoVAE(nn.Module):
         y_idx, y_len, y_ov = self._split_tiles(h, self.tile_sample_min_height, height_overlap, tight=tight_tiles)
         x_idx, x_len, x_ov = self._split_tiles(w, self.tile_sample_min_width, width_overlap, tight=tight_tiles)
 
+        if self.batch_tiles > 1 and z.shape[0] == 1:
+            return self._decode_clip_batched(z, y_idx, y_len, y_ov, x_idx, x_len, x_ov)
         rows = []
         for i_pos, i_len in zip(y_idx, y_len):
             row = []
@@ -664,6 +770,27 @@ class VideoVAE(nn.Module):
                 mx.eval(decoded)
                 row.append(decoded)
             rows.append(row)
+        return self._stitch_tiles(rows, y_ov, x_ov, 2, 3)
+
+    def _decode_clip_batched(self, z, y_idx, y_len, y_ov, x_idx, x_len, x_ov) -> mx.array:
+        """As the tiled loop in :meth:`_decode_clip`, but ``batch_tiles`` tiles per decoder pass."""
+        ratio = self.config.spatial_compression_ratio
+        coords = [(i, j) for i in range(len(y_idx)) for j in range(len(x_idx))]
+        tiles = [
+            z[:, :, y_idx[i] // ratio : (y_idx[i] + y_len[i]) // ratio,
+              x_idx[j] // ratio : (x_idx[j] + x_len[j]) // ratio, :]
+            for i, j in coords
+        ]
+        decoded_tiles = {}
+        n = self.batch_tiles
+        for start in range(0, len(tiles), n):
+            group = tiles[start : start + n]
+            batch = mx.concatenate(group, axis=0) if len(group) > 1 else group[0]
+            decoded = self.decoder(self.post_quant_conv(batch))
+            mx.eval(decoded)
+            for k, coord in enumerate(coords[start : start + n]):
+                decoded_tiles[coord] = decoded[k : k + 1]
+        rows = [[decoded_tiles[(i, j)] for j in range(len(x_idx))] for i in range(len(y_idx))]
         return self._stitch_tiles(rows, y_ov, x_ov, 2, 3)
 
     # -- public API (channels-first, matching the reference) --------------------------------

@@ -213,6 +213,9 @@ class MiniMaxH3Pipeline:
         self._video_vae_decode_overlap = None
         self._video_vae_tight_tiles = False
         self._video_vae_decoder_path: Path | None = None
+        self._video_vae_w8a8 = "off"
+        self._video_vae_batch_tiles = 1
+        self._dump_video_latent: Path | None = None
         self._audio_loudness_lufs: float | None = None
         self._audio_true_peak_db = -1.0
 
@@ -250,6 +253,9 @@ class MiniMaxH3Pipeline:
         vision_encoder_dir: str | Path | None = None,
         verbose: bool = True,
         video_vae_tight_tiles: bool = False,
+        video_vae_w8a8: str = "off",
+        video_vae_batch_tiles: int = 1,
+        dump_video_latent: str | Path | None = None,
     ) -> "MiniMaxH3Pipeline":
         """Load a released ``FL2VA/`` (or ``Ref2VA/``) directory.
 
@@ -319,6 +325,9 @@ class MiniMaxH3Pipeline:
             pipeline._video_vae_rope_cache = bool(video_vae_rope_cache)
             pipeline._video_vae_decode_overlap = video_vae_decode_overlap
             pipeline._video_vae_tight_tiles = bool(video_vae_tight_tiles)
+            pipeline._video_vae_w8a8 = str(video_vae_w8a8)
+            pipeline._video_vae_batch_tiles = int(video_vae_batch_tiles)
+            pipeline._dump_video_latent = Path(dump_video_latent) if dump_video_latent else None
             pipeline._video_vae_decoder_path = Path(video_vae_decoder) if video_vae_decoder else None
             pipeline._audio_loudness_lufs = audio_loudness_lufs
             pipeline._audio_true_peak_db = float(audio_true_peak_db)
@@ -393,6 +402,9 @@ class MiniMaxH3Pipeline:
         pipeline._video_vae_rope_cache = bool(video_vae_rope_cache)
         pipeline._video_vae_decode_overlap = video_vae_decode_overlap
         pipeline._video_vae_tight_tiles = bool(video_vae_tight_tiles)
+        pipeline._video_vae_w8a8 = str(video_vae_w8a8)
+        pipeline._video_vae_batch_tiles = int(video_vae_batch_tiles)
+        pipeline._dump_video_latent = Path(dump_video_latent) if dump_video_latent else None
         pipeline._video_vae_decoder_path = decoder_path
         pipeline._audio_loudness_lufs = audio_loudness_lufs
         pipeline._audio_true_peak_db = float(audio_true_peak_db)
@@ -1519,10 +1531,20 @@ class MiniMaxH3Pipeline:
         mean = mx.array(np.array(cfg.latents_mean, np.float32)).reshape(1, -1, 1, 1, 1)
         std = mx.array(np.array(cfg.latents_std, np.float32)).reshape(1, -1, 1, 1, 1)
         latents = latents * std + mean
+        if self._dump_video_latent is not None:
+            # opt-in: the exact VAE-space latent handed to the decoder, for off-device decode A/B
+            self._dump_video_latent.parent.mkdir(parents=True, exist_ok=True)
+            np.save(self._dump_video_latent, np.array(latents.astype(mx.float32)))
 
         from .video_vae import decode_buffer_cache, decoder_rope_cache
 
         self.video_vae.set_fast_qk_norm(self._video_vae_fast_qk_norm)
+        if hasattr(self.video_vae, "set_decode_batch_tiles"):
+            self.video_vae.set_decode_batch_tiles(self._video_vae_batch_tiles)
+        if self._video_vae_w8a8 != "off":
+            # converts once per loaded VAE; the low-memory route reloads it per generation, so the
+            # float copies of converted projections are freed right away
+            self.video_vae.set_decoder_w8a8(self._video_vae_w8a8, drop_float=self._low_memory)
         # Only the tile decodes run with the buffer cache: the lazily stitched frames are evaluated
         # by np.array below, after it has been emptied, so the final assembly peaks as before.
         with decode_buffer_cache(self._video_vae_cache_mb), decoder_rope_cache(self._video_vae_rope_cache):
