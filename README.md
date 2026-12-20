@@ -1,12 +1,42 @@
-# Run Full-Precision MiniMax-H3 Locally on a MacBook
+# MiniMax-H3 on a Mac: full precision on a 24 GB MacBook, and a two-step fast path on a 24 GB Apple M6
 
-[中文](README.md) | [English](README_EN.md)
+English | [繁體中文](README.zh-TW.md) | [简体中文](README.zh-CN.md)
 
-> **Most of the code adaptation, experiment execution, performance validation, and documentation in this repository were completed autonomously by [Argus](https://github.com/lbx154/Argus), building on community contributions with very little human involvement in the loop.**
+> This is a fork of [Argus-AiTeam/minimax-h3-mac](https://github.com/Argus-AiTeam/minimax-h3-mac) (Apache-2.0).
+> The upstream project, built largely by the [Argus](https://github.com/lbx154/Argus) agent, runs MiniMax-H3 on Apple
+> Silicon with MLX weight streaming. This fork adds every mode on a 24 GB Apple M6 Mac mini and an opt-in two-step
+> fast path (branch `mac-m6`). Everything below the fast-path section is the upstream guide, kept up to date.
 
-> **We strongly encourage everyone to try [Argus](https://github.com/lbx154/Argus): let the agent read the codebase, modify the project, run long experiments, analyze results, and iterate continuously. Stars, trials, and contributions are welcome.**
+## New: {{CLAIM_FOX_SPEEDUP}}x faster on a 24 GB Apple M6 (fast path, opt-in)
 
-> **This repository is continuously maintained by Argus Agent / Argus-AiTeam, with ongoing work on MiniMax-H3 inference speed, memory efficiency, stability, and generation quality on Apple Silicon Macs.**
+![Fox: stock vs fast path, run one after the other](docs/img/m6-fox-stock-vs-fast.webp)
+
+<sub>AI-generated with MiniMax H3. Same prompt and seed. The two runs were made one after the other on the same
+machine, not at the same time. Each timer replays that run's measured wall clock at 40x speed.</sub>
+
+On a Mac mini with an Apple M6 and 24 GB, an 864x480, 5-second clip with stereo audio takes **{{CLAIM_FOX_MEDIAN}} s
+instead of {{CTRL_FOX_MEDIAN}} s** for the fox prompt and **{{CLAIM_SPEECH_MEDIAN}} s instead of
+{{CTRL_SPEECH_MEDIAN}} s** for a speech prompt. Each figure is the median of {{CLAIM_FOX_N}} interleaved runs per
+prompt. Peak memory falls from 8.5 GB to 6.1 GB.
+
+![Wall clock: stock vs earlier fast path vs fast path](docs/img/perf-walltime.svg)
+
+What makes it fast. Every item is a command-line switch and off by default:
+
+- **Two-step pDMD sampling** instead of the 4-step Turbo-v4 LoRA. The first forward runs on a 448x256 draft canvas
+  and is upsampled. The DiT uses W8A8 weights (int8 weights and activations, Hadamard-rotated).
+- **One extra audio-only step** (`--audio-extra-steps 1 --audio-extra-context none`, about 5 s). It closes the
+  audio gap of two-step sampling: speech DNSMOS SIG goes from 2.58 to 3.55, against 3.30 for the stock 4-step
+  output, and lip sync by SyncNet is unchanged.
+- **Bit-identical speedups**, whose output is md5-identical: a faster text-encoder stream, an AdaLN disk cache, five
+  LoRA-aware fused Metal kernels, W8A8 next-block prefetch, and a decoder-only VAE load with a parameter cache.
+- **An int8 video VAE decoder** (`--video-vae-w8a8 all`): -8.1 s, PSNR 41.3 dB against bf16.
+
+![Audio quality: DNSMOS SIG and OVRL](docs/img/perf-audio.svg)
+
+The full preset command, the weights (official links only), the per-switch A/B, the stage breakdown, the quality
+method and the limits are in **[docs/performance.en.md](docs/performance.en.md)**. All of it was measured on one
+device with one seed for timing; the stock path is unchanged.
 
 > **No cloud GPU and no 80 GB discrete VRAM required.** With MLX weight streaming, this project runs the original MiniMax-H3 BF16 DiT and BF16 text encoder on a **24 GB Apple M4 Pro MacBook Pro**, producing 1344×768 video with stereo audio entirely on-device.
 
@@ -474,3 +504,18 @@ Powered by MiniMax H3.
 - “full BF16” means inference uses the original upstream BF16 DiT/text-encoder weights and the complete H3 computation path. It does not alter or bypass the architecture defined by the upstream model.
 
 **A 24 GB MacBook Pro can now run MiniMax-H3 locally, end to end.**
+
+---
+
+# License
+
+- **Code:** Apache-2.0, see [LICENSE](LICENSE). The upstream code is by Argus-AiTeam and its contributors; files
+  changed in this fork carry that in their git history.
+- **Model weights:** this repository contains no weights; every link points to the official source. MiniMax-H3 and
+  everything derived from it (the INT8 DiT, the Turbo and pDMD LoRAs, the W8A8 store you build) are under the
+  [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE). That licence
+  applies only in its "Applicable Territory", which excludes the European Union, the United Kingdom, the Republic of
+  Korea and the United States of America. It includes an Acceptable Use Policy. Read it before downloading.
+- **Outputs:** the Acceptable Use Policy requires clearly and prominently disclosing machine-generated content shared
+  in public. Every clip and frame in this repository is AI-generated with MiniMax H3.
+- See [NOTICE](NOTICE) for the required notice and attribution.
