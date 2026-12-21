@@ -4,19 +4,24 @@
 
 > 本仓库是 [Argus-AiTeam/minimax-h3-mac](https://github.com/Argus-AiTeam/minimax-h3-mac)（Apache-2.0）的 fork。
 > 上游项目主要由 [Argus](https://github.com/lbx154/Argus) Agent 完成，通过 MLX 权重流式加载在 Apple Silicon 上运行
-> MiniMax-H3。这个 fork 让所有模式都能在 24GB 的 Apple M6 Mac mini 上运行，并加入一条需手动开启的两步快速路径
-> （`mac-m6` 分支）。快速路径一节之后的内容是上游指南，并保持更新。
+> MiniMax-H3。这个 fork 让所有模式都能在 24GB 的 Apple M6 Mac mini 上运行，并加入需手动开启的两步快速路径、配音、
+> 对口型和 P-Image-OSS 图片（`mac-m6` 分支）。这些章节之后的内容是上游指南，并保持更新。
 
-## 新增：24GB Apple M6 上快 3.91x（快速路径，需手动开启）
+## 新增：24GB Apple M6 上快 4.8x（快速路径，需手动开启）
 
 ![狐狸：原版与快速路径，先后运行](docs/img/m6-fox-stock-vs-fast.webp)
 
 <sub>由 MiniMax H3 AI 生成。提示词和种子相同。两次运行在同一台机器上先后进行，并非同时运行。
-每个计时器以 40 倍速回放该次运行实测的耗时。</sub>
+每个计时器以 40 倍速回放该次运行实测的耗时（第一次结论的那两次运行，2026-12-20）。</sub>
 
-在一台 Apple M6、24GB 内存的 Mac mini 上，生成一段 864x480、5 秒、带立体声音频的视频：狐狸提示词用时
-**113.2 s，而不是 443.1 s**；语音提示词用时 **113.0 s，而不是
-443.9 s**。每个数字都是每个提示词 3 次交替运行的中位数（缓存命中，且与生产工具一样开着剖析器；不开剖析的检查为 3.75x；同一预设的第一次运行要构建缓存，约 118 秒）。峰值内存从 7.9-8.5 GB 降到 6.1 GB。
+在一台 Apple M6、24GB 内存的 Mac mini 上，生成一段 864x480、5 秒、带立体声音频的视频：狐狸提示词用时 **91.5 s，
+而不是 441.3 s：4.82x**。这是同一会话的对照（2026-12-21）：原版命令与快速路径交替运行，各 3 次，用
+`/usr/bin/time`（real）计时引擎命令，两边都像生产工具一样开着剖析器，每组重复运行的输出都相同（md5）。这里的快速
+路径是 skill 实际运行的命令：下面的两步预设加上 `--dit-cache-mb 6144`、`--video-vae-w8a8 fused` 和
+`--w8a8-tile 128/64/4/2`，引擎已包含预取重叠的修复（不加 tile 为 94.3 s，4.68x）。它的 6 GB 缓冲缓存让峰值内存升到约 10 GB（不用它为 6.1 GB；原版命令 7.9-8.5 GB）。
+
+第一次结论（2026-12-20）没有这两个参数：狐狸提示词 113.2 s 对 443.1 s（3.91x），语音提示词 113.0 s 对 443.9 s
+（3.93x），各 3 次交替运行；当时冷启动的第一次运行约 118 秒，不开剖析的检查为 3.75x。
 
 ![耗时：原版、早期快速路径与快速路径](docs/img/perf-walltime.svg)
 
@@ -36,6 +41,53 @@
 完整的预设命令、权重（只给官方链接）、逐个开关的 A/B、阶段耗时拆分、质量评判方法和局限，见
 **[docs/performance.zh-CN.md](docs/performance.zh-CN.md)**。全部结果都在一台设备上测得，计时只用一个种子；
 原版路径保持不变。
+
+## 新增：配音、对口型和图片（需手动开启）
+
+原样命令行无法表达的三类任务。每个开关默认关闭，不用这些开关的命令运行的仍是原来的代码（原版视频的 md5 不变）。时间是
+引擎进程的墙钟时间，缓存已预热，除注明外为 3 次运行的中位数；任务调度器在此之上还会加上自己的进程启动与检查时间。
+
+![两台 Mac 上的配音、录音驱动的视频与图片](docs/img/perf-jobs.svg)
+
+### 配音
+
+`--audio-only` 只生成 Ref2VA 视频的声音，画面为 32x32，输出 WAV。单独使用 `--ref-audio` 时，可用最多三段参考录音的
+音色。使用 4-bit 的 Ref2VA DiT（由 `scripts/build_stream_quant.py` 逐个分片构建）并让其 block 常驻内存
+（`--dit-resident-gb`），一句 5.1 秒的台词在 **24 GB 的 M6 上需 15.45 秒**（原样命令 64.3-64.7 秒；峰值约 12.7 GB），
+**在 M5 Ultra 上需 6.1 秒**（原样命令 32.4 秒）。在四种音色上，4-bit DiT 的得分与 BF16 相当（字错误率 0，DNSMOS SIG
+均值 3.26 对 3.27），但音色略有变化（与同一种子下 BF16 台词的说话人相似度为 0.91，一句台词）。`scripts/generate_worker.py`
+在一个进程里运行多句台词：五句一批在 M5 Ultra 上少用 14 % 的时间，每个 WAV 都与单独运行的结果完全相同。
+
+### 对口型（录音驱动的视频）
+
+`--drive-audio FILE` 把一段录音（说话或唱歌）锁定在视频自己的音频行里：这些行在每次前向时都是干净的、从不参与去噪
+步进，mp4 的声音就是这段录音本身（相关系数 0.99998）。画面则随录音生成。每段锁定的视频 SyncNet 偏移都是 0；在全部
+五组纯文本对照中，它的得分都高于“未锁定的对照画面再混入录音”的结果（置信度 5.81-5.98 对 4.74-5.48）。一段 5 秒
+480x864 的视频，用 W8A8 的 Ref2VA DiT **在 M6 上需 276.8 秒**（BF16 为 404.9 秒；各一次），**在 M5 Ultra 上需 53.7-56.7 秒**
+（BF16 常驻为 62.8 秒）。W8A8 DiT 在同一种子下给出另一段视频，得分相近（SyncNet：M5 Ultra 上四段视频 4.89 对 5.10，
+M6 上 6.33 对 6.05；清晰度相当）。
+
+### 用 P-Image-OSS 生成图片
+
+`python -m minimax_h3_mlx.image_cli` 在本引擎上运行 Pruna AI 的 [P-Image-OSS](https://huggingface.co/PrunaAI/P-Image-OSS)
+（基于 MiniMax-H3 的图片模型）：文生图，以及用 1 到 8 张输入图片做编辑。1024x1024 的图片 **在 M6 上需 27.4 秒**，
+**在 M5 Ultra 上需 6.1 秒**；2048x2048 分别需 **79.8 秒** 和 **17.4 秒**（合并后的 W8A8 权重目录）。在同一台
+M5 Ultra 上，PyTorch（MPS，BF16）上的 diffusers 生成一张 1K 图片需 5.6-5.9 秒（另加 17.7 秒加载），一张 2K 图片
+需 22.3 秒。`--batch` 在一个进程里运行多张图片（批中一张 1K 图片：3.7 秒），每个 PNG 都与单独运行的结果逐字节相同。
+
+![P-Image-OSS：文生图与改图](docs/img/p-image-samples.jpg)
+
+<sub>由 P-Image-OSS 在本引擎上 AI 生成：雪地里的狐狸（文生图）、同一只狐狸围上红围巾（改图）、戴上第 4 张的帽子（两张图的改图），以及那顶帽子（文生图）。</sub>
+
+权重（只附官方链接；本仓库不镜像任何权重）：
+
+| 任务 | 权重 | 许可证 |
+|---|---|---|
+| 配音、对口型 | MiniMax-H3 Ref2VA transformer（[MiniMaxAI/MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3)）与 Ref2V Turbo 4-step LoRA（[Comfy-Org/MiniMax-H3](https://huggingface.co/Comfy-Org/MiniMax-H3)，用 `scripts/convert_comfy_lora_to_mlx.py` 转换）；自己用 `scripts/build_stream_quant.py` 构建的 4-bit 权重目录（约 25 GB），或用 `scripts/convert_int8_w8a8.py` 构建的 W8A8 权重目录（约 18 GB） | MiniMax H3 Community License |
+| 图片 | [PrunaAI/P-Image-OSS](https://huggingface.co/PrunaAI/P-Image-OSS) 及其 LoRA（[PrunaAI/P-Image-OSS-Comfy](https://huggingface.co/PrunaAI/P-Image-OSS-Comfy)），版本固定在 `minimax_h3_mlx/p_image_assets.json` 中，用 `scripts/fetch_p_image.py` 下载（约 15 GB）；可选：用 `scripts/build_p_image_w8a8.py` 构建合并后的 W8A8 权重目录 | MiniMax H3 Community License；文本编码器中 Qwen3-VL-4B 的部分为 Apache-2.0 |
+
+开关、做法、质量检查与全部测量：[docs/audio-jobs.md](docs/audio-jobs.md)、[docs/p-image.md](docs/p-image.md)（英文），
+以及性能页 [docs/performance.zh-CN.md](docs/performance.zh-CN.md)。
 
 > **不用云端 GPU，不用 80GB 显存。** 这个项目让一台 **24GB 内存的 Apple M4 Pro MacBook Pro**，通过 MLX 流式加载，直接运行 MiniMax-H3 原始 BF16 DiT、原始 BF16 Text Encoder，并生成带立体声音频的 1344×768 视频。
 
@@ -59,8 +111,6 @@
 ![M6 上各模式的耗时与峰值内存](docs/img/m6-24gb-modes.svg)
 
 实测数据、参数与每项修复：[docs/apple-m6-24gb.md](docs/apple-m6-24gb.md)（英文）。
-
-**配音与锁音**（开关可选）：32x32 画面只出声音的一句 5.1 秒台词，可用参考录音的音色；24 GB 的 M6 需要 15.5 秒（原样命令 64.3 秒），M5 Ultra 6.1 秒。以及声音就是给定录音、画面跟着它生成的视频（SyncNet 偏移 0）。开关、做法、时间与质量检查：[docs/audio-jobs.md](docs/audio-jobs.md)（英文）。
 
 ## 已经真实跑通
 
@@ -484,6 +534,9 @@ python scripts/convert_turbo_lora_to_mlx.py \
 - LightX2V Turbo v1.0 768p：<https://huggingface.co/lightx2v/Minimax-h3-Turbo>
 - Larry Turbo LoRA 原始发布：<https://huggingface.co/larryvrh/MiniMax-H3-Turbo-Lora>
 - pDMD 2-NFE LoRA（快速路径）：<https://huggingface.co/pdmd2026/pdmd_2NFE_lora>
+- Comfy-Org Ref2V Turbo 4-step LoRA（配音、对口型）：<https://huggingface.co/Comfy-Org/MiniMax-H3>
+- Pruna AI 的 P-Image-OSS（图片）：<https://huggingface.co/PrunaAI/P-Image-OSS>，LoRA <https://huggingface.co/PrunaAI/P-Image-OSS-Comfy>
+- Qwen3-VL-4B（P-Image-OSS 文本编码器的基础）：<https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct>
 
 ---
 
@@ -495,6 +548,9 @@ python scripts/convert_turbo_lora_to_mlx.py \
 - **Argus-AiTeam**：本仓库维护与 Apple Silicon 持续优化：<https://github.com/Argus-AiTeam/minimax-h3-mac>
 - **MiniMaxAI**：MiniMax-H3 模型、架构及官方基础权重：<https://huggingface.co/MiniMaxAI/MiniMax-H3>
 - **PipeNetwork**：MiniMax-H3 的早期 MLX 移植与社区基础实现，为本仓库的 Mac 本地化工作提供了重要基础：<https://github.com/PipeNetwork/minimax-h3-mlx>
+- **Pruna AI**：图片路径运行的图片模型 P-Image-OSS：<https://huggingface.co/PrunaAI/P-Image-OSS>
+- **Comfy-Org**：配音与录音驱动的视频所用的 Ref2V Turbo LoRA：<https://huggingface.co/Comfy-Org/MiniMax-H3>
+- **Hugging Face diffusers**（P-Image-OSS 参考管线）与 **mlx-vlm**（MLX 上的 Qwen3-VL 文本编码器）。
 
 Powered by MiniMax H3.
 
@@ -517,8 +573,9 @@ Powered by MiniMax H3.
   每个文件都列在 [MODIFICATIONS.md](MODIFICATIONS.md) 中。
 - **模型权重：** 本仓库不包含任何权重，所有链接都指向官方来源。MiniMax-H3 受 [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)
   约束；该许可证所定义的“Model Derivatives”（例如 INT8 DiT、Turbo 与 pDMD LoRA、你自己构建的 W8A8 权重目录）同样
-  受其约束，并另受各自的许可证约束（例如 pDMD LoRA 标注为 Apache-2.0）。该许可证只在其“Applicable Territory”（适用地区）内有效，适用地区不包括欧盟、英国、大韩民国和美利坚合众国。
+  受其约束，并另受各自的许可证约束（例如 pDMD LoRA 标注为 Apache-2.0）。Pruna AI 的 P-Image-OSS 与 Comfy-Org 的
+  Ref2V Turbo LoRA 同样采用 MiniMax 许可证；P-Image-OSS 的文本编码器也基于 Qwen3-VL-4B，其中这部分为 Apache-2.0。该许可证只在其“Applicable Territory”（适用地区）内有效，适用地区不包括欧盟、英国、大韩民国和美利坚合众国。
   许可证中包含可接受使用政策（Acceptable Use Policy）。下载前请先阅读。
 - **生成内容：** 可接受使用政策要求，在公开场合发布机器生成的内容时，必须清楚、显著地标明。本仓库中的每段视频和每一帧
-  都是由 MiniMax H3 AI 生成的。
+  都是由 MiniMax H3 AI 生成的，图片则由 P-Image-OSS AI 生成。
 - 必需的声明与署名见 [NOTICE](NOTICE)。
