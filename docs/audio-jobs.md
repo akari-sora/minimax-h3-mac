@@ -211,7 +211,7 @@ files are identical to the M5 Ultra build:
 |---|---:|---:|---:|
 | recording-driven clip, text only, fast VAE decode | 404.9 s | 276.8 s (SyncNet 6.33 vs 6.05) | 307 s |
 | picture + voice reference clip | 479.0 s | 388.0 s (PSNR 23.8 dB, as on the M5 Ultra) | |
-| a 5.1 s voice line, n=3 | | 24.8 s streamed, 21.1 s with 8 GB of blocks kept | 15.2 s, all blocks kept |
+| a 5.1 s voice line, n=3 | | 24.8 s streamed, 21.1 s with 8 GB of blocks kept | 15.2 s, all blocks kept (the recipe, seed 2, in this session; 15.45 s in the ladder above) |
 
 So the fastest per Mac: W8A8 for every Ref2VA clip on both, and for voice lines on the M5 Ultra; the 4-bit DiT for
 voice lines on the 24 GB Mac, where only it stays resident. Several voice lines in one process save 4 % on the M6
