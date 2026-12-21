@@ -184,6 +184,38 @@ The 4-bit DiT gives the fastest M6 clip and keeps lip sync, but it is a differen
 (on the M5 Ultra it is no faster than resident BF16). It was
 not compared side by side for picture quality, so it is not a default.
 
+## A W8A8 Ref2VA DiT
+
+`scripts/convert_int8_w8a8.py --transformer <BF16 Ref2VA transformer> --out <dir>` builds the W8A8 projections that
+`--w8a8-weights` takes (int8 weights after a block-Hadamard rotation, int8 activations per token at run time; no
+calibration step). From the BF16 Ref2VA DiT: 44 s, 8.7 GB peak, 18 GB on disk. With `--dit-resident-gb` the kept
+blocks keep their W8A8 projections (fixed with this change: before, the second forward failed). M5 Ultra, against
+BF16 at the same prompt and seed, and the 4-bit build for scale:
+
+| | BF16 | W8A8 | 4-bit |
+|---|---|---|---|
+| recording-driven clip, 4 clips: SyncNet confidence (mean) | 5.10 | 4.89 | 4.66 |
+| same: sharpness, variance of the Laplacian | 231 / 201 / 73 / 116 | 223 / 215 / 75 / 114 | 182 / 168 / 86 / 88 |
+| same: PSNR / SSIM to the BF16 clip | | 24.3-31.9 dB / 0.74-0.94 | 20.5-21.8 dB / 0.61-0.78 |
+| same: wall clock, resident, fast VAE decode | 63.1-65.4 s, 48 GB | 53.7-56.7 s, 29 GB | 63.3-67.4 s, 19 GB |
+| picture + voice reference clip, streamed: wall clock / SyncNet | 136.2 s / 7.09 | 124.7 s / 7.07 (PSNR 23.8 dB) | |
+| voice lines: CER / DNSMOS SIG (4 lines, seed 3) | 0 / 3.20 | 0 / 3.33 | 0 / 3.29 |
+| voice lines: speaker similarity to the BF16 line | 1 | 0.990 | 0.935 |
+| a 5.1 s voice line, resident, n=3 | 7.25 s, 41 GB | 6.04 s, 22 GB | 6.1 s, 12 GB |
+
+On the M6 24 GB (blocks streamed, the 18 GB store does not stay resident), same prompt and seed; the M6 build's block
+files are identical to the M5 Ultra build:
+
+| | BF16 | W8A8 | 4-bit |
+|---|---:|---:|---:|
+| recording-driven clip, text only, fast VAE decode | 404.9 s | 276.8 s (SyncNet 6.33 vs 6.05) | 307 s |
+| picture + voice reference clip | 479.0 s | 388.0 s (PSNR 23.8 dB, as on the M5 Ultra) | |
+| a 5.1 s voice line, n=3 | | 24.8 s streamed, 21.1 s with 8 GB of blocks kept | 15.2 s, all blocks kept |
+
+So the fastest per Mac: W8A8 for every Ref2VA clip on both, and for voice lines on the M5 Ultra; the 4-bit DiT for
+voice lines on the 24 GB Mac, where only it stays resident. Several voice lines in one process save 4 % on the M6
+(123.0 s against 128.6 s for the batch of five above; every WAV the same file as on the M5 Ultra).
+
 ## Known limitations
 
 - **A voice line given much more time than its text needs fills the gap with invented speech.** A 47-character,
