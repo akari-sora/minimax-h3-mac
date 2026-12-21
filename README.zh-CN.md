@@ -7,8 +7,8 @@
 
 节点本身很薄：每个节点为 [h3-colab-skill](https://github.com/akari-sora/h3-colab-skill) 的 Mac 执行器
 （`h3mac.sh`）写一个任务，再把成品交回为 ComfyUI 的 VIDEO、AUDIO 或 IMAGE。规划全部由 skill 完成：选哪种任务、尺寸、
-两步快速路径和每一个引擎开关，所以节点的速度和 skill 的命令行一样。这个节点包通过 skill 锁定[引擎 v0.1.0](https://github.com/akari-sora/minimax-h3-mac/tree/v0.1.0)。
-合并录音时可能丢失视频的最后一帧，节点包尚未包含引擎 v0.2.0 对这个问题的修复。
+两步快速路径和每一个引擎开关，所以节点的速度和 skill 的命令行一样。这个节点包通过 skill 锁定[引擎 v0.2.0](https://github.com/akari-sora/minimax-h3-mac/tree/v0.2.0)。
+录音因采样取整而略短时，合并音视频也会保留最后一帧。
 
 ## 节点
 
@@ -32,7 +32,7 @@
 - **对口型**：成品使用你的录音。引擎会对齐可用帧数，结尾可能多出一小段静音。ref 模式要在提示词里点名每张图（`<Picture 1>` 或
   `@圖片1`），没点名的图不会被使用。
 - **提示词**：按 skill 的提示词指南写（`skill/references/prompt-guide.md`，也可看
-  [GitHub 上锁定的 commit](https://github.com/akari-sora/h3-colab-skill/blob/0994280913b01f9741a0a49e89ea40780ae07d7a/h3-multimodal-colab/references/prompt-guide.md)）。
+  [GitHub 上锁定的 commit](https://github.com/akari-sora/h3-colab-skill/blob/be12f6c33799fa702e1b2008ad525e6d05a2fef2/h3-multimodal-colab/references/prompt-guide.md)）。
   图片写成 `<Picture 1>` 或 `@圖片1`（同一段提示词只用一种），录音写成 `<Audio 1>`。生图节点修改的是提示词第一个点名的图。
 
 示例工作流（在 `example_workflows/`，ComfyUI 的模板浏览器里也会列在这个节点包下面）：

@@ -9,8 +9,8 @@ PyTorch.
 The nodes are thin. Each one writes a job for the [h3-colab-skill](https://github.com/akari-sora/h3-colab-skill)
 Mac runner (`h3mac.sh`) and returns its output as a ComfyUI VIDEO, AUDIO or IMAGE. The skill does all the planning.
 That covers task choice, sizes, the two-step fast path and every engine switch, so the nodes get the same speed as
-the skill's command line. This pack pins [engine v0.1.0](https://github.com/akari-sora/minimax-h3-mac/tree/v0.1.0) through the skill.
-It does not include the v0.2.0 fix for a missing final video frame when mixing in a recording.
+the skill's command line. This pack pins [engine v0.2.0](https://github.com/akari-sora/minimax-h3-mac/tree/v0.2.0) through the skill.
+It includes the fix for the final video frame when the recording ends a fraction of a sample early.
 
 ## Nodes
 
@@ -36,7 +36,7 @@ It does not include the v0.2.0 fix for a missing final video frame when mixing i
 - **Lip-sync.** The clip uses your recording. The frame grid can extend the clip and add silence at the end. In ref mode, name each
   picture in the prompt (`<Picture 1>` or `@圖片1`); pictures the prompt does not name are not used.
 - **Prompts.** Write prompts the way the skill's prompt guide shows (`skill/references/prompt-guide.md`, also
-  [on GitHub at the pinned commit](https://github.com/akari-sora/h3-colab-skill/blob/0994280913b01f9741a0a49e89ea40780ae07d7a/h3-multimodal-colab/references/prompt-guide.md)).
+  [on GitHub at the pinned commit](https://github.com/akari-sora/h3-colab-skill/blob/be12f6c33799fa702e1b2008ad525e6d05a2fef2/h3-multimodal-colab/references/prompt-guide.md)).
   Pictures are named `<Picture 1>` or `@圖片1` (one style per prompt), and the recording `<Audio 1>`. The image
   node edits the first picture the prompt names.
 
