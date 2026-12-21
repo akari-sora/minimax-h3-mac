@@ -1,5 +1,10 @@
 """Generate a MiniMax-H3 clip on Apple Silicon.
 
+The published fast command in one flag (864x480, 5 s, model folders under ./models as in docs/install.md;
+--print-argv shows the full command it runs)::
+
+    minimax-h3-generate "a red fox leaps over a mossy log" --preset fast-24gb --output fox.mp4
+
 Release-facing examples::
 
     ./.venv/bin/python scripts/generate.py "a red fox leaps over a mossy log" \
@@ -8,7 +13,7 @@ Release-facing examples::
         --text-encoder models/MiniMax-H3/FL2VA/text_encoder \
         --profile balanced --resolution 960x544 --output fox.mp4
 
-Read the performance section of the README first: a step at the released 768-pixel canvas is ~8.8
+Read docs/performance.en.md first: a step at the released 768-pixel canvas is ~8.8
 minutes for a 5 s clip and ~1 hour for 15 s on an M3 Ultra, because MiniMax has not released its
 sparse-attention implementation. `--height/--width` shrink the canvas for wiring checks, but H3 was
 trained for a 768 short edge and anything else is off-distribution.
@@ -19,10 +24,13 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shlex
 import sys
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Mapping, Sequence
+
+from minimax_h3_mlx import cli_presets
 
 CHECKPOINT_ENV_VAR = "MINIMAX_H3_CHECKPOINT"
 TRANSFORMER_ENV_VAR = "MINIMAX_H3_TRANSFORMER"
@@ -157,6 +165,30 @@ def build_parser() -> argparse.ArgumentParser:
         choices=sorted(PROFILE_PRESETS),
         default="balanced",
         help="release invocation preset; explicit low-level flags override preset defaults",
+    )
+    # --p and --pr were unique abbreviations of --profile until --preset and --print-argv existed; these hidden
+    # spellings keep them working (a default of SUPPRESS leaves --profile's own default in charge).
+    parser.add_argument(
+        "--p", "--pr", dest="profile", choices=sorted(PROFILE_PRESETS), default=argparse.SUPPRESS, help=argparse.SUPPRESS
+    )
+    parser.add_argument("--preset", choices=sorted(cli_presets.PRESETS), default=None, help=cli_presets.PRESET_HELP)
+    parser.add_argument(
+        "--models-dir",
+        default=None,
+        metavar="DIR",
+        help=f"with --preset: the folder holding the model folders, laid out as in docs/install.md "
+        f"(default: {cli_presets.DEFAULT_MODELS_DIR}, relative to the current folder)",
+    )
+    parser.add_argument(
+        "--print-argv",
+        action="store_true",
+        help="print the full command after --preset and the environment are applied, plus (with --preset) the "
+        "version, seed, missing model files and a disk estimate, then exit without generating",
+    )
+    parser.add_argument(
+        "--print-argv-json",
+        action="store_true",
+        help="--print-argv as one JSON object on stdout (argv list, command, version, seed, missing files, disk)",
     )
     parser.add_argument(
         "-c",
@@ -669,9 +701,177 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def parse_args(argv: Sequence[str] | None = None, *, env: Mapping[str, str] | None = None) -> argparse.Namespace:
+ENV_FOR_DEST = {
+    "checkpoint": CHECKPOINT_ENV_VAR,
+    "transformer": TRANSFORMER_ENV_VAR,
+    "text_encoder": TEXT_ENCODER_ENV_VAR,
+    "turbo_lora": TURBO_LORA_ENV_VAR,
+}
+_META_DESTS = frozenset({"preset", "models_dir", "print_argv", "print_argv_json"})
+
+
+@dataclass
+class ResolvedCommand:
+    """The command that runs once --preset and the environment are applied (what --print-argv shows)."""
+
+    argv: list[str]
+    preset: str | None = None
+    models_dir: str | None = None
+    replaced: list[str] = field(default_factory=list)  # preset flags your own flags replaced
+    from_env: dict[str, str] = field(default_factory=dict)  # flag -> environment variable it came from
+
+    @property
+    def command(self) -> str:
+        return shlex.join(["minimax-h3-generate", *self.argv])
+
+
+def _explicit_dests(parser: argparse.ArgumentParser, tokens: list[str]) -> set[str]:
+    """Destinations the command line sets itself: parse again with every default suppressed."""
+
+    for action in parser._actions:
+        if action.dest != "help":
+            action.default = argparse.SUPPRESS
+    return set(vars(parser.parse_args(tokens)))
+
+
+def _drop_options(parser: argparse.ArgumentParser, tokens: list[str], dests: frozenset[str]) -> list[str]:
+    """Remove the options for ``dests`` (and their values) from ``tokens``, matching them as argparse does.
+
+    ``tokens`` already parsed cleanly, so a long token is an option exactly when it names one or is the
+    unique prefix of one (``allow_abbrev``). Everything after a bare ``--`` is positional.
+    """
+
+    by_string = {option: action for action in parser._actions for option in action.option_strings}
+    longs = [option for option in by_string if option.startswith("--")]
+    kept: list[str] = []
+    skip_value = False
+    for index, token in enumerate(tokens):
+        if skip_value:
+            skip_value = False
+            continue
+        if token == "--":
+            kept.extend(tokens[index:])
+            break
+        action = None
+        if token.startswith("--") and len(token) > 2:
+            name, sep, _ = token.partition("=")
+            action = by_string.get(token) or (by_string.get(name) if sep else None)
+            if action is None:
+                matches = [option for option in longs if option.startswith(name)]
+                action = by_string[matches[0]] if len(matches) == 1 else None
+        if action is not None and action.dest in dests:
+            skip_value = action.nargs != 0 and "=" not in token
+            continue
+        kept.append(token)
+    return kept
+
+
+def resolve_args(
+    argv: Sequence[str] | None = None, *, env: Mapping[str, str] | None = None
+) -> tuple[argparse.Namespace, ResolvedCommand | None]:
+    """Parse a command line; with --preset, expand it first. Returns the namespace and, with --preset or a
+    --print-argv flag, the resolved command (otherwise None).
+
+    Without --preset the namespace is exactly what this CLI produced before presets existed. With one, the preset's
+    flags go in front of yours and every preset flag whose setting you gave is left out, so yours win; model paths
+    from MINIMAX_H3_CHECKPOINT and friends come before the preset's. The result is parsed and checked like any
+    hand-written command.
+    """
+
+    tokens = list(sys.argv[1:] if argv is None else argv)
+    env_map = os.environ if env is None else env
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(tokens)
+    if args.print_argv and args.print_argv_json:
+        parser.error("use one of --print-argv and --print-argv-json")
+    printing = args.print_argv or args.print_argv_json
+    if args.preset is None:
+        if args.models_dir is not None:
+            parser.error("--models-dir only applies with --preset; without one, pass each model path")
+        _validate(parser, args, env_map)
+        if not printing:
+            return args, None
+        explicit = _explicit_dests(build_parser(), tokens)
+        resolved = ResolvedCommand(argv=[])
+        for dest, env_var in ENV_FOR_DEST.items():
+            if dest not in explicit and env_map.get(env_var):
+                flag = "--" + dest.replace("_", "-")
+                resolved.argv += [flag, env_map[env_var]]
+                resolved.from_env[flag] = env_var
+        resolved.argv += _drop_options(parser, tokens, _META_DESTS)
+        return args, resolved
+
+    name = args.preset
+    explicit = _explicit_dests(build_parser(), tokens)
+    models_dir = os.path.expanduser(args.models_dir) if args.models_dir else cli_presets.DEFAULT_MODELS_DIR
+    dest_of = {option: action.dest for action in parser._actions for option in action.option_strings}
+    canvas_given = bool({"resolution", "width", "height"} & explicit)
+    resolved = ResolvedCommand(argv=[], preset=name, models_dir=models_dir)
+    for flag, value in cli_presets.preset_flags(name, models_dir):
+        dest = dest_of[flag]
+        if dest in explicit or (dest == "resolution" and canvas_given):
+            resolved.replaced.append(flag)
+            continue
+        env_var = ENV_FOR_DEST.get(dest)
+        if env_var and env_map.get(env_var):
+            value = env_map[env_var]
+            resolved.from_env[flag] = env_var
+        resolved.argv += [flag] if value is None else [flag, value]
+    resolved.argv += _drop_options(parser, tokens, _META_DESTS)
+
+    print_argv, print_argv_json = args.print_argv, args.print_argv_json
+    parser = build_parser()
+    args = parser.parse_args(resolved.argv)
+    args.preset, args.models_dir = name, models_dir
+    args.print_argv, args.print_argv_json = print_argv, print_argv_json
+    _check_preset_scope(parser, args, name)
+    _validate(parser, args, env_map)
+    return args, resolved
+
+
+def _check_preset_scope(parser: argparse.ArgumentParser, args: argparse.Namespace, name: str) -> None:
+    """Refuse settings the preset was not measured with, saying how to get them instead."""
+
+    without = f"or run without --preset: take the full command from `--preset {name} --print-argv` and edit it"
+    width, height = args.resolution if args.resolution is not None else (args.width, args.height)
+    if (width, height) != cli_presets.FAST_24GB_CANVAS:
+        parser.error(
+            f"--preset {name} is measured at 864x480 only (got {width}x{height}); drop --resolution/--width/--height, "
+            f"{without} (change --draft-resolution with the canvas)"
+        )
+    frames = cli_presets.frames_for(args.duration) if args.duration > 0 else 0
+    if frames != cli_presets.FAST_24GB_FRAMES:
+        parser.error(
+            f"--preset {name} is measured for 5 s clips (124 frames); --duration {args.duration:g} gives {frames} "
+            f"frames. Drop --duration, {without}"
+        )
+    given = [flag for flag, on in (
+        ("--image", args.image), ("--ref-image", args.ref_image), ("--ref-video", args.ref_video),
+        ("--ref-audio", args.ref_audio), ("--context-video", args.context_video),
+    ) if on]
+    if given:
+        parser.error(
+            f"--preset {name} is text to video only ({', '.join(given)} given); its draft canvas does not take "
+            f"keyframes, references or a context clip. Drop {', '.join(given)}, {without} and remove "
+            "--draft-resolution, --draft-upsample and --audio-extra-*"
+        )
+    if args.drive_audio or args.audio_only:
+        flag = "--drive-audio" if args.drive_audio else "--audio-only"
+        parser.error(f"--preset {name} makes a clip with its own sound; drop {flag}, {without}")
+    if args.block_cache:
+        parser.error(
+            f"--preset {name} runs with --no-block-cache: the residual block cache approximates DiT blocks and "
+            "lowers quality. Drop --block-cache"
+        )
+
+
+def parse_args(argv: Sequence[str] | None = None, *, env: Mapping[str, str] | None = None) -> argparse.Namespace:
+    return resolve_args(argv, env=env)[0]
+
+
+def _validate(parser: argparse.ArgumentParser, args: argparse.Namespace, env: Mapping[str, str]) -> None:
+    """Fill environment and --profile defaults and check the combination (the CLI's checks before --preset)."""
+
     if args.video_vae_stage_profile and not args.forward_profile_json:
         parser.error("--video-vae-stage-profile requires --forward-profile-json")
     if args.video_vae_stage_profile and args.video_vae_w8a8 != "off":
@@ -682,7 +882,7 @@ def parse_args(argv: Sequence[str] | None = None, *, env: Mapping[str, str] | No
         value = args.video_vae_decode_overlap
         if value <= 0 or value >= 256 or value % 16:
             parser.error("--video-vae-decode-overlap must be a positive multiple of 16 below 256")
-    env_map = os.environ if env is None else env
+    env_map = env
 
     if args.checkpoint is None:
         args.checkpoint = env_map.get(CHECKPOINT_ENV_VAR)
@@ -779,7 +979,85 @@ def parse_args(argv: Sequence[str] | None = None, *, env: Mapping[str, str] | No
     for name in ("attention_qkv_tile_size", "ffn_fc2_tile_size", "attention_out_tile_size"):
         if getattr(args, name) <= 0:
             parser.error(f"--{name.replace('_', '-')} must be positive")
-    return args
+
+
+def report_resolved(
+    args: argparse.Namespace, resolved: ResolvedCommand, *, env: Mapping[str, str] | None = None
+) -> int | None:
+    """Handle --print-argv / --print-argv-json and, for a --preset run, the header, the model file check and the
+    output folder (created if missing, so the one-line command needs no mkdir), all before MLX loads.
+
+    Returns an exit code to stop with, or None to go on and generate.
+    """
+
+    printing = args.print_argv or args.print_argv_json
+    report: dict[str, object] = {
+        "argv": resolved.argv,
+        "command": resolved.command,
+        "preset": resolved.preset,
+        **cli_presets.version_info(),
+        "seed": args.seed,
+        "canvas": f"{args.width}x{args.height}" if args.width and args.height else None,
+        "frames": cli_presets.frames_for(args.duration),
+        "steps": args.steps,
+        "replaced": resolved.replaced,
+        "from_env": resolved.from_env,
+        "missing": None,
+        "disk": None,
+        "memory_bytes": cli_presets.host_memory_bytes(),
+    }
+    missing: list[cli_presets.MissingAsset] = []
+    if resolved.preset is not None:
+        missing = cli_presets.check_assets(args, env)
+        report["missing"] = [item.to_dict() for item in missing]
+        report["disk"] = cli_presets.disk_report(args, missing, resolved.models_dir or cli_presets.DEFAULT_MODELS_DIR)
+    if args.print_argv_json:
+        print(json.dumps(report, indent=1))
+        return 0
+
+    err = sys.stderr
+    version = f"{report['version']}" + (f" (git {report['git']})" if report["git"] else "")
+    what = f"--preset {resolved.preset}" if resolved.preset else "no preset"
+    canvas = report["canvas"] or "canvas from --aspect"
+    print(f"minimax-h3-generate {version}: {what}, seed {args.seed}, {canvas}, {report['frames']} frames, "
+          f"--steps {args.steps}", file=err)
+    if resolved.replaced:
+        print(f"your flags replace the preset's {' '.join(resolved.replaced)}", file=err)
+    for flag, env_var in resolved.from_env.items():
+        print(f"{flag} from {env_var}", file=err)
+    disk = report["disk"]
+    if disk is not None:
+        print(f"disk (estimate): {cli_presets.gb(disk['to_download_or_build_bytes'])} still to download or build, "
+              f"{cli_presets.gb(disk['first_run_cache_bytes'])} of first-run caches; "
+              f"{cli_presets.gb(disk['free_bytes'])} free at {disk['free_at']}", file=err)
+        need = int(disk["to_download_or_build_bytes"]) + int(disk["first_run_cache_bytes"])
+        if disk["free_bytes"] is not None and need > int(disk["free_bytes"]):
+            print("warning: that is more than the free space", file=err)
+    memory = report["memory_bytes"]
+    if resolved.preset is not None and memory is not None and int(memory) < 24 * 1024**3:
+        print(f"warning: this Mac has {cli_presets.gb(memory)} of memory; --preset {resolved.preset} is measured "
+              "on 24 GB Macs and may swap here", file=err)
+    for item in missing:
+        print(f"missing {item.flag} {item.path}: {item.problem}", file=err)
+        for line in item.fix:
+            print(f"  {line}", file=err)
+    if printing:
+        print(resolved.command)
+        return 0
+    if missing:
+        print(f"minimax-h3-generate: error: {len(missing)} model file group(s) or tools missing for --preset "
+              f"{resolved.preset} (fixes above); nothing was generated", file=err)
+        return 2
+    folder = Path(args.output).parent
+    if resolved.preset is not None and not folder.is_dir():
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            print(f"minimax-h3-generate: error: cannot create the output folder {folder} ({exc}); pick another "
+                  "--output", file=err)
+            return 2
+        print(f"created the output folder {folder}", file=err)
+    return None
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -793,7 +1071,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                 reconfigure(line_buffering=True)
             except (OSError, ValueError):
                 pass
-    args = parse_args(argv)
+    args, resolved = resolve_args(argv)
+    if resolved is not None:
+        code = report_resolved(args, resolved)
+        if code is not None:
+            return code
 
     from minimax_h3_mlx.dit import set_fc2_split_k, set_lora_fused_kernels, set_sdpa_serial_heads
 

@@ -1,14 +1,14 @@
-# MiniMax-H3 on a Mac: a two-step fast path on a 24 GB Apple M6, and full precision on a 24 GB MacBook
+# MiniMax-H3 for Mac
 
 English | [繁體中文](README.zh-TW.md) | [简体中文](README.zh-CN.md)
 
 <p align="center">
-  <a href="examples/m6-24gb-fox-fast/fox-864x480-fast.mp4"><img src="docs/img/m6-fox-fast-teaser.webp" width="100%" alt="A silver-white fox in an autumn forest, made with the fast path on a 24 GB Apple M6"></a>
+  <a href="https://github.com/akari-sora/minimax-h3-mac/raw/refs/heads/mac-m6/examples/m6-24gb-fox-fast/fox-864x480-fast.mp4"><img src="docs/img/m6-fox-fast-teaser.webp" width="100%" alt="A silver-white fox in an autumn forest, made with the fast path on a 24 GB Apple M6"></a>
 </p>
 
-<p align="center"><sub>AI-generated with MiniMax H3 · silent preview; the linked
-<a href="examples/m6-24gb-fox-fast/fox-864x480-fast.mp4">mp4</a> has the stereo sound (GitHub opens a file page: use
-View raw or download to play it) · 864x480, 5.17 s · <a href="examples/m6-24gb-fox-fast/SHA256SUMS">SHA-256</a></sub></p>
+<p align="center"><sub>AI-generated with MiniMax H3 · Silent preview · 864×480 · 5.17 s<br>
+<a href="https://github.com/akari-sora/minimax-h3-mac/raw/refs/heads/mac-m6/examples/m6-24gb-fox-fast/fox-864x480-fast.mp4">Download the stereo MP4</a> · <a href="examples/m6-24gb-fox-fast/fox-864x480-fast.mp4">File page</a> ·
+<a href="examples/m6-24gb-fox-fast/SHA256SUMS">SHA-256</a></sub></p>
 
 ## Speed
 
@@ -17,10 +17,10 @@ View raw or download to play it) · 864x480, 5.17 s · <a href="examples/m6-24gb
 | Apple M6 Mac mini, 24 GB | 441.3 s | 91.5 s | 4.82x |
 | Apple M5 Ultra, 256 GB | 148.88 s | 25.10 s | 5.93x |
 
-The fox prompt, seed 43, 864x480, 5.17 s with stereo audio. Each row: medians of 3 interleaved runs per arm in one
-session on that Mac, with warm caches (the first run with a preset builds the AdaLN and VAE caches, about 5 s
-longer). The fast path runs INT8 and W8A8 weights with two pDMD steps, not the BF16 model, and gives a different
-clip from the same seed. M1-M4 chips and Macs with less than 24 GB have not been measured. [Raw runs, commands and
+The fox clip is 864×480 with 5.17 s of stereo audio (seed 43). Each row gives the median of three interleaved
+runs per configuration on that Mac. Caches were warm and profiling was on. The two-step pDMD recipe uses INT8
+and W8A8 weights. Even with the same seed, it produces a different clip. We have no comparable timings for
+M1–M4 chips or Macs with less than 24 GB. [Raw runs, commands and
 checksums](docs/fox-benchmark.md) · [where the speed comes from](docs/optimizations.md) · [quality
 checks](docs/quality.md)
 
@@ -46,8 +46,13 @@ pip install -U huggingface_hub
 brew install ffmpeg
 ```
 
-Then download the weights and build the two stores ([Install](docs/install.md)), and run the command on
-[Your first video](docs/first-video.md).
+Then download the weights and build the two stores ([Install](docs/install.md)), and make the clip:
+
+```bash
+python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --preset fast-24gb --output out/fox-fast.mp4
+```
+
+`--preset fast-24gb` is the full command on [Your first video](docs/first-video.md); add `--print-argv` to print it.
 
 ## Tasks
 

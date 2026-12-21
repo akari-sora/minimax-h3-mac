@@ -20,8 +20,15 @@ from pathlib import Path
 from .image_pipeline import DEFAULT_SIGMAS, DEFAULT_SIZE, MAX_PICTURES
 
 
+def _prog() -> str:
+    """The name usage lines show: the command that started this CLI (``minimax-h3-image`` once installed,
+    ``scripts/generate_image.py`` by path), or ``python -m minimax_h3_mlx.image_cli`` for the module."""
+    name = Path(sys.argv[0]).name if sys.argv and sys.argv[0] else ""
+    return name if name and name not in ("image_cli.py", "__main__.py", "-c", "-m") else "python -m minimax_h3_mlx.image_cli"
+
+
 def build_parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(prog="python -m minimax_h3_mlx.image_cli", description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(prog=_prog(), description=__doc__.split("\n\n")[0])
     ap.add_argument("--prompt", default=None, help="the prompt, or the edit instruction with --image")
     ap.add_argument("--prompt-file", default=None, help="read the prompt from this UTF-8 file instead")
     ap.add_argument("--width", type=int, default=DEFAULT_SIZE, help="multiple of 32 (default 2912: 8 MP square)")

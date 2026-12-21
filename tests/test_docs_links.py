@@ -226,6 +226,20 @@ def test_readmes_are_entry_pages():
     assert not bad, "\n".join(bad)
 
 
+def test_fox_download_and_single_command():
+    clip = "examples/m6-24gb-fox-fast/fox-864x480-fast.mp4"
+    download = "https://github.com/akari-sora/minimax-h3-mac/raw/refs/heads/mac-m6/" + clip
+    for lang, home in README.items():
+        hero = home.read_text(encoding="utf-8").split("## ", 1)[0]
+        assert f'href="{download}"' in hero, home
+        assert f'href="{clip}"' in hero and "SHA256SUMS" in hero, home
+        for path in (home, page("first-video", lang)):
+            blocks = re.findall(r"```bash\n(.*?)```", path.read_text(encoding="utf-8"), re.S)
+            commands = [b.strip().splitlines() for b in blocks if "--preset fast-24gb" in b]
+            assert len(commands) == 1 and len(commands[0]) == 1, path
+            assert commands[0][0].startswith("python scripts/generate.py "), path
+
+
 if __name__ == "__main__":
     fails = 0
     for name, fn in list(globals().items()):

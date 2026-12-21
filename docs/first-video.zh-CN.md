@@ -4,16 +4,27 @@
 
 本页命令都在仓库根目录运行。
 
-完成[安装](install.zh-CN.md)后，一条命令就能生成 README 最上面那段狐狸视频：864x480、5.17 秒、立体声、种子 43，输出到
-`out/fox-fast.mp4`。在 24GB 的 Apple M6 上需 91.5 秒，在 256GB 的 M5 Ultra 上需 25.10 秒（3 次的中位数，缓存已热；
-[测速与方法](bench-method.zh-CN.md)）。这段视频由 MiniMax H3 以 AI 生成，分享时请注明。
+完成[安装](install.zh-CN.md)后，用下方命令就能生成首页的狐狸视频。文件会保存到 `out/fox-fast.mp4`，使用种子 43，
+画面为 864×480，含 5.17 秒立体声。分享时请标明视频由 MiniMax H3 以 AI 生成。
+
+[公开测速](fox-benchmark.md)（英文）在两台 Mac 上都开启了性能分析。缓存预热后，24 GB M6 的中位数为 91.5 秒，
+256 GB M5 Ultra 为 25.10 秒。下方的一行命令默认关闭性能分析。
 
 [示例文件夹](../examples/m6-24gb-fox-fast/)（英文）里有这段视频、同一种子的原版视频，以及它们的哈希。
 
 **生成** `out/fox-fast.mp4`（864x480、5.17 秒、立体声）：
 
-<details open>
-<summary>完整复现命令（狐狸提示词，种子 43）</summary>
+```bash
+python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --preset fast-24gb --output out/fox-fast.mp4
+```
+
+`--preset fast-24gb` 运行的正是下面的完整命令。你自己加的参数会替换预设里的，加 `--print-argv` 则只打印完整命令、
+不生成。这个预设只做这段视频的画面尺寸和长度（864x480、5 秒、文生视频）；缺少模型文件夹时，它在加载任何东西之前
+就停下，并打印补齐的命令。用 `pip install .` 安装包之后，`minimax-h3-generate` 加上 `--models-dir /path/to/models`
+在任何文件夹都能做同样的事。
+
+<details>
+<summary>展开预设的完整命令（狐狸提示词，种子 43）</summary>
 
 ```bash
 mkdir -p out
@@ -36,14 +47,16 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
 </details>
 
 <details>
-<summary>91.5 秒需要哪些参数、第一次运行、内存、ffmpeg</summary>
+<summary>测速设置、首次运行、内存与 ffmpeg</summary>
 
-- 上面每个参数都在实测 91.5 秒的那几次运行里，只有 `--w8a8-fc2-split-k 2` 是之后才加的（mp4 和 WAV 相同，耗时变化在每次
-  运行的波动范围内）。那几次运行另外加了 `--forward-profile-json FILE`：对照的两边都开着剖析器。少一个参数，就不再是实测的那条命令。
+- 要复现公开测速，请在展开的命令中加入 `--forward-profile-json out/fox-fast.profile.json`。M6 测速时还没有
+  `--w8a8-fc2-split-k 2`，复现该次测试时要移除。M5 Ultra 保留这项参数。M6 补测时，两种设置的 MP4 与 WAV
+  完全相同，耗时差在逐次波动范围内。
 - 这条命令就是[预设](optimizations.zh-CN.md#预设)（那里按层分组列出参数），再加上 `--dit-cache-mb 6144`、用
   `--video-vae-w8a8 fused` 代替 `all`、`--w8a8-tile 128/64/4/2` 和 `--w8a8-fc2-split-k 2`。每个开关做什么、省多少：
   [各个开关](optimizations.zh-CN.md#各个开关)。
-- 第一次运行会在 `cache/` 建立 AdaLN 和 VAE 参数缓存，多花约 5 秒。缓存的键取决于预设，不取决于提示词，所以之后的运行都是热的。
+- 第一次运行会在 `cache/` 建立 AdaLN 和 VAE 参数缓存。耗时取决于机器与缓存状态。之后使用相同设置时，
+  即使更换提示词也能沿用。
 - 峰值内存约 10 GB，大部分是 `--dit-cache-mb 6144` 的 6 GB 缓冲缓存。不加这个参数是 6.1 GB，约慢 4 秒（一次运行）。
 - ffmpeg 从 `PATH` 查找；要用别的，加 `--ffmpeg /path/to/ffmpeg` 或设置 `MINIMAX_H3_FFMPEG`。
 - 时间是在 864x480、5 秒下测的。要生成自己的视频，换掉提示词和种子。

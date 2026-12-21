@@ -4,16 +4,27 @@
 
 本頁指令都在儲存庫根目錄執行。
 
-完成[安裝](install.zh-TW.md)後，一條指令就能做出 README 最上面那段狐狸影片：864x480、5.17 秒、立體聲、seed 43，輸出到
-`out/fox-fast.mp4`。在 24GB 的 Apple M6 上要 91.5 秒，在 256GB 的 M5 Ultra 上要 25.10 秒（3 次的中位數，快取已暖；
-[測速與方法](bench-method.zh-TW.md)）。這段影片由 MiniMax H3 以 AI 生成，分享時請註明。
+完成[安裝](install.zh-TW.md)後，用下方指令就能生成首頁的狐狸影片。檔案會存到 `out/fox-fast.mp4`，使用 seed 43，
+畫面為 864×480，含 5.17 秒立體聲。分享時請標明影片由 MiniMax H3 以 AI 生成。
+
+[公開測速](fox-benchmark.md)（英文）在兩台 Mac 都開啟了效能分析。暖快取下，24 GB M6 的中位數為 91.5 秒，
+256 GB M5 Ultra 為 25.10 秒。下方的一行指令會關閉效能分析。
 
 [範例資料夾](../examples/m6-24gb-fox-fast/)（英文）裡有這段影片、同一 seed 的原始設定影片，以及它們的雜湊。
 
 **生成** `out/fox-fast.mp4`（864x480、5.17 秒、立體聲）：
 
-<details open>
-<summary>完整重現指令（狐狸提示詞，seed 43）</summary>
+```bash
+python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --preset fast-24gb --output out/fox-fast.mp4
+```
+
+`--preset fast-24gb` 執行的正是下面的完整指令。你自己加的參數會取代預設組合裡的，加 `--print-argv` 則只印出完整指令、
+不生成。這個預設組合只做這段影片的畫面大小與長度（864x480、5 秒、文字生成影片）；缺少模型資料夾時，它在載入任何東西之前
+就停下，並印出補齊的指令。用 `pip install .` 安裝套件後，`minimax-h3-generate` 加上 `--models-dir /path/to/models`
+在任何資料夾都能做同一件事。
+
+<details>
+<summary>展開預設的完整指令（狐狸提示詞，seed 43）</summary>
 
 ```bash
 mkdir -p out
@@ -36,15 +47,16 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
 </details>
 
 <details>
-<summary>91.5 秒需要哪些參數、第一次執行、記憶體、ffmpeg</summary>
+<summary>測速設定、首次執行、記憶體與 ffmpeg</summary>
 
-- 上面每個參數都在實測 91.5 秒的那幾次執行裡，只有 `--w8a8-fc2-split-k 2` 是之後才加的（mp4 與 WAV 相同，時間變化在每次
-  執行的差異範圍內）。那幾次執行另外加了 `--forward-profile-json FILE`：對照的兩邊都開著剖析器。少一個參數，就不再是實測的那條指令。
+- 要重現公開測速，請在展開的指令加上 `--forward-profile-json out/fox-fast.profile.json`。M6 當時還少了
+  `--w8a8-fc2-split-k 2`，重現該場次時要移除。M5 Ultra 保留這項參數。M6 補測時，兩種設定的 MP4 與 WAV
+  完全相同，耗時差在逐次波動範圍內。
 - 這條指令就是[預設組合](optimizations.zh-TW.md#預設組合)（那裡依層分組列出參數），再加上 `--dit-cache-mb 6144`、以
   `--video-vae-w8a8 fused` 取代 `all`、`--w8a8-tile 128/64/4/2` 與 `--w8a8-fc2-split-k 2`。每個開關做什麼、省多少：
   [開關](optimizations.zh-TW.md#開關)。
-- 第一次執行會在 `cache/` 建立 AdaLN 與 VAE 參數快取，多花約 5 秒。快取的鍵取決於預設組合，不取決於提示詞，所以之後的執行
-  都是暖的。
+- 第一次執行會在 `cache/` 建立 AdaLN 和 VAE 參數快取。耗時依機器和快取狀態而異。之後使用相同設定時，
+  即使換提示詞也能沿用。
 - 峰值記憶體約 10 GB，大部分是 `--dit-cache-mb 6144` 的 6 GB 緩衝快取。不加這個參數是 6.1 GB，約慢 4 秒（一次執行）。
 - ffmpeg 從 `PATH` 找；要用別的，加 `--ffmpeg /path/to/ffmpeg` 或設定 `MINIMAX_H3_FFMPEG`。
 - 時間是在 864x480、5 秒下量的。要做自己的影片，換掉提示詞與 seed。

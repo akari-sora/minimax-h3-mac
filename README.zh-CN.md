@@ -1,14 +1,14 @@
-# 在 Mac 上运行 MiniMax-H3：24GB Apple M6 跑两步快速路径，24GB MacBook 跑满精度
+# MiniMax-H3 for Mac
 
 [English](README.md) | [繁體中文](README.zh-TW.md) | 简体中文
 
 <p align="center">
-  <a href="examples/m6-24gb-fox-fast/fox-864x480-fast.mp4"><img src="docs/img/m6-fox-fast-teaser.webp" width="100%" alt="秋天森林里的银白色狐狸，24 GB Apple M6 以快速路径生成"></a>
+  <a href="https://github.com/akari-sora/minimax-h3-mac/raw/refs/heads/mac-m6/examples/m6-24gb-fox-fast/fox-864x480-fast.mp4"><img src="docs/img/m6-fox-fast-teaser.webp" width="100%" alt="秋天森林里的银白色狐狸，24 GB Apple M6 以快速路径生成"></a>
 </p>
 
-<p align="center"><sub>由 MiniMax H3 AI 生成 · 这是无声预览；链接的
-<a href="examples/m6-24gb-fox-fast/fox-864x480-fast.mp4">mp4</a> 带立体声（GitHub 会打开文件页：点 View raw 或下载后播放）·
-864x480、5.17 秒 · <a href="examples/m6-24gb-fox-fast/SHA256SUMS">SHA-256</a></sub></p>
+<p align="center"><sub>由 MiniMax H3 AI 生成 · 无声预览 · 864×480 · 5.17 秒<br>
+<a href="https://github.com/akari-sora/minimax-h3-mac/raw/refs/heads/mac-m6/examples/m6-24gb-fox-fast/fox-864x480-fast.mp4">下载立体声 MP4</a> · <a href="examples/m6-24gb-fox-fast/fox-864x480-fast.mp4">视频文件页</a> ·
+<a href="examples/m6-24gb-fox-fast/SHA256SUMS">SHA-256</a></sub></p>
 
 ## 速度
 
@@ -17,9 +17,9 @@
 | Apple M6 Mac mini，24 GB | 441.3 秒 | 91.5 秒 | 4.82x |
 | Apple M5 Ultra，256 GB | 148.88 秒 | 25.10 秒 | 5.93x |
 
-狐狸提示词、种子 43、864x480、5.17 秒立体声。每一行：在该台 Mac 的同一会话中，每组交替运行 3 次取中位数，缓存已热
-（用某个预设的第一次运行会建立 AdaLN 和 VAE 缓存，多花约 5 秒）。快速路径用的是 INT8 和 W8A8 权重、两步 pDMD，
-不是 BF16 模型；同一个种子会生成另一段视频。M1-M4 芯片和内存不到 24GB 的 Mac 还没测过。
+狐狸视频使用种子 43，864×480，含 5.17 秒立体声。每台 Mac 在缓存预热、开启性能分析的情况下，每种设置交替跑三次取中位数。
+快速设置使用 INT8、W8A8 权重与两步 pDMD。即使种子相同，两种设置也会生成不同的视频。M1–M4 芯片和内存不足 24 GB
+的 Mac 暂无同条件实测。
 [每次运行的原始时间、命令和哈希](docs/fox-benchmark.md)（英文）· [速度从哪里来](docs/optimizations.zh-CN.md) ·
 [质量检查](docs/quality.zh-CN.md)
 
@@ -44,7 +44,13 @@ pip install -U huggingface_hub
 brew install ffmpeg
 ```
 
-接着下载权重并构建两个权重（[安装](docs/install.zh-CN.md)），再运行[第一个视频](docs/first-video.zh-CN.md)里的命令。
+接着下载权重并构建两个权重（[安装](docs/install.zh-CN.md)），再生成视频：
+
+```bash
+python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --preset fast-24gb --output out/fox-fast.mp4
+```
+
+`--preset fast-24gb` 就是[第一个视频](docs/first-video.zh-CN.md)里的完整命令；加 `--print-argv` 会打印它。
 
 ## 任务
 
