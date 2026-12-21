@@ -29,7 +29,8 @@ On a Mac mini with an Apple M6 and 24 GB, an 864x480, 5-second clip with stereo 
 path interleaved, n=3 each, the engine command timed with `/usr/bin/time` (real), the profiler on in both arms as the
 production tooling runs, and every repeat of an arm giving the same output (md5). The fast path here is the command
 the skill runs: the two-step preset below plus `--dit-cache-mb 6144`, `--video-vae-w8a8 fused` and
-`--w8a8-tile 128/64/4/2`, on an engine with the prefetch-overlap fix (94.3 s, 4.68x, without the tile). Its 6 GB buffer cache raises peak memory to about 10 GB (6.1 GB without it; stock 7.9-8.5
+`--w8a8-tile 128/64/4/2`, on an engine with the prefetch-overlap fix (94.3 s, 4.68x, without the tile). The skill has since added
+`--w8a8-fc2-split-k 2`: same output, timing within run-to-run variation. Its 6 GB buffer cache raises peak memory to about 10 GB (6.1 GB without it; stock 7.9-8.5
 GB).
 
 The first claim (2026-12-20), without those two flags, was 113.2 s against 443.1 s for the fox prompt (3.91x) and

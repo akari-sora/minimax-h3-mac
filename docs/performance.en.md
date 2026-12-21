@@ -23,7 +23,8 @@ The added flags are in the switch table: `--dit-cache-mb 6144` (md5-identical, p
 6.1 GB), the fused int8 video decoder (PSNR 51.9 dB against bf16) and the GEMM tile (md5-identical; both fast-path
 arms gave the same mp4 and WAV). The prefetch-overlap fix
 of `--w8a8-prefetch`, which landed with the image path, took this command from 102.2 s to 95.8 s before this round
-(medians of 3 and 4, same output).
+(medians of 3 and 4, same output). Since this round the skill also passes `--w8a8-fc2-split-k 2`: the same mp4 and
+WAV (md5), and a timing change within run-to-run variation, so it adds no claim and the figures above stand.
 
 ![Wall clock: stock vs earlier fast path vs fast path](img/perf-walltime.svg)
 
