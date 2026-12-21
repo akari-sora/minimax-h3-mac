@@ -133,8 +133,14 @@ def test_references_reach_the_encoder_at_their_own_size() -> None:
         got = pipe.text_encoder.references[0][1].shape[1:3]
         assert got == want, (size, got)
     print("a 1080x1920 reference video: canvas -> 768x1344, match (480x864 clip) -> 480x864")
-    for bad, why in (([{"kind": "audio", "waveform": wave}], "needs a picture"),
-                     ([{"kind": "video", "frames": np.zeros((3, 32, 32, 3), np.uint8)}], "too short")):
+    # audio alone is a request (a voice reference for a sound-only clip): it reaches the encoder
+    pipe.text_encoder = RecordingEncoder()
+    try:
+        pipe("p", references=[{"kind": "audio", "waveform": wave, "sample_rate": 32000}], height=864, width=480)
+    except Stop:
+        pass
+    assert [r[0] for r in pipe.text_encoder.references] == ["audio"]
+    for bad, why in (([{"kind": "video", "frames": np.zeros((3, 32, 32, 3), np.uint8)}], "too short"),):
         try:
             pipe("p", references=bad, height=864, width=480)
         except Stop:

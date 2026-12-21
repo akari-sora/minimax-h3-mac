@@ -32,7 +32,8 @@ dependencies = [
   "pillow>=10",
   "safetensors>=0.4",
   "huggingface_hub>=0.30",
-  "transformers>=4.57"
+  "transformers>=4.57",
+  "opencc-python-reimplemented==0.1.7",
 ]
 
 [project.urls]

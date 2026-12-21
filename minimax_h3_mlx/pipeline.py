@@ -87,8 +87,8 @@ def _apply_mlx_pressure_limits(memory_limit_gb: float) -> None:
 
 @dataclass
 class GenerationResult:
-    video: np.ndarray  # (frames, height, width, 3) uint8
-    audio: np.ndarray  # (2, samples) float32, in [-1, 1]
+    video: np.ndarray | None  # (frames, height, width, 3) uint8; None when decode_video=False
+    audio: np.ndarray | None  # (2, samples) float32, in [-1, 1]; None when decode_audio=False
     sample_rate: int
     fps: int = FPS
     seconds_per_step: float = 0.0
@@ -903,6 +903,28 @@ class MiniMaxH3Pipeline:
         mx.eval(rows)
         return rows, int(latents.shape[1])
 
+    def _encode_drive_audio(self, waveform: np.ndarray, duration_seconds: float) -> mx.array:
+        """The locked target audio rows of ``drive_audio``: the recording cut or padded with silence
+        to exactly the clip's audio latents (``hop_length`` samples each, so the encoder's strides
+        land on whole latents), encoded once as the reference clips are (posterior mean,
+        normalised, channel-major). Loads and drops the audio VAE when the pipeline runs low-memory."""
+        from .load import load_audio_vae
+
+        num_audio_latents = audio_latent_num_frames(align_num_frames(int(round(duration_seconds * FPS))))
+        samples = num_audio_latents * self._audio_config.hop_length
+        wave = np.zeros((AUDIO_CHANNELS, samples), dtype=np.float32)
+        take = min(samples, waveform.shape[1])
+        wave[:, :take] = waveform[:, :take]
+        loaded = self.audio_vae is None
+        if loaded:
+            self.audio_vae = load_audio_vae(self._checkpoint_root / "audio_vae")
+        rows, latents = self._encode_audio_condition(wave)
+        if loaded and self._low_memory:
+            self._release_component("audio_vae")
+        if latents != num_audio_latents:
+            raise RuntimeError(f"the audio VAE gave {latents} latents for {samples} samples, expected {num_audio_latents}")
+        return rows
+
     def _prepare_references(self, references, height, width, num_frames, ref_image_size, ref_video_size="canvas"):
         """Resolve the request's references into packed order: pictures at their own size
         (``ref_image_size``), videos as 24 fps frames (``ref_video_size``) cut to the clip and down to
@@ -922,8 +944,6 @@ class MiniMaxH3Pipeline:
             kinds.count("audio") > MAX_REFERENCE_AUDIOS or kinds.count("video") > MAX_REFERENCE_VIDEOS
         ):
             raise ValueError("Ref2VA takes at most 9 pictures, 3 videos and 3 audio clips, 12 references in total")
-        if kinds and set(kinds) == {"audio"}:
-            raise ValueError("an audio reference needs at least one picture or video reference next to it")
         rate = self._audio_config.sampling_rate
         max_samples = int(num_frames / FPS * rate)
 
@@ -1065,6 +1085,9 @@ class MiniMaxH3Pipeline:
         refine_audio: str = "renoise",
         audio_extra_steps: int = 0,
         audio_extra_context: str = "draft",
+        decode_video: bool = True,
+        decode_audio: bool = True,
+        drive_audio: np.ndarray | None = None,
     ) -> GenerationResult:
         """Generate a clip.
 
@@ -1109,8 +1132,28 @@ class MiniMaxH3Pipeline:
             audio_extra_context: what video those extra forwards see: ``"draft"`` (default) the draft
                 canvas's trajectory state at the refine timestep, ``"none"`` no video rows at all
                 (text + audio only, a far shorter sequence).
+            decode_video: ``False`` skips the video VAE (load and decode): ``result.video`` is
+                ``None``. For sound-only requests, e.g. a voice line on a 32x32 canvas.
+            decode_audio: ``False`` skips the audio VAE decode: ``result.audio`` is ``None``.
+            drive_audio: lock this recording into the clip, ``(2, samples)`` float32 at the audio
+                VAE's rate (``None``, the default, is off). It is cut or padded with silence to the
+                clip's audio latents, encoded once (posterior mean, normalised) and placed in the
+                target audio rows, which are labelled clean (``t = 1``) at every forward and never
+                stepped: the model hears the recording where its own audio would be and draws the
+                picture to match it. Not with draft-then-refine or a motion context.
         """
         run_started = time.perf_counter()
+        if drive_audio is not None:
+            if draft_height is not None or draft_width is not None:
+                raise ValueError("drive_audio cannot be combined with draft-then-refine")
+            if motion_context is not None:
+                raise ValueError("drive_audio cannot be combined with a motion context")
+            drive_audio = np.asarray(drive_audio, dtype=np.float32)
+            if drive_audio.ndim != 2 or drive_audio.shape[0] != AUDIO_CHANNELS or drive_audio.shape[1] == 0:
+                raise ValueError(f"drive_audio must be a (2, samples) waveform, got {drive_audio.shape}")
+        if (not decode_video or not decode_audio) and motion_context is not None:
+            raise ValueError("decode_video=False / decode_audio=False cannot be combined with a motion context")
+        drive_rows = None
         conditioned = references is not None or motion_context is not None
         draft = draft_height is not None or draft_width is not None
         if draft:
@@ -1237,6 +1280,13 @@ class MiniMaxH3Pipeline:
                     lambda: self._encode_conditions(prepared_refs, motion_context, timeline),
                     eval_output=False,
                 )
+            if drive_audio is not None:
+                drive_rows = profiled_call(
+                    "pipeline.encode_drive_audio",
+                    "conditioning_encode",
+                    lambda: self._encode_drive_audio(drive_audio, duration_seconds),
+                    eval_output=False,
+                )
 
             from .streaming import load_streaming_dit
 
@@ -1274,6 +1324,13 @@ class MiniMaxH3Pipeline:
         latent_height, latent_width = height // ratio, width // ratio
         num_audio_latents = audio_latent_num_frames(num_frames)
         patch_size = self._dit_config.patch_size
+        if drive_audio is not None and drive_rows is None:
+            drive_rows = profiled_call(
+                "pipeline.encode_drive_audio",
+                "conditioning_encode",
+                lambda: self._encode_drive_audio(drive_audio, duration_seconds),
+                eval_output=False,
+            )
 
         audio_condition_rows = None
         if conditioned:
@@ -1361,6 +1418,11 @@ class MiniMaxH3Pipeline:
         audio_rows = mx.random.normal(
             (num_audio_latents * AUDIO_CHANNELS, self._audio_config.latent_channels)
         ).astype(mx.float32)
+        if drive_rows is not None:
+            # the noise is still drawn, so the video noise of a seed is the same with or without a lock
+            if drive_rows.shape != audio_rows.shape:
+                raise RuntimeError(f"drive audio rows {drive_rows.shape} do not match the clip's {audio_rows.shape}")
+            audio_rows = drive_rows
         if condition_rows is not None:
             video_rows = mx.concatenate([condition_rows, video_rows])
         if audio_condition_rows is not None:
@@ -1397,7 +1459,12 @@ class MiniMaxH3Pipeline:
                 print(f"draft-then-refine: {len(draft_ts)} draft{extra_note} + {len(refine_ts)} full-canvas forward(s)")
         else:
             video_sched, audio_sched = self._build_schedules(num_inference_steps)
-            timestep_table, plan = self._row_timestep_plan(layout, video_sched.timesteps, audio_sched.timesteps)
+            timestep_table, plan = self._row_timestep_plan(
+                layout,
+                video_sched.timesteps,
+                # a locked recording is clean at every forward, like a reference clip
+                audio_sched.timesteps if drive_rows is None else mx.ones_like(audio_sched.timesteps),
+            )
         profiled_call(
             "pipeline.adaln_cache_build",
             "load_overhead",
@@ -1502,7 +1569,7 @@ class MiniMaxH3Pipeline:
                     audio_pred[0, n_cond_a:].astype(mx.float32),
                     float(audio_sched.timesteps[i].item()),
                     audio_rows[n_cond_a:],
-                )
+                ) if drive_rows is None else audio_rows[n_cond_a:]
                 video_rows = (
                     mx.concatenate([video_rows[:n_cond_v], stepped_video]) if n_cond_v else stepped_video
                 )
@@ -1537,7 +1604,40 @@ class MiniMaxH3Pipeline:
             from .overhead import overhead_options
 
             audio_first = overhead_options().audio_first
-            if audio_first:
+            video = audio = None
+            if not decode_video or not decode_audio:
+                # one decoder or none: no page-cache warm-up, nothing to overlap
+                if decode_audio:
+                    self.audio_vae = profiled_call(
+                        "load.audio_vae_low_memory",
+                        "load_overhead",
+                        lambda: load_audio_vae(self._checkpoint_root / "audio_vae"),
+                        eval_output=False,
+                    )
+                    audio = profiled_call(
+                        "pipeline.audio_vae_decode",
+                        "vae_decode",
+                        lambda: self._decode_audio(audio_rows, num_audio_latents),
+                        eval_output=False,
+                    )
+                    self._release_component("audio_vae")
+                if decode_video:
+                    self.video_vae = profiled_call(
+                        "load.video_vae_low_memory",
+                        "load_overhead",
+                        lambda: _load_decode_video_vae(
+                            self._checkpoint_root, self._video_vae_dtype, self._video_vae_decoder_path
+                        ),
+                        eval_output=False,
+                    )
+                    video = profiled_call(
+                        "pipeline.video_vae_decode",
+                        "vae_decode",
+                        lambda: self._decode_video(video_rows, num_latent_frames, latent_height, latent_width),
+                        eval_output=False,
+                    )
+                    self._release_component("video_vae")
+            elif audio_first:
                 # --decode-audio-first: the audio decode is GPU work that needs no video VAE; run it
                 # first while a plain-Python thread (no MLX calls) reads the video VAE file into the
                 # page cache, so the VAE load that follows reads from memory instead of the SSD.
@@ -1559,21 +1659,22 @@ class MiniMaxH3Pipeline:
                 self._release_component("audio_vae")
                 warm.join()
 
-            self.video_vae = profiled_call(
-                "load.video_vae_low_memory",
-                "load_overhead",
-                lambda: _load_decode_video_vae(self._checkpoint_root, self._video_vae_dtype, self._video_vae_decoder_path),
-                eval_output=False,
-            )
-            video = profiled_call(
-                "pipeline.video_vae_decode",
-                "vae_decode",
-                lambda: self._decode_video(video_rows, num_latent_frames, latent_height, latent_width),
-                eval_output=False,
-            )
-            self._release_component("video_vae")
+            if decode_video and decode_audio:
+                self.video_vae = profiled_call(
+                    "load.video_vae_low_memory",
+                    "load_overhead",
+                    lambda: _load_decode_video_vae(self._checkpoint_root, self._video_vae_dtype, self._video_vae_decoder_path),
+                    eval_output=False,
+                )
+                video = profiled_call(
+                    "pipeline.video_vae_decode",
+                    "vae_decode",
+                    lambda: self._decode_video(video_rows, num_latent_frames, latent_height, latent_width),
+                    eval_output=False,
+                )
+                self._release_component("video_vae")
 
-            if not audio_first:
+            if decode_video and decode_audio and not audio_first:
                 self.audio_vae = profiled_call(
                     "load.audio_vae_low_memory",
                     "load_overhead",
@@ -1593,13 +1694,13 @@ class MiniMaxH3Pipeline:
                 "vae_decode",
                 lambda: self._decode_video(video_rows[n_cond_v:], num_latent_frames, latent_height, latent_width),
                 eval_output=False,
-            )
+            ) if decode_video else None
             audio = profiled_call(
                 "pipeline.audio_vae_decode",
                 "vae_decode",
                 lambda: self._decode_audio(audio_rows[n_cond_a:], num_audio_latents),
                 eval_output=False,
-            )
+            ) if decode_audio else None
         if motion_context is not None:
             # the pinned head is the earlier clip's tail, redrawn: cut it off picture and sound
             # together, so the result starts on the first new frame and stays in sync

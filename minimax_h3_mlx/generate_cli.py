@@ -278,7 +278,23 @@ def build_parser() -> argparse.ArgumentParser:
         "--ref-audio",
         action="append",
         default=None,
-        help="Ref2VA reference audio file (repeatable; <Audio 1>, ... in order), decoded with ffmpeg; needs a --ref-image too",
+        help="Ref2VA reference audio file (repeatable; <Audio 1>, ... in order), decoded with ffmpeg; on its own it "
+        "makes an audio-only Ref2VA request (a voice reference for a sound-only clip)",
+    )
+    parser.add_argument(
+        "--audio-only",
+        action="store_true",
+        help="skip the video VAE entirely and write only the sound, as 16-bit WAV, to --output (which must end in "
+        ".wav): for voice lines on a small canvas such as 32x32",
+    )
+    parser.add_argument(
+        "--drive-audio",
+        default=None,
+        metavar="FILE",
+        help="lock this recording into the clip: it is encoded once into the target audio rows, labelled clean at "
+        "every step and never denoised, so the picture is generated to match it (lip-sync, singing). The mp4's "
+        "sound is the recording itself at its own sample rate, cut or padded with silence to the clip. Give the "
+        "same file as --ref-audio too to name it <Audio 1> in the prompt",
     )
     parser.add_argument(
         "--ref-image-size",
@@ -680,8 +696,16 @@ def parse_args(argv: Sequence[str] | None = None, *, env: Mapping[str, str] | No
         args.width, args.height = args.resolution
     if (args.ref_image or args.ref_video or args.ref_audio or args.context_video) and args.image:
         parser.error("--image keyframes cannot be combined with --ref-image / --ref-video / --ref-audio / --context-video")
-    if args.ref_audio and not (args.ref_image or args.ref_video):
-        parser.error("--ref-audio needs at least one --ref-image or --ref-video next to it")
+    if args.audio_only:
+        if Path(args.output).suffix.lower() != ".wav":
+            parser.error("--audio-only writes a WAV: --output must end in .wav")
+        if args.drive_audio or args.context_video:
+            parser.error("--audio-only cannot be combined with --drive-audio or --context-video")
+    if args.drive_audio:
+        if args.context_video or args.draft_resolution is not None:
+            parser.error("--drive-audio cannot be combined with --context-video or --draft-resolution")
+        if Path(args.output).suffix.lower() != ".mp4":
+            parser.error("--drive-audio writes an mp4: --output must end in .mp4")
     if args.context_video and (args.context_frames % 17 != 5):
         parser.error("--context-frames must be 17n+5 (5, 22, 39, 56)")
     if args.context_audio_frames < 0:
@@ -872,6 +896,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                 frames, wave = decode_clip_tail(args.context_video, ctx_w, ctx_h, args.context_frames,
                                                 args.context_audio_frames / 24, rate, args.ffmpeg)
                 motion_context = {"frames": frames, "waveform": wave}
+        drive_kwargs = {}
+        if args.audio_only:
+            drive_kwargs["decode_video"] = False
+        if args.drive_audio:
+            from minimax_h3_mlx.media_input import decode_audio
+
+            drive_kwargs.update(
+                drive_audio=decode_audio(args.drive_audio, pipe._audio_config.sampling_rate, args.ffmpeg),
+                decode_audio=False,
+            )
         result = pipe(
             args.prompt,
             duration_seconds=args.duration,
@@ -909,22 +943,36 @@ def main(argv: Sequence[str] | None = None) -> int:
                 if args.audio_extra_steps
                 else {}
             ),
+            **drive_kwargs,
         )
 
         output = Path(args.output)
-        try:
+        if args.audio_only:
+            with profiled_block("media.save_wav", "media_mux", synchronize=False, metadata={"output": str(output)}):
+                save_wav(output, result.audio, result.sample_rate)
+            print(f"\nwrote {output} ({result.audio.shape[-1] / result.sample_rate:.2f}s audio, no picture)")
+        elif args.drive_audio:
+            from minimax_h3_mlx.media_input import recording_for_clip
+
+            sound, rate = recording_for_clip(args.drive_audio, result.video.shape[0] / result.fps, args.ffmpeg)
             with profiled_block("media.save_mp4_mux", "media_mux", synchronize=False, metadata={"output": str(output)}):
-                save_mp4(output, result.video, result.fps, result.audio, result.sample_rate, ffmpeg=args.ffmpeg)
-            print(f"\nwrote {output} ({result.video.shape[0]} frames, "
-                  f"{result.audio.shape[-1] / result.sample_rate:.2f}s audio)")
-        except RuntimeError as exc:
-            if args.require_muxed_mp4 or args.ffmpeg:
-                print(f"\nMP4 muxing failed ({exc}); not writing frames+WAV fallback", file=sys.stderr)
-                return 70
-            print(f"\nffmpeg unavailable ({exc}); writing frames and wav instead")
-            with profiled_block("media.save_frames_wav_fallback", "media_mux", synchronize=False, metadata={"output": str(output)}):
-                save_frames(output.with_suffix(""), result.video)
-                save_wav(output.with_suffix(".wav"), result.audio, result.sample_rate)
+                save_mp4(output, result.video, result.fps, sound, rate, ffmpeg=args.ffmpeg)
+            print(f"\nwrote {output} ({result.video.shape[0]} frames, the recording as its sound: "
+                  f"{sound.shape[-1] / rate:.2f}s at {rate} Hz)")
+        else:
+            try:
+                with profiled_block("media.save_mp4_mux", "media_mux", synchronize=False, metadata={"output": str(output)}):
+                    save_mp4(output, result.video, result.fps, result.audio, result.sample_rate, ffmpeg=args.ffmpeg)
+                print(f"\nwrote {output} ({result.video.shape[0]} frames, "
+                      f"{result.audio.shape[-1] / result.sample_rate:.2f}s audio)")
+            except RuntimeError as exc:
+                if args.require_muxed_mp4 or args.ffmpeg:
+                    print(f"\nMP4 muxing failed ({exc}); not writing frames+WAV fallback", file=sys.stderr)
+                    return 70
+                print(f"\nffmpeg unavailable ({exc}); writing frames and wav instead")
+                with profiled_block("media.save_frames_wav_fallback", "media_mux", synchronize=False, metadata={"output": str(output)}):
+                    save_frames(output.with_suffix(""), result.video)
+                    save_wav(output.with_suffix(".wav"), result.audio, result.sample_rate)
 
     if profiler is not None:
         profile_path = Path(args.forward_profile_json)

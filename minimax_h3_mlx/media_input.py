@@ -6,6 +6,7 @@ resamples and scales, and hands over raw samples / frames on a pipe.
 
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -110,3 +111,25 @@ def decode_video(path: str | Path, max_frames: int, ffmpeg: str | Path | None = 
     if not frames:
         raise ValueError(f"no video frames in {path}")
     return np.stack(frames)
+
+
+def audio_sample_rate(path: str | Path, ffmpeg: str | Path | None = None) -> int:
+    """The sample rate of a file's first audio stream, from ffmpeg's header."""
+    head = subprocess.run([_ffmpeg(ffmpeg), "-hide_banner", "-i", str(path)], capture_output=True, text=True).stderr
+    match = re.search(r"Audio:[^\n]*?(\d{4,6}) Hz", head)
+    if not match:
+        raise ValueError(f"no audio stream in {path}")
+    return int(match.group(1))
+
+
+def recording_for_clip(path: str | Path, seconds: float, ffmpeg: str | Path | None = None) -> tuple[np.ndarray, int]:
+    """A recording as the sound of a clip ``seconds`` long: ``(2, samples)`` float32 at the file's own
+    sample rate (no resampling), cut to the clip or padded with silence at the end. Returns
+    ``(waveform, sample_rate)``."""
+    rate = audio_sample_rate(path, ffmpeg)
+    wave = decode_audio(path, rate, ffmpeg)
+    samples = int(round(seconds * rate))
+    out = np.zeros((wave.shape[0], samples), dtype=np.float32)
+    take = min(samples, wave.shape[1])
+    out[:, :take] = wave[:, :take]
+    return out, rate
