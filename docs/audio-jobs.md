@@ -168,7 +168,7 @@ lower (5.98 vs 6.87, 5.84 vs 6.65): the unlocked model syncs well to the sound i
 the recording. The margins are small because the control's own take already follows the recording closely
 (correlation 0.94-0.96). With a picture seen in three-quarter view, all three columns are about 4 (one locked loss
 3.87 vs 4.41, one tie). SyncNet scores turned faces lower, so this is probably the face angle and not the lock
-(inferred: a frontal-picture pair framed the face at the edge and could not be scored). Every locked clip is at
+(inferred: a frontal-picture pair framed the face at the edge and could not be scored). All seven scorable locked clips had
 offset 0 in one pass at full size. Eye check of frames 10, 45, 80 and 115 (and 0.5 s apart in the pairs): centred
 face, mouth shapes changing through the line and lips closed at the end, where the recording is silent; no warping
 or flicker.
@@ -225,32 +225,37 @@ voice lines on the 24 GB Mac, where only it stays resident. Several voice lines 
 
 ## Ref2VA: the v1.0 768p adapter
 
-With the v0.1 Ref2V Turbo 4-step adapter (Comfy-Org), Ref2VA video slides sideways. In one clip on the M5 Ultra
+With the v0.1 Ref2V Turbo 4-step adapter (Comfy-Org), Ref2VA video can slide sideways. In one clip on the M5 Ultra
 (480x864, 4 NFE) the subject's cumulative sideways shift was -182 px of the 480 px width: it left the frame after about
 2 s and a second person appeared. With the same picture, prompt, seed and canvas, the clip stays centred without any
 turbo adapter (29 NFE: +0.3 px) and with LightX2V's Ref2V Turbo 4-step v1.0 768p adapter at 4 NFE (-0.2 px, one face
-in all 106 frames checked). Ruled out, each still drifting with v0.1: the W8A8 DiT (BF16 drifts too), the reference
-picture size, a 544x960 canvas and a mirrored picture. One clip per arm. Reference pictures, voice and video, extend
+in all 106 frames checked). Drift persisted with v0.1 when we changed to BF16, varied the reference
+picture size, tried a 544x960 canvas or mirrored the picture. One clip per arm. Reference pictures, voice and video, extend
 and recording-driven clips all run this path; voice lines are sound only and keep v0.1.
 
+Start with a working Ref2VA setup. The fox quickstart downloads FL2VA only. The first command below supplies
+the config needed for conversion. Running a video also requires the Ref2VA weights.
+
 ```bash
+hf download MiniMaxAI/MiniMax-H3 Ref2VA/transformer/config.json \
+  --revision 12253298adb81e36757eabebb81d2ba1c0cc70cc --local-dir models/MiniMax-H3
 hf download lightx2v/Minimax-h3-Turbo minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors \
   --revision ff0edf44b7a96e1b1b4a0c84287dfe9f6a7d133e --local-dir loras
 python scripts/convert_comfy_lora_to_mlx.py \
   --source loras/minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors \
   --config models/MiniMax-H3/Ref2VA/transformer/config.json \
-  --output-dir models/MiniMax-H3-Ref2V-Turbo-4step-v1.0-768p-MLX --source-repo lightx2v/Minimax-h3-Turbo
+  --output-dir models/MiniMax-H3-Ref2V-Turbo-4step-v1.0-768p-MLX --source-repo lightx2v/Minimax-h3-Turbo \
+  --source-revision ff0edf44b7a96e1b1b4a0c84287dfe9f6a7d133e
 ```
 
 The file's sha256 is `b4da466e43588004097dfbcde245ccc439c34a26bc997cb76a0b53a1d549ea0d` ([lightx2v/Minimax-h3-Turbo](https://huggingface.co/lightx2v/Minimax-h3-Turbo),
-MiniMax H3 Community License). This converter writes the same 52 shards (sha256) as the conversion the measured clip
-used. Pass `--turbo-lora models/MiniMax-H3-Ref2V-Turbo-4step-v1.0-768p-MLX` instead of the v0.1 folder; the rest of
-the command stays the same. The recording-driven scores and the Ref2VA times on this page were measured with v0.1;
-v1.0 figures will replace them.
+MiniMax H3 Community License). Pass `--turbo-lora models/MiniMax-H3-Ref2V-Turbo-4step-v1.0-768p-MLX` instead of the v0.1 folder; the rest of
+the command stays the same. The recording-driven scores and the Ref2VA times on this page were measured with v0.1.
+The single comparison above does not establish quality across other prompts, seeds or modes.
 
 ## Known limitations
 
-- **Ref2VA video made with the v0.1 Ref2V Turbo adapter shifts the subject sideways over the clip.** Use the v1.0
+- **Ref2VA video made with the v0.1 Ref2V Turbo adapter can shift the subject sideways.** Try the v1.0
   768p adapter: [Ref2VA: the v1.0 768p adapter](#ref2va-the-v10-768p-adapter).
 - **A voice line given much more time than its text needs fills the gap with invented speech.** A 47-character,
   three-speaker line at 15 s (the time its text needs is 11.6 s): an extra garbled phrase in 2 of 3 seeds with an

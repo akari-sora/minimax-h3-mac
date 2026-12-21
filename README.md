@@ -102,12 +102,11 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
 
 </details>
 
-> **Ref2VA drift and the fix (2026-12-21):** Ref2VA video made with the v0.1 Ref2V Turbo adapter (Comfy-Org, 4 steps)
-> shifts the subject sideways over the clip: reference pictures, voice or video, extend, and lip-sync to a recording.
-> The cause is that adapter, not this port. LightX2V's Ref2V Turbo 4-step v1.0 768p adapter keeps the subject centred
-> with the same picture, prompt, seed and canvas (sideways shift -0.2 px against -182 px with v0.1, one clip each).
-> Download and convert it as in [docs/audio-jobs.md](docs/audio-jobs.md#ref2va-the-v10-768p-adapter) and pass it as `--turbo-lora`.
-> Voice lines are sound only and keep v0.1. The agent skill switches to v1.0 in its next update.
+> **Ref2VA video can drift sideways.** In a 480×864 test with the same picture, prompt and seed, horizontal
+> displacement was −182 px with Comfy-Org v0.1 and −0.2 px with LightX2V v1.0 768p (one clip per adapter).
+> Reference inputs, extensions and recording-driven video share this path. To try v1.0 manually, follow the
+> [conversion instructions](docs/audio-jobs.md#ref2va-the-v10-768p-adapter) and set `--turbo-lora`.
+> The published skill still uses v0.1. Audio-only voice lines also use v0.1.
 
 ## New: 4.8x faster on a 24 GB Apple M6 (fast path, opt-in)
 
@@ -127,7 +126,7 @@ the skill runs: the two-step preset below plus `--dit-cache-mb 6144`, `--video-v
 `--w8a8-fc2-split-k 2`: same output, timing within run-to-run variation. Its 6 GB buffer cache raises peak memory to about 10 GB (6.1 GB without it; stock 7.9-8.5
 GB).
 
-The first claim (2026-12-20), without those two flags, was 113.2 s against 443.1 s for the fox prompt (3.91x) and
+The first claim (2026-12-20), before the three flags above and the prefetch-overlap fix, was 113.2 s against 443.1 s for the fox prompt (3.91x) and
 113.0 s against 443.9 s for a speech prompt (3.93x), n=3 interleaved; there a cold first run took about 118 s and an
 unprofiled check gave 3.75x.
 
@@ -195,8 +194,8 @@ lines in one process: a batch of five took 14 % less on the M5 Ultra, every WAV 
 
 `--drive-audio FILE` locks a recording (speech or singing) into the clip's own audio rows: they are clean at every
 forward and never stepped, and the mp4's sound is the recording itself (correlation 0.99998). The picture is
-generated to match it. Measured with the v0.1 Ref2V Turbo adapter (see the Ref2VA note at the top): every locked clip
-we tested (7) is at SyncNet offset 0, and in all five text-only pairs it scores higher
+generated to match it. Measured with the v0.1 Ref2V Turbo adapter (see the Ref2VA note at the top): all seven scorable
+locked clips had SyncNet offset 0. In all five text-only pairs the locked clip scored higher
 than the unlocked control's picture with the recording muxed in (confidence 5.81-5.98 against 4.74-5.48). A 5 s
 480x864 clip takes **276.8 s on the M6** with a W8A8 Ref2VA DiT (404.9 s with BF16; one run each) and **53.7-56.7 s on the M5
 Ultra** (62.8 s with BF16 resident). The W8A8 DiT gives another clip for the same seed with similar scores (SyncNet

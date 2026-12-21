@@ -40,7 +40,7 @@
     "about": "--w8a8-fc2-split-k 2 against without it on 2048x2048 text-to-image pictures; same PNG (md5) in all six runs",
     "date": "2026-12-21",
     "machine": "Apple M6 Mac mini, 24 GB",
-    "engine": "c3b8bf2 (this argv's code path unchanged in mac-m6)",
+    "engine": "c3b8bf2 (separate development build)",
     "job": {
       "size": "2048x2048",
       "seed": 11,

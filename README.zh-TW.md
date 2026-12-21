@@ -96,11 +96,10 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
 
 </details>
 
-> **Ref2VA 漂移與修正（2026-12-21）：** 用 v0.1 的 Ref2V Turbo 轉接器（Comfy-Org，4 步）做的 Ref2VA 影片，主角會在片中
-> 往旁邊漂移：參考圖片、聲音或影片、延伸，以及對嘴到錄音。原因在那個轉接器，不是這個移植。LightX2V 的 Ref2V Turbo 4 步
-> v1.0 768p 轉接器在同樣的圖、提示詞、seed 與畫布下讓主角留在中間（橫向位移 -0.2 px，v0.1 為 -182 px，各一支影片）。
-> 照 [docs/audio-jobs.md](docs/audio-jobs.md#ref2va-the-v10-768p-adapter)（英文）下載並轉換，再用 `--turbo-lora` 指定。配音只有聲音，仍用 v0.1。
-> agent skill 會在下一次更新換成 v1.0。
+> **Ref2VA 影片的主角可能橫向漂移。** 在同一張圖、提示詞與 seed 的 480×864 測試中，Comfy-Org v0.1 的水平位移為
+> −182 px，LightX2V v1.0 768p 為 −0.2 px（各一支影片）。參考素材、影片延伸與錄音對嘴共用這條路徑。
+> 想試 v1.0，可依[轉換說明](docs/audio-jobs.md#ref2va-the-v10-768p-adapter)手動設定 `--turbo-lora`。
+> 目前公開的 skill 仍用 v0.1，純配音也沿用 v0.1。
 
 ## 新增：在 24GB Apple M6 上快 4.8x（快速路徑，需主動開啟）
 
@@ -117,7 +116,7 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
 `--w8a8-tile 128/64/4/2`，引擎已含預取重疊的修正（不加 tile 為 94.3 s，4.68x）。skill 之後另外加上 `--w8a8-fc2-split-k 2`：輸出相同，時間變化在每次執行的
 差異範圍內。它的 6 GB 緩衝快取讓峰值記憶體升到約 10 GB（不用它是 6.1 GB；原始指令 7.9-8.5 GB）。
 
-第一次加速宣稱（2026-12-20）沒有這兩個參數：狐狸提示詞 113.2 s 對 443.1 s（3.91x），語音提示詞 113.0 s 對
+第一次加速宣稱（2026-12-20）尚未加入上述三個參數與預取重疊修正：狐狸提示詞 113.2 s 對 443.1 s（3.91x），語音提示詞 113.0 s 對
 443.9 s（3.93x），各 3 次交錯執行；當時冷啟動的第一次執行約 118 秒，不開剖析的檢查為 3.75x。
 
 **量測機器：** 24GB 的 Apple M6 Mac mini（快速路徑、各模式與新工作）與 256GB 的 Apple M5 Ultra（配音、對嘴與圖片）。
@@ -179,7 +178,7 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
 
 `--drive-audio FILE` 把一段錄音（說話或唱歌）鎖進影片自己的音訊列：它們在每次前向都是乾淨的、從不被去噪，mp4 的
 聲音就是那段錄音本身（相關係數 0.99998）。畫面則依錄音生成。以 v0.1 Ref2V Turbo 轉接器量測（見最上面的 Ref2VA 說明）：
-測過的 7 支鎖音影片 SyncNet 偏移都是 0；在全部五組純文字
+7 支可評分的鎖音影片 SyncNet 偏移都是 0；在全部五組純文字
 的對照中，它的分數都高於「未鎖音對照組的畫面再配上這段錄音」（信心值 5.81-5.98 對 4.74-5.48）。一支 5 秒 480x864
 的影片，用 W8A8 Ref2VA DiT 在 **M6 上要 276.8 秒**（BF16 為 404.9 秒；各一次），在 **M5 Ultra 上要 53.7-56.7 秒**（BF16
 常駐為 62.8 秒）。W8A8 DiT 在同一 seed 下會產生另一支影片，分數相近（SyncNet 在 M5 Ultra 的四支影片上為 4.89 對
