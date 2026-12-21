@@ -33,8 +33,11 @@ from minimax_h3_mlx.dit import MiniMaxH3DiT  # noqa: E402
 @pytest.fixture(scope="session")
 def base(tmp_path_factory):
     out = tmp_path_factory.mktemp("base")
-    blob = subprocess.run(["git", "-C", str(ROOT), "archive", BASE_COMMIT, "minimax_h3_mlx"],
-                          check=True, capture_output=True).stdout
+    try:
+        blob = subprocess.run(["git", "-C", str(ROOT), "archive", BASE_COMMIT, "minimax_h3_mlx"],
+                              check=True, capture_output=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip(f"baseline commit {BASE_COMMIT} is not in this checkout (shallow clone or source export)")
     with tarfile.open(fileobj=io.BytesIO(blob)) as tar:
         tar.extractall(out, filter="data")
     (out / "minimax_h3_mlx").rename(out / "minimax_h3_mlx_base")

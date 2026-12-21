@@ -11,8 +11,16 @@ import sys
 import tempfile
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+
+MANIFEST = ROOT / "experiments" / "quality_suite_manifest.json"
+pytestmark = pytest.mark.skipif(
+    not MANIFEST.exists(),
+    reason="needs experiments/quality_suite_manifest.json, which is local and not in the repository (experiments/ is gitignored)",
+)
 
 
 def load_runner():
@@ -33,7 +41,7 @@ def assert_case(name: str, ok: bool, detail: str = "") -> None:
 
 def test_matrix_expands_six_cases_three_conditions_first_seed_only() -> None:
     runner = load_runner()
-    manifest = runner.load_manifest(ROOT / "experiments" / "quality_suite_manifest.json")
+    manifest = runner.load_manifest(MANIFEST)
     matrix = runner.build_matrix(manifest)
     assert_case("matrix has 18 generation items", len(matrix) == 18)
     assert_case("matrix uses 320x192 small gate", {(item.width, item.height) for item in matrix} == {(320, 192)})
@@ -49,7 +57,7 @@ def test_matrix_expands_six_cases_three_conditions_first_seed_only() -> None:
 
 def test_generation_command_turbo_lora_only_for_turbo() -> None:
     runner = load_runner()
-    manifest = runner.load_manifest(ROOT / "experiments" / "quality_suite_manifest.json")
+    manifest = runner.load_manifest(MANIFEST)
     matrix = runner.build_matrix(manifest)
     turbo = next(item for item in matrix if item.condition_id == "4bit_turbo_5sigma")
     non_turbo = next(item for item in matrix if item.condition_id == "4bit_non_turbo_9sigma")

@@ -14,7 +14,10 @@ from pathlib import Path
 
 import mlx.core as mx
 import numpy as np
-import torch
+import pytest
+
+torch = pytest.importorskip("torch", reason="parity against the PyTorch reference needs torch, a validation-only dependency (see requirements.txt)")
+pytest.importorskip("diffusers", reason="parity against the reference needs diffusers with MiniMax-H3 (validation only, see requirements.txt)")
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))

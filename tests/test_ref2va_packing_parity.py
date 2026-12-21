@@ -15,7 +15,9 @@ import types
 from pathlib import Path
 
 import numpy as np
-import torch
+import pytest
+
+torch = pytest.importorskip("torch", reason="parity against the PyTorch reference needs torch, a validation-only dependency (see requirements.txt)")
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))

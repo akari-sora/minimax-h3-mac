@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -80,6 +81,10 @@ def test_audio_metrics_activity_and_sync_lag() -> None:
     assert_case("audio sync correlation is strong", metrics["sync"]["max_envelope_correlation"] > 0.8)
 
 
+@pytest.mark.skipif(
+    not (ROOT / "experiments" / "quality_suite_manifest.json").exists(),
+    reason="needs experiments/quality_suite_manifest.json, which is local and not in the repository (experiments/ is gitignored)",
+)
 def test_quality_suite_manifest_contract() -> None:
     manifest_path = ROOT / "experiments" / "quality_suite_manifest.json"
     payload = json.loads(manifest_path.read_text())

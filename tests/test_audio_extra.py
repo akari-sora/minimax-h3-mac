@@ -1,7 +1,9 @@
 """CPU tests for ``--audio-extra-steps``: schedules, canvas per forward, K=0 identity, tiny DiT.
 
-No weights needed. The baseline engine (commit ab2cf1b) is exported next to the tests as the
-package ``minimax_h3_mlx_base`` so K=0 is compared against the code V1 actually ran.
+No weights needed. The baseline engine (the commit just before ``--audio-extra-steps`` was added) is
+exported next to the tests as the package ``minimax_h3_mlx_base``, so K=0 is compared against the engine
+without the feature. Those tests skip when that commit is not in the checkout (a shallow clone or a
+source export).
 """
 
 from __future__ import annotations
@@ -22,15 +24,20 @@ sys.path.insert(0, str(ROOT))
 
 mx.set_default_device(mx.cpu)
 
-BASE_COMMIT = "ab2cf1b"
+# "DiT with a Turbo LoRA: fused LoRA-aware kernels, W8A8 prefetch, bounded buffer cache (all off)", the parent
+# of the commit that added --audio-extra-steps.
+BASE_COMMIT = "e4ec1c43cdc2f847c540ebb63d6c87ede944f8e8"
 
 
 @pytest.fixture(scope="session")
 def base(tmp_path_factory):
     out = tmp_path_factory.mktemp("base")
-    blob = subprocess.run(
-        ["git", "-C", str(ROOT), "archive", BASE_COMMIT, "minimax_h3_mlx"], check=True, capture_output=True
-    ).stdout
+    try:
+        blob = subprocess.run(
+            ["git", "-C", str(ROOT), "archive", BASE_COMMIT, "minimax_h3_mlx"], check=True, capture_output=True
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip(f"baseline commit {BASE_COMMIT[:7]} is not in this checkout (shallow clone or source export)")
     with tarfile.open(fileobj=io.BytesIO(blob)) as tar:
         tar.extractall(out, filter="data")
     (out / "minimax_h3_mlx").rename(out / "minimax_h3_mlx_base")

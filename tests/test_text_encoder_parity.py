@@ -20,7 +20,9 @@ from pathlib import Path
 
 import mlx.core as mx
 import numpy as np
-import torch
+import pytest
+
+torch = pytest.importorskip("torch", reason="parity against the PyTorch reference needs torch, a validation-only dependency (see requirements.txt)")
 from safetensors.torch import save_file
 from transformers import Qwen3VLTextConfig
 from transformers.models.qwen3_vl.modeling_qwen3_vl import Qwen3VLTextModel
