@@ -16,6 +16,12 @@ same session</sub></p>
 > fast path, voice lines, lip-sync to a recording and P-Image-OSS images (branch `mac-m6`). Everything below those
 > sections is the upstream guide, kept up to date.
 
+> **Known issue (2026-12-21):** Ref2VA video made with the v0.1 Ref2V Turbo adapter (Comfy-Org, 4 steps) shifts the
+> subject sideways over the clip: reference pictures, voice or video, and extend. The cause is that adapter or its
+> 4-step schedule, not this port. Workarounds for those: first-frame mode (FL2VA, the picture as the first frame), or
+> the engine's Ref2VA without the turbo adapter (more steps, slower). Lip-sync to a recording uses the same path and has
+> no workaround yet. A fix is in progress (a newer adapter is being tested); this note goes when it ships.
+
 ## New: 4.8x faster on a 24 GB Apple M6 (fast path, opt-in)
 
 ![Fox: stock vs fast path, run one after the other](docs/img/m6-fox-stock-vs-fast.webp)

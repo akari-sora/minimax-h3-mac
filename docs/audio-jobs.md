@@ -224,6 +224,9 @@ voice lines on the 24 GB Mac, where only it stays resident. Several voice lines 
 
 ## Known limitations
 
+- **Ref2VA video made with the v0.1 Ref2V Turbo adapter shifts the subject sideways over the clip** (known issue,
+  2026-12-21). Recording-driven clips use the same path and have no workaround yet; voice lines are sound only. The
+  cause is that adapter or its 4-step schedule, not this port. A fix is in progress (a newer adapter is being tested).
 - **A voice line given much more time than its text needs fills the gap with invented speech.** A 47-character,
   three-speaker line at 15 s (the time its text needs is 11.6 s): an extra garbled phrase in 2 of 3 seeds with an
   English third voice, and garbled speech before the line in 3 of 3 with a Mandarin one; at 11.6 s, 0 of 3 (CER 0,
