@@ -1,11 +1,8 @@
 #!/usr/bin/env python3
-"""Would split-K help the W8A8 fc2 GEMM (K = 14,336)? Time it whole and as S independent K-slices (each slice a full
-int8 GEMM on contiguous halves/quarters, which is what a split-K kernel would run), interleaved.
+"""Does split-K help the W8A8 fc2 GEMM (K = 14,336)? The one-pass kernel at the engine tile and at 128/64/4/2 vs
+``int8_gemm_splitk`` (S = 2, 4; reduction included) at a few tiles, interleaved, with a bit-identity check.
 
     python scripts/probe_fc2_splitk.py [--rows 4133 15476] [--rounds 7]
-
-The slices' int32 partial sums add up exactly to the whole product, so a split-K kernel is bit-exact; the
-reduction pass (read S x M x N int32, write bf16) is not timed here and is listed as its byte count.
 """
 
 from __future__ import annotations
@@ -20,7 +17,7 @@ import mlx.core as mx
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from minimax_h3_mlx.config import DiTConfig  # noqa: E402
-from minimax_h3_mlx.w8a8 import int8_gemm, pick_tile  # noqa: E402
+from minimax_h3_mlx.w8a8 import int8_gemm, int8_gemm_splitk, pick_tile  # noqa: E402
 
 TILES = [dict(tm=128, tn=64, nsg=4, swz=1), dict(tm=128, tn=64, nsg=4, swz=2), dict(tm=256, tn=32, nsg=4, swz=1)]
 
@@ -47,16 +44,14 @@ def main() -> int:
         a = mx.random.randint(-127, 127, (m, k)).astype(mx.int8)
         sa = mx.ones((m,), mx.float32)
         mx.eval(a)
-        arms = {}
-        for s in (1, 2, 4):
-            ks = k // s
-            parts = [(mx.contiguous(a[:, i * ks:(i + 1) * ks]), mx.contiguous(b[:, i * ks:(i + 1) * ks])) for i in range(s)]
-            mx.eval(parts)
+        arms = {"S=1 engine": lambda: int8_gemm(a, b, sa, sb, **pick_tile(k, n)),
+                "S=1 128/64/4/2": lambda: int8_gemm(a, b, sa, sb, tm=128, tn=64, nsg=4, swz=2)}
+        for s in (2, 4):
             for t in TILES:
                 label = f"S={s} {t['tm']}/{t['tn']}/{t['nsg']}/{t['swz']}"
-                arms[label] = (lambda parts=parts, t=t: [int8_gemm(pa, pb, sa, sb, out_dtype=mx.float32, **t)
-                                                         for pa, pb in parts])
-        arms["S=1 engine"] = lambda: [int8_gemm(a, b, sa, sb, out_dtype=mx.float32, **pick_tile(k, n))]
+                arms[label] = (lambda s=s, t=t: int8_gemm_splitk(a, b, sa, sb, splits=s, **t))
+        ref = arms["S=1 engine"]()
+        same = {label: bool(mx.array_equal(fn(), ref).item()) for label, fn in arms.items()}
         for fn in arms.values():
             mx.eval(fn())
         times = {label: [] for label in arms}
@@ -64,13 +59,10 @@ def main() -> int:
             for label in (list(arms) if r % 2 == 0 else list(reversed(arms))):
                 times[label].append(timed(arms[label]))
         ops = 2.0 * m * n * k
-        print(f"rows {m}: fc2 GEMM ms (median of {args.rounds} interleaved rounds), reduction not included")
+        print(f"rows {m}: fc2 GEMM ms (median of {args.rounds} interleaved rounds, split-K includes its reduction)")
         for label in arms:
             t = statistics.median(times[label])
-            s = int(label.split()[0][2:])
-            red_mb = s * m * n * 4 / 1e6 if s > 1 else 0
-            print(f"  {label:22s} {t:7.1f} ms  {ops / t / 1e9:5.1f} TOPS" + (f"  (+ reduction: read {red_mb:.0f} MB)" if s > 1 else ""),
-                  flush=True)
+            print(f"  {label:22s} {t:7.1f} ms  {ops / t / 1e9:5.1f} TOPS  identical={same[label]}", flush=True)
         del a
         mx.clear_cache()
     return 0
