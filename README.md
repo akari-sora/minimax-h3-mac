@@ -63,6 +63,11 @@ and continuing a clip (Ref2VA), and runs the same INT8 recipe 2.1x faster than t
 
 Measurements, flags and what each fix was: [docs/apple-m6-24gb.md](docs/apple-m6-24gb.md).
 
+**Voice lines and recording-driven clips** (opt-in switches): a 5.1 s spoken line on a 32x32 canvas, sound only,
+optionally in the voice of reference recordings, in 15.5 s on the 24 GB M6 (64.3 s with the stock command) and
+6.1 s on an M5 Ultra; and a clip whose sound is a given recording, with the picture generated to match it (lip sync
+by SyncNet at offset 0). Switches, recipe, timings and quality gates: [docs/audio-jobs.md](docs/audio-jobs.md).
+
 ## Proven end-to-end on a real MacBook
 
 The full pipeline was measured on:

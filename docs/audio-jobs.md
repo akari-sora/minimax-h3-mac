@@ -1,0 +1,176 @@
+# Voice lines and recording-driven clips
+
+Two kinds of job that the stock command line cannot express, and what makes them fast:
+
+- **A voice line**: only the sound of a Ref2VA clip on a 32x32 canvas, optionally in the voice of up to three
+  reference recordings (`<Audio 1>` ...). The picture is never decoded.
+- **A recording-driven clip**: a recording (speech, singing) is locked into the clip's own audio and the picture is
+  generated to match it. The mp4's sound is the recording itself.
+
+Every switch below is off by default. A command that uses none of them runs the same code as before: the tests
+compare the full pipeline call against the base commit, and on the device the stock mp4 and its WAV keep their md5.
+
+## Switches
+
+| switch | what it does | refused with |
+|---|---|---|
+| `--audio-only` | no video VAE load or decode; the sound is written as 16-bit WAV to `--output`, which must end in `.wav` | `--drive-audio`, `--context-video` |
+| `--ref-audio FILE` on its own | an audio-only Ref2VA request: voice references without any picture (before, the CLI and the pipeline asked for `--ref-image`) | `--image` (as before) |
+| `--drive-audio FILE` | the recording is cut or padded with silence to the clip's audio latents, encoded once into the target audio rows, labelled clean at every forward and never stepped; the mp4's sound is the file itself at its own sample rate, cut or padded to the clip. Give the same file as `--ref-audio` too to name it `<Audio 1>` in the prompt. `--output` must end in `.mp4` | `--context-video`, `--draft-resolution`, `--audio-only` |
+| `--dit-resident-gb G` | streamed DiT blocks: keep each block's loaded weights after its first forward, up to `G` GB, so later forwards reuse them instead of reading the checkpoint again. Same output | |
+| `scripts/build_stream_quant.py --src DIT --out DIR --bits 4 --group-size 64 --adaln-bits 8` | a 4-bit DiT built one shard at a time (17.5 s and one shard of memory on a 24 GB Mac); the tensors are those of `quantize_dit` on a bfloat16 source; `config.json`, the index and `quant_config.json` are written last | |
+
+The lock is the mechanism that audio inpainting uses (a denoise mask of 0 over the audio): the rows are the clean
+latents, and the timestep table labels them t = 1.0 at every forward. No change to the DiT itself.
+
+## Voice line recipe
+
+```bash
+python scripts/generate.py "$(cat line.txt)" \
+  --checkpoint FL2VA --transformer Ref2VA-4bit --text-encoder TextEncoder-4bit \
+  --turbo-lora Ref2V-Turbo-4step --turbo-lora-scale 1.0 --profile quality --steps 5 \
+  --low-memory --stream-blocks --stream-block-group-size 1 --no-block-cache --memory-limit-gb 16 \
+  --dense-dequant-profile off --memory-pressure-guard \
+  --resolution 32x32 --duration 5.1 --seed 2 --audio-only --output line.wav \
+  --dit-resident-gb 12 --adaln-disk-cache CACHE/adaln --text-encoder-fast-stream \
+  --lora-fused-swiglu --lora-fused-residual --adaln-affine-metal --sdpa-serial-heads 0 \
+  [--ref-audio voice.wav ...]
+```
+
+The prompt carries a short sacrificial lead-in (`嗯。` and a pause) before the line; the caller cuts it at the silence
+that follows. 32x32 is the smallest canvas the pipeline accepts (multiples of 32). A 5.1 s line packs 606 rows, of
+which 155 are text and 207 audio.
+
+## Speed
+
+Two Macs: an Apple M6 Mac mini with 24 GB and an Apple M5 Ultra with 256 GB. A 5.1 s line (17 characters), seed 2,
+4 NFE. Wall clock from `/usr/bin/time`, warm (not the first run after a cache was built). Each figure is the median
+of 3 runs on one Mac in one session unless marked.
+
+| route | M6 24 GB | M5 Ultra 256 GB |
+|---|---:|---:|
+| stock command (BF16 DiT streamed, picture decoded, mp4) | 64.3 / 64.7 s (n=2) | 32.4 s |
+| `--audio-only` | 63.2 s (n=1) | 37.5 s (n=1) |
+| + AdaLN disk cache, faster text-encoder stream | 50.2 s (n=1 warm) | 22.8 s |
+| + BF16 blocks resident (`--dit-resident-gb 40`) | does not fit | 12.1 s |
+| 4-bit DiT instead of BF16 | 20.3 s (n=2) | 11.8 s |
+| 4-bit DiT, blocks resident (`--dit-resident-gb 12`) | 18.1 s | 9.1 s |
+| + no forward profiler | 16.5 s | 6.7 s |
+| + fused LoRA/AdaLN kernels, one SDPA call: **the recipe** | **15.45 s** | **6.1 s** |
+| the recipe on the BF16 DiT (no 4-bit build) | 39.6 s | |
+| 15 s line (63 characters): stock command | 78.0 s (n=1) | 42.5 s (n=1) |
+| 15 s line: the recipe | 31.5 s | 11.9 s |
+
+(The timed recipe runs also passed `--lora-fused-qkv --sdpa-out-concat`, which do not apply here: the Ref2V LoRA has
+no separate q/k/v targets and there is one SDPA call, so the engine runs the same ops.)
+
+The recipe is 4.2x faster than the stock command on the M6 and 5.3x on the M5 Ultra for the 5 s line (2.5x and 3.6x
+for the 15 s line). The stock mp4 itself is the same file (md5) on both Macs.
+
+Within one DiT every route above writes the same WAV (md5), on both Macs: the 4-bit routes one file, the BF16 routes
+another, which is also the sound track of the stock mp4. The 4-bit DiT changes the voice slightly (speaker similarity
+0.91 to the BF16 line at the same seed); see Quality.
+
+Where the recipe's time goes: on the M6 the DiT takes 9.5 s (2.9 s for the first forward, which reads the blocks,
+then 2.2 s per forward), the audio VAE decode 2.4 s and the text encoder about 2 s. On the M5 Ultra the DiT takes
+3.2 s (1.1 s, then 0.7 s per forward). The forward profiler (`--forward-profile-json`) synchronises around every
+op it times, which at 600 rows costs 1.7 s on the M6 and 2.3 s on the M5 Ultra.
+
+Kept as a process between lines (the same pipeline object, three lines in a row), a line takes 14.2 s on the M6
+and 5.45 s on the M5 Ultra after the first: a persistent worker would save 8-11 %.
+
+Real-time factor on the M5 Ultra (recipe, no profiler, n=3): a 10.1 s line takes 8.57 s as its own process (0.85);
+three 10.1 s lines in one process take 23.8 s (0.79 per second of sound; 7.7 s per line after the first, and the
+first line's WAV is the same file as the single run's); the 15 s line takes 11.9 s (0.79). Of the 8.57 s, the DiT is
+4.5 s (1,054 rows: 1.5 s, then 1.0 s per forward); the text encoder (re-streamed for every line on this route), the
+audio decode and process start make up the rest.
+
+## Quality
+
+Four lines (a calm woman, a firm man, a shouting seven-year-old girl, an elderly man), whisper-small ASR on the line
+after the lead-in cut, DNSMOS P.835 on the same audio, n = 2 seeds per line and route.
+
+| route | CER | DNSMOS SIG (woman, man, girl, elder) | mean SIG |
+|---|---|---|---|
+| BF16 DiT, 4 NFE (seeds 2, 3) | 0 | 3.53/3.33, 3.22/3.57, 2.99/2.27, 3.62/3.63 | 3.27 |
+| 4-bit DiT, 4 NFE (seeds 3, 4) | 0 | 3.45/3.48, 3.49/3.15, 2.63/2.71, 3.58/3.61 | 3.26 |
+| 4-bit DiT, 3 NFE (seeds 3, 4) | 0 | 3.21/3.10, 3.43/3.01, 2.49/2.49, 3.48/3.60 | 3.10 |
+
+- At the same seed (3) the two DiTs score BF16 / 4-bit SIG 3.33 / 3.45, 3.57 / 3.49, 2.27 / 2.63, 3.63 / 3.58 and OVRL
+  3.07 / 3.20, 3.35 / 3.27, 1.98 / 2.24, 3.42 / 3.36: no measurable cost from the 4-bit weights. The WAVs differ.
+- CER is 0 after single-digit numerals are mapped (`9點` and `九點` are the same reading); before that mapping the
+  man's line scores 0.053.
+- The lead-in is found in 38 of 38 clips with `min_lead 0.12, max_resume 2.6, min_start 0.10` (10 of 38 with the
+  thresholds tuned for another sampler, which miss leads of 0.14-0.35 s and pauses up to 2.45 s). With
+  `max_lead 0.5`, three lines generated without a lead-in are not cut (a first sound longer than that is speech).
+- Voice reference, WeSpeaker ResNet34 cosine similarity to the reference recording (same seeds with and without it):
+  BF16 0.79 / 0.80 with the voice, 0.60 / 0.44 without; 4-bit 0.76 / 0.78 with, 0.69 / 0.47 without; 4-bit at 3 NFE
+  0.75 / 0.73 with. For scale: the same prompt at another seed 0.89, different speakers 0.06-0.35, the 4-bit and BF16
+  line at the same seed 0.91.
+- The 15 s line (63 characters): CER 0.063 for both the stock BF16 run and the 4-bit run (the same three
+  homophones), SIG 3.40 and 3.34.
+- 3 NFE saves one forward (0.7-2.2 s) and costs about 0.2 SIG and a little voice similarity, so the recipe keeps 4.
+
+## Recording-driven clips
+
+Measured with a 5.15 s English speech recording, 480x864, 4 NFE (Ref2VA DiT, Ref2V Turbo 4-step LoRA), the recording
+also given as `--ref-audio` (`<Audio 1>`).
+
+**The sound is the recording.** In every locked clip, the mp4's audio against the recording: lag 0, correlation
+0.99998, SNR 44.7 dB (the AAC encode). The unlocked control's own sound is a new take of the line (correlation
+0.94-0.96, SNR 8.8-10.9 dB; whisper hears an extra phrase in one).
+
+**Lip sync, locked against unlocked.** The control is the same command with the same seed and the recording only as
+`<Audio 1>`. SyncNet (offset in frames, confidence) on the locked clip, on the control as generated, and on the
+control's picture with the recording muxed in (what you would ship without the lock):
+
+| prompt, Mac, seed | locked | control, own sound | control picture + recording |
+|---|---|---|---|
+| text only, M5 Ultra, 7 | 0, 5.98 | 0, 6.87 | 0, 5.47 |
+| text only, M5 Ultra, 8 | 0, 5.90 | -1, 5.79 | -1, 4.74 |
+| text only, M5 Ultra, 9 | 0, 5.81 | 0, 5.67 | 0, 5.48 |
+| text only, M6, 7 | 0, 5.84 | 0, 6.65 | 0, 5.35 |
+| text only, M6, 8 (same-output switches on both) | 0, 5.86 | -1, 5.87 | -1, 4.94 |
+| picture (three-quarter view), M5 Ultra, 7 | 0, 3.87 | 0, 4.30 | 0, 4.41 |
+| picture (three-quarter view), M5 Ultra, 8 | 0, 4.29 | 0, 4.18 | 0, 4.29 |
+
+Two readings, both seen. Against what you would ship without the lock (the control's picture with the recording
+muxed in), the locked clip scores higher in all 5 text-only rows (5.81-5.98 against 4.74-5.48) and is always at
+offset 0, where two controls are at -1. Against the control with its own new take, it is 2 higher, 1 equal and 2
+lower (5.98 vs 6.87, 5.84 vs 6.65): the unlocked model syncs well to the sound it made itself, but that sound is not
+the recording. The margins are small because the control's own take already follows the recording closely
+(correlation 0.94-0.96). With a picture seen in three-quarter view, all three columns are about 4 (one locked loss
+3.87 vs 4.41, one tie). SyncNet scores turned faces lower, so this is probably the face angle and not the lock
+(inferred: a frontal-picture pair framed the face at the edge and could not be scored). Every locked clip is at
+offset 0 in one pass at full size. Eye check of frames 10, 45, 80 and 115 (and 0.5 s apart in the pairs): centred
+face, mouth shapes changing through the line and lips closed at the end, where the recording is silent; no warping
+or flicker.
+
+**Speed.** Text only, seed 7, one run each unless marked.
+
+| route | M6 24 GB | M5 Ultra 256 GB | output |
+|---|---:|---:|---|
+| plain command | 511.5 s | 150.3 s (median of 5 plain runs at seeds 7-9, locked and unlocked: 146.9-154.2 s) | |
+| + same-output switches (fused LoRA/AdaLN kernels, buffer recycling, faster text-encoder stream, decoder-only video VAE with a parameter cache) | 461.7 s | | md5 equal |
+| + BF16 blocks resident (`--dit-resident-gb 40`, `--memory-limit-gb 64`) | does not fit | 80.2 s | md5 equal |
+| + the int8 fused video VAE decode of the fast path | 397.3 s | 62.8 s (n=3: 62.8, 63.2, 62.8) | PSNR 44.5 dB, SSIM 0.988 vs exact; SyncNet 0, 6.05 |
+| 4-bit DiT instead (fast VAE, M6 streamed, Ultra resident) | 307.2 s | 65.2 s | another clip (PSNR 18.8 dB); SyncNet on the M6 0, 5.65 and 0, 5.70 (seeds 7, 8) |
+
+With a picture the same-output switches go from 473.9 s to 417.2 s on the M6, md5 equal. On the M5 Ultra the
+streamed BF16 DiT spends about half of each 26.8 s forward reading 38.5 GB of blocks (114-124 s of system time per
+clip); resident, a forward takes 12.6 s. On the M6 the DiT is compute-bound at 15,969 rows (of a 511 s clip: linear
+projections 46 %, attention 24 %, video VAE decode 20 %).
+The 4-bit DiT gives the fastest M6 clip and keeps lip sync, but it is a different clip of the same prompt and seed
+(on the M5 Ultra it is no faster than resident BF16). It was
+not compared side by side for picture quality, so it is not a default.
+
+## Not done
+
+- A worker process that keeps the pipeline loaded between voice lines: measured at 8-11 % per line, not built.
+- The audio VAE (BigVGAN) decode: 2.1 s on the M6 for 5 s of sound. `mx.compile` of the decoder gives the same output
+  in 1.98 s; folding channels into the batch for the anti-alias filters gives 1.94 s (1.78 s compiled) with a max
+  difference of 0.008. Neither is wired in.
+- 3 NFE for voice lines (one forward less) only with a quality budget: see Quality.
+- Recording-driven clips with the Colab two-pass recipe (2/3 size, x1.5 upscale, second pass) were not built: one pass
+  at full size already gives offset 0.
+- The 4-bit DiT for recording-driven clips needs a picture-quality comparison before it can be a default.

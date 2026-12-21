@@ -287,3 +287,24 @@ def test_cli_audio_only_and_drive(monkeypatch, tmp_path):
     assert rc == 0 and kw["decode_audio"] is False and kw["drive_audio"].shape == (2, 32000)
     # the mp4 carries the recording at its own rate, cut / padded to the 5 frames (5/24 s at 44.1 kHz)
     assert saved["mp4"][1] == (2, round(5 / 24 * 44100)) and saved["mp4"][2] == 44100
+
+
+@pytest.mark.skipif(__import__("shutil").which("ffmpeg") is None, reason="needs ffmpeg")
+def test_the_muxed_sound_is_the_recording_sample_for_sample(tmp_path):
+    """recording_for_clip (what --drive-audio hands the muxer) is the file's own PCM at its own rate: equal to the
+    16-bit samples read straight from the WAV, cut to the clip, then silence."""
+    import wave
+    from minimax_h3_mlx.media_input import recording_for_clip
+
+    rate, n = 44100, 44100 * 2
+    rng = np.random.default_rng(3)
+    pcm = (rng.integers(-20000, 20000, size=(n, 2))).astype("<i2")
+    path = tmp_path / "rec.wav"
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(2), w.setsampwidth(2), w.setframerate(rate), w.writeframes(pcm.tobytes())
+    want = pcm.T.astype(np.float32) / 32768.0
+    cut, got_rate = recording_for_clip(path, 1.5)
+    assert got_rate == rate and cut.shape == (2, round(1.5 * rate))
+    assert np.array_equal(cut, want[:, : cut.shape[1]])
+    padded, _ = recording_for_clip(path, 3.0)
+    assert np.array_equal(padded[:, :n], want) and not padded[:, n:].any()
