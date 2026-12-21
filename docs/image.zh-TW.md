@@ -19,11 +19,17 @@
 
 | 工作 | 權重 | 授權 |
 |---|---|---|
-
 | 圖片 | [PrunaAI/P-Image-OSS](https://huggingface.co/PrunaAI/P-Image-OSS) 與它在 [PrunaAI/P-Image-OSS-Comfy](https://huggingface.co/PrunaAI/P-Image-OSS-Comfy) 中的 LoRA，固定版本記錄在 `minimax_h3_mlx/p_image_assets.json`，以 `scripts/fetch_p_image.py` 下載（約 15 GB）；可選擇用 `scripts/build_p_image_w8a8.py` 建構合併的 W8A8 權重檔 | MiniMax H3 Community License；文字編碼器中的 Qwen3-VL-4B 部分為 Apache-2.0 |
 
 開關、做法、品質檢查與每一項量測：[docs/audio-jobs.md](audio-jobs.md)、[docs/p-image.md](p-image.md)（英文），
 以及效能頁 [docs/performance.zh-TW.md](performance.zh-TW.md)。
+
+完成[安裝](install.zh-TW.md)後，在儲存庫根目錄執行以下指令一次，下載並驗證圖片權重，再轉換 LoRA。
+
+```bash
+python scripts/fetch_p_image.py --models models \
+  --dit-config models/MiniMax-H3-MLX-Argus-Calibrated-INT8/config.json
+```
 
 ---
 

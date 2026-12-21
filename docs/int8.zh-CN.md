@@ -25,12 +25,6 @@ hf download water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX \
   --local-dir models/MiniMax-H3-Turbo-v4-step600-EMA-MLX
 ```
 
-需要 Hugging Face 中转站时，在命令前设置：
-
-```bash
-export HF_ENDPOINT=https://hf-mirror.com
-```
-
 INT8 DiT 使用 group-size 32 的 MLX affine INT8，共 254 个量化 Linear，另外 4 个敏感投影保留 BF16。模型有效文件约 37.8GB（十进制），不包含 Text Encoder 和 VAE。
 
 ## 2. 构建低内存 MLX 4-bit Text Encoder

@@ -20,11 +20,17 @@ Weights (official links only; this repository mirrors none):
 
 | Job | Weights | Licence |
 |---|---|---|
-
 | Images | [PrunaAI/P-Image-OSS](https://huggingface.co/PrunaAI/P-Image-OSS) and its LoRA in [PrunaAI/P-Image-OSS-Comfy](https://huggingface.co/PrunaAI/P-Image-OSS-Comfy), pinned in `minimax_h3_mlx/p_image_assets.json` and fetched with `scripts/fetch_p_image.py` (about 15 GB); optionally a merged W8A8 store from `scripts/build_p_image_w8a8.py` | MiniMax H3 Community License; the text encoder's Qwen3-VL-4B parts Apache-2.0 |
 
 Switches, recipes, quality gates and every measurement: [docs/audio-jobs.md](audio-jobs.md),
 [docs/p-image.md](p-image.md), and the performance page [docs/performance.en.md](bench-method.md#voice-lines-recording-driven-clips-and-images).
+
+After [installation](install.md), run this once from the repository root to download and verify the image weights and convert the LoRA.
+
+```bash
+python scripts/fetch_p_image.py --models models \
+  --dit-config models/MiniMax-H3-MLX-Argus-Calibrated-INT8/config.json
+```
 
 ---
 

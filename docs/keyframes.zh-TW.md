@@ -4,6 +4,8 @@
 
 ## 在 24GB Apple M6 Mac mini 上跑文字、關鍵影格與參考模式（`mac-m6` 分支）
 
+**本頁的影片與關鍵影格皆由 MiniMax H3 以 AI 生成。**
+
 | 文字生成影片 + 音訊 | 首影格 → 影片 + 音訊（I2VA） | 首尾影格 → 影片 + 音訊（FL2VA） |
 |:---:|:---:|:---:|
 | ![文字生成影片](img/m6-24gb-fox-t2va.webp) | ![I2VA](img/m6-24gb-fox-i2va.webp) | ![FL2VA](img/m6-24gb-fox-fl2va.webp) |

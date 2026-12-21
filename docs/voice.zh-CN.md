@@ -15,8 +15,9 @@
 
 | 任务 | 权重 | 许可证 |
 |---|---|---|
-
 | 配音、对口型 | MiniMax-H3 Ref2VA transformer（[MiniMaxAI/MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3)）与一个用 `scripts/convert_comfy_lora_to_mlx.py` 转换的 Ref2V Turbo 4-step LoRA：默认是 Comfy-Org 的 v0.1（[Comfy-Org/MiniMax-H3](https://huggingface.co/Comfy-Org/MiniMax-H3)）；视频也可选用 LightX2V 的 v1.0 768p（[lightx2v/Minimax-h3-Turbo](https://huggingface.co/lightx2v/Minimax-h3-Turbo)）；自己用 `scripts/build_stream_quant.py` 构建的 4-bit 权重目录（约 25 GB），或用 `scripts/convert_int8_w8a8.py` 构建的 W8A8 权重目录（约 18 GB） | MiniMax H3 Community License |
+
+完整命令和提示词格式见[配音示例](audio-jobs.md#voice-line-recipe)（英文）。
 
 ---
 

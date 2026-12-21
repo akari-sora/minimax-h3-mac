@@ -51,7 +51,7 @@ Powered by MiniMax H3.
   "Model Derivatives" as that licence defines them (such as the INT8 DiT, the Turbo and pDMD LoRAs and the W8A8 store
   you build), in addition to any licence of their own (the pDMD LoRA, for example, is tagged Apache-2.0). P-Image-OSS by Pruna AI
   and the Ref2V Turbo LoRAs (Comfy-Org v0.1, LightX2V v1.0 768p) are under the same MiniMax licence; P-Image-OSS's text encoder is also based on
-  Qwen3-VL-4B, whose parts are under Apache-2.0. That licence
+  Qwen3-VL-4B, whose parts are under Apache-2.0. The MiniMax H3 Community License
   applies only in its "Applicable Territory", which excludes the European Union, the United Kingdom, the Republic of
   Korea and the United States of America. It includes an Acceptable Use Policy. Read it before downloading.
 - **Outputs:** the Acceptable Use Policy requires clearly and prominently disclosing machine-generated content shared
@@ -61,4 +61,4 @@ Powered by MiniMax H3.
 
 ---
 
-← Prev: [Troubleshooting](troubleshooting.md) · [Troubleshooting](troubleshooting.md)
+← Prev: [Troubleshooting](troubleshooting.md)

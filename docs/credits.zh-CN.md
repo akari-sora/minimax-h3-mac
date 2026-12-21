@@ -48,7 +48,7 @@ Powered by MiniMax H3.
 - **模型权重：** 本仓库不包含任何权重，所有链接都指向官方来源。MiniMax-H3 受 [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)
   约束；该许可证所定义的“Model Derivatives”（例如 INT8 DiT、Turbo 与 pDMD LoRA、你自己构建的 W8A8 权重目录）同样
   受其约束，并另受各自的许可证约束（例如 pDMD LoRA 标注为 Apache-2.0）。Pruna AI 的 P-Image-OSS 与
-  Ref2V Turbo LoRA（Comfy-Org v0.1、LightX2V v1.0 768p）同样采用 MiniMax 许可证；P-Image-OSS 的文本编码器也基于 Qwen3-VL-4B，其中这部分为 Apache-2.0。该许可证只在其“Applicable Territory”（适用地区）内有效，适用地区不包括欧盟、英国、大韩民国和美利坚合众国。
+  Ref2V Turbo LoRA（Comfy-Org v0.1、LightX2V v1.0 768p）同样采用 MiniMax 许可证；P-Image-OSS 的文本编码器也基于 Qwen3-VL-4B，其中这部分为 Apache-2.0。MiniMax H3 社区许可证只在其“Applicable Territory”（适用地区）内有效，适用地区不包括欧盟、英国、大韩民国和美利坚合众国。
   许可证中包含可接受使用政策（Acceptable Use Policy）。下载前请先阅读。
 - **生成内容：** 可接受使用政策要求，在公开场合发布机器生成的内容时，必须清楚、显著地标明。本仓库中的每段视频和每一帧
   都是由 MiniMax H3 AI 生成的，图片则由 P-Image-OSS AI 生成。
@@ -56,4 +56,4 @@ Powered by MiniMax H3.
 
 ---
 
-← 上一步：[排错](troubleshooting.zh-CN.md) · [排错](troubleshooting.zh-CN.md)
+← 上一步：[排错](troubleshooting.zh-CN.md)

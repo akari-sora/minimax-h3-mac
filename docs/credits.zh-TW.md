@@ -49,7 +49,7 @@ Powered by MiniMax H3.
   [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)；該授權所定義的
   「Model Derivatives」（例如 INT8 DiT、Turbo 與 pDMD LoRA、你自行建構的 W8A8 權重檔）也同樣適用，並另受其自身授權
   約束（例如 pDMD LoRA 標示為 Apache-2.0）。Pruna AI 的 P-Image-OSS 與 Ref2V Turbo LoRA（Comfy-Org v0.1、LightX2V v1.0 768p）同樣適用這份
-  MiniMax 授權；P-Image-OSS 的文字編碼器也以 Qwen3-VL-4B 為基礎，其中這些部分適用 Apache-2.0。該授權只在其
+  MiniMax 授權；P-Image-OSS 的文字編碼器也以 Qwen3-VL-4B 為基礎，其中這些部分適用 Apache-2.0。MiniMax H3 社群授權只在其
   「Applicable Territory（適用地區）」內有效，不包含歐盟、英國、大韓民國與美國，並附有可接受使用政策（Acceptable
   Use Policy）。下載前請先閱讀。
 - **輸出：** 可接受使用政策要求，在公開環境分享機器生成的內容時，必須清楚且顯著地揭露。本儲存庫中的每段影片與
@@ -58,4 +58,4 @@ Powered by MiniMax H3.
 
 ---
 
-← 上一步：[排錯](troubleshooting.zh-TW.md) · [排錯](troubleshooting.zh-TW.md)
+← 上一步：[排錯](troubleshooting.zh-TW.md)

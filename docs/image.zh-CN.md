@@ -18,11 +18,17 @@ M5 Ultra 上，PyTorch（MPS，BF16）上的 diffusers 生成一张 1K 图片需
 
 | 任务 | 权重 | 许可证 |
 |---|---|---|
-
 | 图片 | [PrunaAI/P-Image-OSS](https://huggingface.co/PrunaAI/P-Image-OSS) 及其 LoRA（[PrunaAI/P-Image-OSS-Comfy](https://huggingface.co/PrunaAI/P-Image-OSS-Comfy)），版本固定在 `minimax_h3_mlx/p_image_assets.json` 中，用 `scripts/fetch_p_image.py` 下载（约 15 GB）；可选：用 `scripts/build_p_image_w8a8.py` 构建合并后的 W8A8 权重目录 | MiniMax H3 Community License；文本编码器中 Qwen3-VL-4B 的部分为 Apache-2.0 |
 
 开关、做法、质量检查与全部测量：[docs/audio-jobs.md](audio-jobs.md)、[docs/p-image.md](p-image.md)（英文），
 以及性能页 [docs/performance.zh-CN.md](performance.zh-CN.md)。
+
+完成[安装](install.zh-CN.md)后，在仓库根目录运行以下命令一次，下载并验证图片权重，再转换 LoRA。
+
+```bash
+python scripts/fetch_p_image.py --models models \
+  --dit-config models/MiniMax-H3-MLX-Argus-Calibrated-INT8/config.json
+```
 
 ---
 

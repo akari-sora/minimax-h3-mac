@@ -25,12 +25,6 @@ hf download water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX \
   --local-dir models/MiniMax-H3-Turbo-v4-step600-EMA-MLX
 ```
 
-To use a Hugging Face mirror, set it before downloading:
-
-```bash
-export HF_ENDPOINT=https://hf-mirror.com
-```
-
 The DiT uses group-size-32 MLX affine INT8 for 254 linear layers while retaining four sensitivity-selected projections in BF16. Its effective files occupy approximately 37.8 GB in decimal units and do not include the text encoder or VAEs.
 
 ## 2. Build the low-memory MLX 4-bit text encoder

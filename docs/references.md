@@ -19,21 +19,32 @@ ones, so `--checkpoint` stays the FL2VA folder. The default turbo adapter is Com
 
 ## Minimal commands
 
+After [installation](install.md), also place the [MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) `Ref2VA/transformer` folder under `models/MiniMax-H3/` and the [Comfy-Org v0.1 LoRA](https://huggingface.co/Comfy-Org/MiniMax-H3) in `loras/`. Supply your own `person.jpg` and `voice.wav`. Run the conversion once.
+
 ```bash
 python scripts/convert_comfy_lora_to_mlx.py \
   --source loras/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors \
   --config models/MiniMax-H3/Ref2VA/transformer/config.json \
   --output-dir models/MiniMax-H3-Ref2V-Turbo-4step-v0.1-MLX --source-repo Comfy-Org/MiniMax-H3
+```
 
-python scripts/generate.py "$PROMPT_WITH_<Picture 1>_AND_<Audio 1>" \
+Make a clip, then use its last frame and the original picture to continue it. The engine uses the final 22 frames and one second of audio as context. The new clip contains only the continuation.
+
+```bash
+python scripts/generate.py 'The person in <Picture 1> waves and says "Hello!" in the voice of <Audio 1>.' \
   --checkpoint models/MiniMax-H3/FL2VA --transformer models/MiniMax-H3/Ref2VA/transformer \
   --text-encoder models/MiniMax-H3-MLX-TextEncoder-4bit --vision-encoder models/MiniMax-H3/FL2VA/text_encoder \
   --turbo-lora models/MiniMax-H3-Ref2V-Turbo-4step-v0.1-MLX --steps 5 \
   --low-memory --stream-blocks --memory-pressure-guard --video-vae-dtype bfloat16 \
   --ref-image person.jpg --ref-audio voice.wav --resolution 480x864 --duration 5 --output out.mp4
 
-# continue out.mp4: its last 22 frames and last second of sound are pinned at the head, then cut off again
-python scripts/generate.py "$PROMPT" ... --ref-image person.jpg --ref-image out_last_frame.png \
+ffmpeg -sseof -1 -i out.mp4 -vf reverse -frames:v 1 out_last_frame.png
+python scripts/generate.py 'The person in <Picture 1> smiles and lowers their hand, continuing from <Picture 2>.' \
+  --checkpoint models/MiniMax-H3/FL2VA --transformer models/MiniMax-H3/Ref2VA/transformer \
+  --text-encoder models/MiniMax-H3-MLX-TextEncoder-4bit --vision-encoder models/MiniMax-H3/FL2VA/text_encoder \
+  --turbo-lora models/MiniMax-H3-Ref2V-Turbo-4step-v0.1-MLX --steps 5 \
+  --low-memory --stream-blocks --memory-pressure-guard --video-vae-dtype bfloat16 \
+  --ref-image person.jpg --ref-image out_last_frame.png --resolution 480x864 --duration 5 \
   --context-video out.mp4 --context-frames 22 --context-audio-frames 24 --output next.mp4
 ```
 

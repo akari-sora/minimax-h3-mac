@@ -4,6 +4,8 @@
 
 ## Text, keyframe and reference modes on a 24 GB Apple M6 Mac mini (branch `mac-m6`)
 
+**All clips and keyframes on this page were AI-generated with MiniMax H3.**
+
 | Text → video + audio | First frame → video + audio (I2VA) | First + last frame → video + audio (FL2VA) |
 |:---:|:---:|:---:|
 | ![Text to video](img/m6-24gb-fox-t2va.webp) | ![I2VA](img/m6-24gb-fox-i2va.webp) | ![FL2VA](img/m6-24gb-fox-fl2va.webp) |

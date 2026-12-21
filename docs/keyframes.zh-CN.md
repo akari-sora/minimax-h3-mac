@@ -4,6 +4,8 @@
 
 ## 24GB Apple M6 Mac mini 上运行文本、关键帧和参考模式（`mac-m6` 分支）
 
+**本页的视频和关键帧均由 MiniMax H3 以 AI 生成。**
+
 | 文生视频 + 音频 | 首帧 → 视频 + 音频（I2VA） | 首尾帧 → 视频 + 音频（FL2VA） |
 |:---:|:---:|:---:|
 | ![文生视频](img/m6-24gb-fox-t2va.webp) | ![I2VA](img/m6-24gb-fox-i2va.webp) | ![FL2VA](img/m6-24gb-fox-fl2va.webp) |
