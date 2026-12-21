@@ -76,6 +76,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--w8a8-tile", default=None, metavar="TM/TN/NSG/SWZ", help="one int8 GEMM tile for every W8A8 "
                     "projection, DiT and image decoder (same output bits; on the Apple M6 128/64/4/2 was slower for a "
                     "2K picture and equal at 1K); default: the per-shape choice")
+    ap.add_argument("--w8a8-fc2-split-k", type=int, default=0, metavar="S", help="run fc2 as S K-slices plus one exact "
+                    "reduction (2 or 4; same output bits); default 0 = one pass")
     ap.add_argument("--dit-cache-mb", type=float, default=0.0)
     ap.add_argument("--fc2-split-k", type=int, default=0)
     ap.add_argument("--sdpa-serial-heads", type=int, default=1)
@@ -190,6 +192,13 @@ def main(argv: list[str] | None = None) -> int:
 
         try:
             set_w8a8_tile(args.w8a8_tile)
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from None
+    if args.w8a8_fc2_split_k:
+        from .w8a8 import set_w8a8_fc2_split_k
+
+        try:
+            set_w8a8_fc2_split_k(args.w8a8_fc2_split_k)
         except ValueError as exc:
             raise SystemExit(str(exc)) from None
     merged = False

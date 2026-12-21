@@ -641,6 +641,14 @@ def build_parser() -> argparse.ArgumentParser:
         "path 95.8 -> 92.6 s with 128/64/4/2; default: the per-shape choice)",
     )
     parser.add_argument(
+        "--w8a8-fc2-split-k",
+        type=int,
+        default=0,
+        metavar="S",
+        help="with --w8a8-weights: run fc2 as S K-slices plus one exact reduction (2 or 4; same output bits; Apple M6 "
+        "fc2 1.6x at 15k rows; default 0 = one pass)",
+    )
+    parser.add_argument(
         "--lora-fused-qkv",
         action="store_true",
         help="with a Turbo LoRA: one Metal pass for the q/k/v LoRA adds, q/k RMSNorm, RoPE and the SDPA layout "
@@ -816,10 +824,19 @@ def main(argv: Sequence[str] | None = None) -> int:
                 set_w8a8_tile(args.w8a8_tile)
             except ValueError as exc:
                 raise SystemExit(str(exc)) from None
+        if args.w8a8_fc2_split_k:
+            from minimax_h3_mlx.w8a8 import set_w8a8_fc2_split_k
+
+            try:
+                set_w8a8_fc2_split_k(args.w8a8_fc2_split_k)
+            except ValueError as exc:
+                raise SystemExit(str(exc)) from None
     elif args.w8a8_prefetch:
         raise SystemExit("--w8a8-prefetch needs --w8a8-weights")
     elif args.w8a8_tile:
         raise SystemExit("--w8a8-tile needs --w8a8-weights")
+    elif args.w8a8_fc2_split_k:
+        raise SystemExit("--w8a8-fc2-split-k needs --w8a8-weights")
     if args.w8a8_capture:
         if not (args.stream_blocks or args.low_memory):
             raise SystemExit("--w8a8-capture needs --stream-blocks or --low-memory")

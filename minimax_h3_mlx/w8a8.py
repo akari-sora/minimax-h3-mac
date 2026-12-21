@@ -387,6 +387,14 @@ class W8A8Projection:
         self.bias = bias
         n, k = codes.shape
         self.tile = pick_tile(int(k), int(n))
+        self.split_k = 0  # set on fc2 by attach_block when --w8a8-fc2-split-k is on
+
+    def _gemm(self, q: mx.array, sx: mx.array, out_dtype) -> mx.array:
+        m, n = int(q.shape[0]), int(self.codes.shape[0])
+        s = self.split_k
+        if s > 1 and int(self.codes.shape[1]) % (32 * s) == 0 and s * m * n * 4 <= _SPLIT_K_MAX_BYTES:
+            return int8_gemm_splitk(q, self.codes, sx, self.scale, splits=s, out_dtype=out_dtype, **_SPLIT_K_TILE)
+        return int8_gemm(q, self.codes, sx, self.scale, out_dtype=out_dtype, **self.tile)
 
     def __call__(self, x: mx.array) -> mx.array:
         if int(x.shape[-1]) != int(self.codes.shape[1]):
@@ -394,7 +402,7 @@ class W8A8Projection:
         lead = x.shape[:-1]
         x2 = x.reshape(-1, x.shape[-1])
         q, sx = quant_rows_int8_hadamard(x2, self.hb)
-        y = int8_gemm(q, self.codes, sx, self.scale, out_dtype=x.dtype, **self.tile)
+        y = self._gemm(q, sx, x.dtype)
         if self.bias is not None:
             y = y + self.bias.astype(y.dtype)
         return y.reshape(*lead, y.shape[-1])
@@ -406,16 +414,35 @@ class W8A8Projection:
             raise ValueError(f"W8A8 SwiGLU projection expects {2 * k} fused features, got {fused.shape[-1]}")
         lead = fused.shape[:-1]
         q, sx = quant_swiglu_rows_int8_hadamard(fused.reshape(-1, 2 * k), self.hb)
-        y = int8_gemm(q, self.codes, sx, self.scale, out_dtype=fused.dtype, **self.tile)
+        y = self._gemm(q, sx, fused.dtype)
         if self.bias is not None:
             y = y + self.bias.astype(y.dtype)
         return y.reshape(*lead, y.shape[-1])
 
 
+# --w8a8-fc2-split-k: fc2 (K = 14,336, the one projection far below the int8 peak) runs as split-K slices plus one exact
+# reduction (same bits). Apple M6, fc2 GEMM alone at 15,476 rows: 129.6 ms one pass (110.1 ms at tile 128/64/4/2) ->
+# 80.7 ms with 2 slices at 128/64/4/2 (scripts/probe_fc2_splitk.py). The int32 slices need splits x M x N x 4 bytes;
+# above _SPLIT_K_MAX_BYTES (the largest pictures) fc2 keeps the one-pass kernel.
+_FC2_SPLIT_K = 0
+_SPLIT_K_TILE = dict(tm=128, tn=64, nsg=4, swz=2)
+_SPLIT_K_MAX_BYTES = 1 << 30
+
+
+def set_w8a8_fc2_split_k(splits: int) -> None:
+    global _FC2_SPLIT_K
+    if splits not in (0, 1, 2, 4):
+        raise ValueError(f"--w8a8-fc2-split-k must be 0, 2 or 4, got {splits}")
+    _FC2_SPLIT_K = int(splits)
+
+
 def attach_block(block, projections: dict | None) -> None:
     """Route a TransformerBlock's four projections through W8A8 (``None`` restores the default path)."""
     for path, (owner, attr) in LAYERS.items():
-        setattr(getattr(block, owner), attr, None if projections is None else projections.get(path))
+        proj = None if projections is None else projections.get(path)
+        if proj is not None and path == "mlp.fc2":
+            proj.split_k = _FC2_SPLIT_K
+        setattr(getattr(block, owner), attr, proj)
 
 
 class W8A8Store:
