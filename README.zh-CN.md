@@ -235,8 +235,7 @@ INT8 配方要 650 秒，下面的 M4 Pro 要 1,378 秒（2.1 倍）：
 SyncNet（口型同步）、Whisper 语音识别（说出的字）检查，并用肉眼对照同一种子的原版视频，就像上面的并排对比。
 
 **为什么用 dense attention，不用 SolAttn？** 上表的两个 ComfyUI 移植用的是 SolAttn。这个 fork 目前为止保留精确的 dense
-attention，这样每个工程开关都能用 md5 对照不开它的输出。int8 attention 内核会在下一版推出，sparse attention 正在评估；
-在用同样方法测量之前，两者在这里都不给数字。
+attention，这样每个工程开关都能用 md5 对照不开它的输出。这里的实测均用 dense attention，未计入 int8 或 sparse attention 的实验结果。
 
 **M1-M4 能跑吗？** MLX 在所有 Apple Silicon Mac 上都能运行，所以快速路径在 24GB 以上的 M1-M4 Mac 上应该可以，但我们还没在
 这些机器上测过（上游的满精度和 INT8 路线是在 24GB 的 M4 Pro 上测的）。如果你试了，请[提交你的耗时](https://github.com/akari-sora/minimax-h3-mac/issues/new?template=timing-report.yml)。

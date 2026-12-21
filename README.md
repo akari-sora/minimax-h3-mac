@@ -261,8 +261,7 @@ spoken words) and by eye against the stock clip of the same seed, as in the side
 
 **Why dense attention, not SolAttn?** SolAttn is what the two ComfyUI ports in the table above use. This fork has kept
 exact dense attention so far, so that every engineering switch can be checked by md5 against the output without it.
-An int8 attention kernel is in the next release, and sparse attention is being evaluated; neither gets a number here
-until it is measured the same way.
+The benchmarks here use dense attention throughout. Experiments with int8 and sparse attention are outside these results.
 
 **Does it run on M1-M4?** MLX runs on any Apple Silicon Mac, so the fast path should work on an M1-M4 Mac with 24 GB
 or more, but we have not tested it there (upstream measured its full-precision and INT8 routes on a 24 GB M4 Pro).
