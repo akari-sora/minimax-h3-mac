@@ -17,6 +17,9 @@ off by default, and the video commands are unchanged.
 | schedule | 8 sigmas `1.0 0.984753 0.967905 0.951688 0.925372 0.881923 0.810083 0.528718 0`, Euler, no CFG | the same (`--sigmas`/`--steps` to override) |
 | packing | one latent frame + 2 audio latents (T2I), ref2va layout with the edit pictures as conditioning rows | `build_packed_sequence` / `build_ref2va_packed_sequence`, checked against a numpy transcription of diffusers |
 
+`scripts/probe_p_image_weights.py` checks this from a few tensors read by HTTP range: the P-Image-OSS transformer
+is FL2VA with the published LoRA merged, and the parameters the LoRA does not touch are unchanged.
+
 One DiT row per 32 x 32 pixels: 1024² = 1,024 rows, 2048² = 4,096, 2720² = 7,225, 2912² = 8,281. Each edit
 picture adds its own latent rows (scaled down to the canvas area) and about 980 text rows for its 1 MP vision
 copy.
@@ -79,14 +82,14 @@ python -m minimax_h3_mlx.image_cli --prompt-file p.txt --width 2048 --height 204
 | `--dit-resident-gb N` | keep up to N GB of streamed blocks (with their W8A8 projections) after their first forward | same values |
 | `--w8a8-prefetch` | read block i+1's W8A8 projections while block i runs (since the prefetch-overlap fix the read really overlaps) | bit-identical |
 | `--extra-ref-max-pixels 1048576` | pictures 2..N at up to 1 MP in the VAE (picture 1 keeps the canvas area) | changed, identical to the eye in the test below |
-| `--picture-encoder-dtype bfloat16` | edit-picture encoder in bfloat16 (as diffusers) | latent 1.3 % apart; not used (M6: 24.4 -> 20.4 s per 4 MP picture) |
+| `--picture-encoder-dtype bfloat16` | edit-picture encoder in bfloat16 (as diffusers) | latent 1.3 % apart; not used (M6: 24.4 -> 20.4 s per 4 MP picture, `scripts/bench_picture_encode.py`) |
 | `--steps N --sigma-shift 12` + a pDMD LoRA stacked on the P-Image LoRA | few-step sampling | different image (eye-checked, see below) |
 
 ## Parity with diffusers (PyTorch, MPS, BF16) on the same seed
 
 The reference (`scripts/p_image_reference.py`, diffusers' modular P-Image-OSS pipeline without the prompt
 upsampler) records every random draw; `image_cli --noise-npz` replays them, so both sides start from the same
-noise. 1024², 8 steps, W8A8 store + run-time LoRA:
+noise; `scripts/p_image_parity.py` compares the two runs stage by stage. 1024², 8 steps, W8A8 store + run-time LoRA:
 
 Text encoder: hidden states rel 1-2 % (cos >= 0.99994), connector output rel 0.13-0.56 %; token ids and tags
 identical in every case. The MLX decoder decodes the reference's own latents at 51.7-55.5 dB.
@@ -136,6 +139,10 @@ includes loading the text encoder, the DiT blocks and the decoder; PyTorch's per
 | same, `--extra-ref-max-pixels 1048576` | 11,195 | | 59.3 s (5.66) |
 | edit, 8 pictures, 1024², one forward | 16,993 | 66.9 s per forward, 11.7 GB (n=1) | |
 | edit, 8 pictures, 2720², 1 MP refs, one forward | 29,395 | 144.4 s per forward, 14.4 GB (n=1) | |
+
+The M6 column was measured before the prefetch-overlap fix (below); with it, T2I 1024² takes 27.4 s (three of four runs;
+the first 31.3 s) and T2I 2048² 79.8 s (n=3) on the M6, md5 equal. The M5 Ultra keeps every block loaded, so the fix does not change its
+column.
 
 Peak memory on the M6: 8.1 GB (T2I), 9.6 GB (2K edit), about 0.22 GB more per 1,000 rows beyond that; with every
 block resident on the M5 Ultra 21-30 GB. Two M5 Ultra samples include a one-time AdaLN rebuild after a code change
@@ -187,7 +194,8 @@ W8A8 projections from the SSD (about 55 ms a block). `--w8a8-prefetch` queues bl
 before the prefetch-overlap fix the read never overlapped: reads run in queue order, and each block's small norm tensors (loaded lazily,
 first needed after the prefetch read was queued) waited for the whole read at the block's first op, with the GPU idle
 (forward profiler: 56-61 ms at norm1 on blocks 0-48, 4 ms on block 49, which prefetches nothing). The fix reads those
-small tensors before queueing the prefetch. Interleaved on the M6, md5 equal on every run, peak 8.08 GB on both sides:
+small tensors before queueing the prefetch; `scripts/probe_w8a8_prefetch.py` measures whether block i+1's read
+overlaps block i's GPU work. Interleaved on the M6, md5 equal on every run, peak 8.08 GB on both sides:
 
 | M6 | before the fix | with the fix |
 |---|---:|---:|

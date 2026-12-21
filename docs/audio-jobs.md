@@ -77,7 +77,8 @@ then 2.2 s per forward), the audio VAE decode 2.4 s and the text encoder about 2
 op it times, which at 600 rows costs 1.7 s on the M6 and 2.3 s on the M5 Ultra.
 
 Kept as a process between lines (the same pipeline object, three lines in a row), a line takes 14.2 s on the M6
-and 5.45 s on the M5 Ultra after the first: a persistent worker would save 8-11 %.
+and 5.45 s on the M5 Ultra after the first (8-11 % less). `scripts/generate_worker.py` keeps it that way: see
+[Several lines in one process](#several-lines-in-one-process).
 
 Real-time factor on the M5 Ultra (recipe, no profiler, n=3): a 10.1 s line takes 8.57 s as its own process (0.85);
 three 10.1 s lines in one process take 23.8 s (0.79 per second of sound; 7.7 s per line after the first, and the
@@ -231,12 +232,11 @@ voice lines on the 24 GB Mac, where only it stays resident. Several voice lines 
 
 ## Not done
 
-- A worker process that keeps the pipeline loaded between voice lines: measured at 8-11 % per line, not built.
 - The audio VAE (BigVGAN) decode: 2.1 s on the M6 for 5 s of sound. Folding channels into the batch for the
   anti-alias filters gives 1.94 s with a max difference of 0.008; not wired in.
 - 3 NFE for voice lines (one forward less) only with a quality budget: see Quality.
-- A note on history: the commit that first added the same-output switches for recording-driven clips names
-  485 -> 427 s in its subject; that run had an empty prompt. With the real prompt it is 511.5 -> 461.7 s (above).
+- An earlier measurement of the same-output switches for recording-driven clips, 485 -> 427 s, had an empty prompt;
+  with the real prompt it is 511.5 -> 461.7 s (above).
 - Recording-driven clips with the Colab two-pass recipe (2/3 size, x1.5 upscale, second pass) were not built: one pass
   at full size already gives offset 0.
 - The 4-bit DiT for recording-driven clips needs a picture-quality comparison before it can be a default.
