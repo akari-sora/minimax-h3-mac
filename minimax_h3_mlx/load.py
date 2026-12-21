@@ -312,13 +312,28 @@ def load_video_vae(
     model.update(tree_unflatten(list(weights.items())))
     mx.eval(model.parameters())
     if cache_path is not None and not missing and not unexpected:
-        import os
-
-        cache_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = cache_path.with_name(f".{cache_path.stem}.{os.getpid()}.tmp.safetensors")
-        mx.save_safetensors(str(tmp), dict(tree_flatten(model.parameters())), metadata={"key": cache_key})
-        os.replace(tmp, cache_path)
+        save_param_cache(cache_path, dict(tree_flatten(model.parameters())), cache_key)
     return model
+
+
+def save_param_cache(cache_path: Path, params: dict, cache_key: str) -> bool:
+    """Write a ``--video-vae-param-cache`` entry atomically. A cache directory this process cannot write (a
+    read-only shared cache) is a printed warning, not an error: this load does not need the file."""
+    import os
+
+    tmp = cache_path.with_name(f".{cache_path.stem}.{os.getpid()}.tmp.safetensors")
+    try:
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        mx.save_safetensors(str(tmp), params, metadata={"key": cache_key})
+        os.replace(tmp, cache_path)
+        return True
+    except (OSError, RuntimeError) as exc:  # MLX reports an unwritable path as RuntimeError
+        print(f"  video VAE parameter cache not saved ({type(exc).__name__}: {exc})", flush=True)
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        return False
 
 
 def load_pruned_video_decoder(vae, decoder_path: str | Path, dtype: mx.Dtype | None = None, swap_ffn_halves: bool = True):

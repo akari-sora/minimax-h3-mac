@@ -1,0 +1,133 @@
+"""One process, several clips: the command-line generator run once per request, its pipeline loaded once.
+
+Each request is the argument list ``scripts/generate.py`` would get for that clip, parsed by the same parser and
+run by the same ``generate_cli.main``. Only the first request loads the pipeline; later ones reuse it with its
+streamed DiT (and resident blocks), its audio VAE and, if asked, its text-encoder layers kept loaded
+(``MiniMaxH3Pipeline.set_keep_loaded``). Same graph, same weights: a clip's output is the file a single run
+writes. A request whose process-level arguments (anything but the clip's own: prompt, seed, duration, output,
+reference audio, profile file) differ from the first request's is refused, not run.
+
+Protocol (``scripts/generate_worker.py``): one JSON object per line on stdin,
+``{"argv": [...], "log": "clip.log"}``; the clip's output goes to ``log`` (both file descriptors, so native
+messages too), ending with a ``peak memory footprint`` line in ``/usr/bin/time -l``'s format (the process's
+lifetime maximum so far). One JSON line per request on stdout:
+``{"n": 1, "rc": 0, "seconds": 6.1, "peak_bytes": ...}``, or ``{"n": 2, "rc": 2, "refused": "..."}``.
+End of input ends the process.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+import traceback
+
+PER_CLIP = frozenset({"prompt", "seed", "duration", "output", "ref_audio", "forward_profile_json"})
+
+
+def lifetime_peak_footprint() -> int | None:
+    """``ri_lifetime_max_phys_footprint`` of this process (bytes), the figure ``/usr/bin/time -l`` prints."""
+    try:
+        import ctypes
+
+        class RusageInfoV4(ctypes.Structure):
+            _fields_ = [("uuid", ctypes.c_uint8 * 16), ("v", ctypes.c_uint64 * 35)]
+
+        libproc = ctypes.CDLL("/usr/lib/libproc.dylib")
+        info = RusageInfoV4()
+        if libproc.proc_pid_rusage(os.getpid(), 4, ctypes.byref(info)) != 0:  # RUSAGE_INFO_V4
+            return None
+        return int(info.v[28])  # ri_lifetime_max_phys_footprint
+    except Exception:
+        return None
+
+
+def process_arguments(args) -> dict:
+    return {key: value for key, value in vars(args).items() if key not in PER_CLIP}
+
+
+class Worker:
+    def __init__(self, *, keep_text_encoder: bool = False):
+        import minimax_h3_mlx.pipeline as pipeline_module
+
+        self.keep_text_encoder = bool(keep_text_encoder)
+        self.pipe = None
+        self.loaded_args: dict | None = None
+        cls = pipeline_module.MiniMaxH3Pipeline
+        original = cls.from_pretrained.__func__
+        worker = self
+
+        def from_pretrained(klass, *args, **kwargs):
+            if worker.pipe is None:
+                worker.pipe = original(klass, *args, **kwargs)
+                worker.pipe.set_keep_loaded(dit=True, audio_vae=True, text_encoder=worker.keep_text_encoder)
+            return worker.pipe
+
+        cls.from_pretrained = classmethod(from_pretrained)
+
+    def run(self, argv: list[str]) -> tuple[int, str | None]:
+        """Run one clip. Returns ``(exit code, refusal or None)``."""
+        from minimax_h3_mlx import generate_cli
+
+        try:
+            args = generate_cli.parse_args(argv)
+        except SystemExit as exc:
+            return int(exc.code or 2), "arguments rejected by the parser"
+        process = process_arguments(args)
+        if self.loaded_args is None:
+            self.loaded_args = process
+        elif process != self.loaded_args:
+            changed = sorted(k for k in process if process[k] != self.loaded_args.get(k))
+            return 2, f"process-level arguments differ from the loaded pipeline's: {', '.join(changed)}"
+        try:
+            return int(generate_cli.main(argv) or 0), None
+        except SystemExit as exc:
+            return int(exc.code or 0), None
+        except Exception:
+            traceback.print_exc()
+            return 1, None
+
+
+def serve(stdin=None, stdout=None, *, keep_text_encoder: bool = False) -> int:
+    stdin = stdin or sys.stdin
+    reply = os.fdopen(os.dup(1), "w", buffering=1) if stdout is None else stdout
+    worker = Worker(keep_text_encoder=keep_text_encoder)
+    for n, line in enumerate(stdin, 1):
+        if not line.strip():
+            continue
+        request = json.loads(line)
+        log = request.get("log")
+        # the clip's output never reaches the reply channel: its log file, or this process's stderr
+        sys.stdout.flush(), sys.stderr.flush()
+        saved = (os.dup(1), os.dup(2))
+        fd = os.open(log, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644) if log else os.dup(2)
+        os.dup2(fd, 1), os.dup2(fd, 2)
+        os.close(fd)
+        # Python-level writes too (sys.stdout may not be fd 1, e.g. under a capturing test runner)
+        py_out, py_err = sys.stdout, sys.stderr
+        clip_log = os.fdopen(os.dup(1), "w", buffering=1)
+        sys.stdout = sys.stderr = clip_log
+        started = time.perf_counter()
+        try:
+            rc, refused = worker.run(list(request["argv"]))
+            seconds = time.perf_counter() - started
+            peak = lifetime_peak_footprint()
+            if refused:
+                print(f"refused: {refused}", file=sys.stderr, flush=True)
+            elif peak is not None:
+                print(f"{seconds:13.2f} real\n{peak:20d}  peak memory footprint", flush=True)
+        finally:
+            clip_log.flush()
+            sys.stdout, sys.stderr = py_out, py_err
+            clip_log.close()
+            os.dup2(saved[0], 1), os.dup2(saved[1], 2)
+            os.close(saved[0]), os.close(saved[1])
+        out = {"n": n, "rc": rc, "seconds": round(seconds, 3)}
+        if refused:
+            out["refused"] = refused
+        elif peak is not None:
+            out["peak_bytes"] = peak
+        reply.write(json.dumps(out) + "\n")
+        reply.flush()
+    return 0

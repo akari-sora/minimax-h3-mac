@@ -72,8 +72,12 @@ class MiniMaxH3TextEncoder:
         vision_dir: str | Path | None = None,
         fast_stream: bool = False,
         prefetch_layers: int = 2,
+        resident_layers: bool = False,
     ):
         model_dir = Path(model_dir)
+        # resident_layers (fast stream only): keep each layer's loaded weights after the first encode, so later
+        # encodes of this object run the same per-layer loop on them instead of reading the shards again
+        self.resident_layers = bool(resident_layers)
         early_prefetch = bool(fast_stream) and bool(stream_layers) and not load_vision
         if early_prefetch:
             # Start reading the first layers before the ~1 s mlx_vlm/transformers import below; the
@@ -561,7 +565,13 @@ class MiniMaxH3TextEncoder:
         mx.async_eval(*(tensor for _, tensor in updates))
         state["pending"].append(updates)
 
+    def _layers_resident(self) -> bool:
+        kept = self.__dict__.get("_resident_updates")
+        return kept is not None and len(kept) == self.num_layers
+
     def _fast_start_prefetch(self) -> None:
+        if self._layers_resident():
+            return
         state = self.__dict__.setdefault("_fast_state", {"next": 0, "pending": []})
         while state["next"] < min(self.num_layers, 1 + self.prefetch_layers):
             self._fast_schedule()
@@ -613,16 +623,25 @@ class MiniMaxH3TextEncoder:
         position_embeddings = None
         if position_ids is not None and not layer.self_attn.rotary_emb.fused_apply:
             position_embeddings = layer.self_attn.rotary_emb(h, position_ids)
-        state = self._fast_state
+        resident = self._resident_updates if self._layers_resident() else None
+        keep = [] if (self.__dict__.get("resident_layers") and resident is None) else None
+        state = self._fast_state if resident is None else None
         for layer_idx in range(self.num_layers):
-            updates = state["pending"].pop(0)
-            self._fast_schedule()
+            if resident is not None:
+                updates = resident[layer_idx]
+            else:
+                updates = state["pending"].pop(0)
+                self._fast_schedule()
+                if keep is not None:
+                    keep.append(updates)
             layer.update(tree_unflatten(updates))
             del updates
             h = layer(h, mask, None, position_ids, position_embeddings)
             if deepstack_visual_embeds is not None and layer_idx < len(deepstack_visual_embeds):
                 h = add_vision_rows(h, visual_pos_masks, deepstack_visual_embeds[layer_idx])
             mx.eval(h)
+        if keep is not None:
+            self._resident_updates = keep
         self._lazy_shards = {}
         self._fast_state = {"next": 0, "pending": []}
         return h

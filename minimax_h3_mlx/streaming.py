@@ -367,8 +367,15 @@ class QuantizedBlockProvider:
         keep = self._resident_budget > 0 and not include_adaln and not adaln_only
         reused = {i for i in range(group_start, group_end) if keep and i in self._resident}
         for block_index in reused:
-            updates_by_slot[block_index - group_start] = list(self._resident[block_index][0])
-            found_by_slot[block_index - group_start] = {key for key, _ in self._resident[block_index][0]}
+            slot_index = block_index - group_start
+            updates_by_slot[slot_index] = list(self._resident[block_index][0])
+            found_by_slot[slot_index] = {key for key, _ in self._resident[block_index][0]}
+            if self._w8a8_replaces(block_index, adaln_only):
+                # as on the first load: the four projections come from the kept W8A8 projections, not the checkpoint
+                from .w8a8 import LAYERS
+
+                drop = tuple(f"blocks.0.{path}." for path in LAYERS)
+                expected_by_slot[slot_index] = {k for k in expected_by_slot[slot_index] if not k.startswith(drop)}
             self.resident_hits += 1
         for block_index in range(group_start, group_end):
             if block_index in reused:

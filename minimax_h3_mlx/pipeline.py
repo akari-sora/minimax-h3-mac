@@ -458,6 +458,32 @@ class MiniMaxH3Pipeline:
             _apply_mlx_pressure_limits(self._memory_limit_gb)
         _drain_mlx_cache()
 
+    # -- kept components (one process, several clips; off unless set_keep_loaded is called) ------------
+
+    def set_keep_loaded(self, *, dit: bool = False, text_encoder: bool = False, audio_vae: bool = False) -> None:
+        """Keep these low-memory components between calls instead of loading them again for every clip.
+
+        The streamed DiT keeps its block provider (and with ``--dit-resident-gb`` its resident blocks), the
+        text encoder its loaded layers (``resident_layers``, fast stream only), the audio VAE its weights.
+        Each call still runs the same graph on the same weights, so a clip's output does not change.
+        """
+        self._keep = frozenset(name for name, on in (("dit", dit), ("text_encoder", text_encoder),
+                                                     ("audio_vae", audio_vae)) if on)
+        self._kept = {name: obj for name, obj in getattr(self, "_kept", {}).items() if name in self._keep}
+
+    def _keeps(self, name: str) -> bool:
+        return name in getattr(self, "_keep", ())
+
+    def _obtain(self, name: str, loader):
+        """The kept component ``name`` if there is one, else ``loader()`` (kept when asked to)."""
+        if not self._keeps(name):
+            return loader()
+        kept = getattr(self, "_kept", {})
+        if name not in kept:
+            kept[name] = loader()
+            self._kept = kept
+        return kept[name]
+
     def _release_component(self, name: str) -> None:
         """Drop one phase-owned component and return cached Metal buffers."""
         setattr(self, name, None)
@@ -548,9 +574,13 @@ class MiniMaxH3Pipeline:
                 self._cache, rows = ModulationCache.build_streaming_with_rows(
                     self.dit, self._block_provider, timesteps, dtype=mx.bfloat16
                 )
-                ModulationCache.save_rows(disk_path, rows, disk_key)
+                try:
+                    ModulationCache.save_rows(disk_path, rows, disk_key)
+                    source = f"built, saved {disk_path.name}"
+                except (OSError, RuntimeError) as exc:  # a read-only cache (MLX says RuntimeError): not needed now
+                    print(f"  adaln disk cache not saved ({type(exc).__name__}: {exc})", flush=True)
+                    source = "built, not saved"
                 del rows
-                source = f"built, saved {disk_path.name}"
         elif self._block_provider is None:
             self._cache = ModulationCache.build(self.dit, timesteps, dtype=mx.bfloat16)
         else:
@@ -1222,22 +1252,29 @@ class MiniMaxH3Pipeline:
             from .text_encoder import MiniMaxH3TextEncoder
 
             opts = overhead_options()
-            self.text_encoder = profiled_call(
-                "load.text_encoder_low_memory",
-                "load_overhead",
-                lambda: MiniMaxH3TextEncoder(
-                    self._text_encoder_path,
-                    load_vision=bool(images) or any(r[0] in ("image", "video") for r in ref_presentation or ()),
-                    verbose=verbose,
-                    tokenizer_dir=self._checkpoint_root / "tokenizer",
-                    processor_dir=self._checkpoint_root / "processor",
-                    stream_layers=True,
-                    vision_dir=self._vision_encoder_path,
-                    fast_stream=opts.text_encoder_fast_stream,
-                    prefetch_layers=opts.text_encoder_prefetch_layers,
-                ),
-                eval_output=False,
-            )
+            load_vision = bool(images) or any(r[0] in ("image", "video") for r in ref_presentation or ())
+            keep_te = self._keeps("text_encoder") and not load_vision and opts.text_encoder_fast_stream
+
+            def load_text_encoder():
+                return profiled_call(
+                    "load.text_encoder_low_memory",
+                    "load_overhead",
+                    lambda: MiniMaxH3TextEncoder(
+                        self._text_encoder_path,
+                        load_vision=load_vision,
+                        verbose=verbose,
+                        tokenizer_dir=self._checkpoint_root / "tokenizer",
+                        processor_dir=self._checkpoint_root / "processor",
+                        stream_layers=True,
+                        vision_dir=self._vision_encoder_path,
+                        fast_stream=opts.text_encoder_fast_stream,
+                        prefetch_layers=opts.text_encoder_prefetch_layers,
+                        **({"resident_layers": True} if keep_te else {}),
+                    ),
+                    eval_output=False,
+                )
+
+            self.text_encoder = self._obtain("text_encoder", load_text_encoder) if keep_te else load_text_encoder()
 
         # 1. Text conditioning. Keyframe vision blocks come back tagged as *video* rows.
         prompt_embeds, text_token_tags = profiled_call(
@@ -1290,7 +1327,7 @@ class MiniMaxH3Pipeline:
 
             from .streaming import load_streaming_dit
 
-            self.dit, self._block_provider = profiled_call(
+            self.dit, self._block_provider = self._obtain("dit", lambda: profiled_call(
                 "load.streaming_transformer_low_memory",
                 "load_overhead",
                 lambda: load_streaming_dit(
@@ -1303,7 +1340,7 @@ class MiniMaxH3Pipeline:
                     verbose=verbose,
                 ),
                 eval_output=False,
-            )
+            ))
             self.set_dense_dequant_profile(
                 self._dense_dequant_profile,
                 attention_qkv_tile_size=self._dense_dequant_attention_qkv_tile_size,
@@ -1613,12 +1650,12 @@ class MiniMaxH3Pipeline:
             if not decode_video or not decode_audio:
                 # one decoder or none: no page-cache warm-up, nothing to overlap
                 if decode_audio:
-                    self.audio_vae = profiled_call(
+                    self.audio_vae = self._obtain("audio_vae", lambda: profiled_call(
                         "load.audio_vae_low_memory",
                         "load_overhead",
                         lambda: load_audio_vae(self._checkpoint_root / "audio_vae"),
                         eval_output=False,
-                    )
+                    ))
                     audio = profiled_call(
                         "pipeline.audio_vae_decode",
                         "vae_decode",

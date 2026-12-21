@@ -85,6 +85,26 @@ first line's WAV is the same file as the single run's); the 15 s line takes 11.9
 4.5 s (1,054 rows: 1.5 s, then 1.0 s per forward); the text encoder (re-streamed for every line on this route), the
 audio decode and process start make up the rest.
 
+### Several lines in one process
+
+`scripts/generate_worker.py` runs one clip per request line, each the argument list `scripts/generate.py` would get,
+with the pipeline loaded once: the streamed DiT with its resident blocks and the audio VAE stay loaded between
+clips. A mixed batch of five (a line, a line with a voice, a 15 s line, a three-voice 15 s line, the first line
+again) on the M5 Ultra, n=3 batches interleaved with single runs, every clip's WAV md5 equal to its single run in all
+six batches (three with the text encoder kept, three streamed):
+
+| line | single run | in the batch | saved |
+|---|---:|---:|---:|
+| 1, 5.1 s (loads the pipeline) | 6.19 s | 5.86 s | 5 % |
+| 2, 5.1 s, one voice | 7.46 s | 6.14 s | 18 % |
+| 3, 15 s | 10.90 s | 9.30 s | 15 % |
+| 4, 15 s, three voices | 15.04 s | 13.05 s | 13 % |
+| 5, 5.1 s | 6.19 s | 4.88 s | 21 % |
+| the five | 45.8 s | 39.4 s | 14 % |
+
+Keeping the text encoder's 50 layers loaded as well (`--keep-text-encoder`, 28.5 GB peak instead of 14.8 GB) was not
+faster (40.0 s): once the first line has read the 4-bit encoder, the fast stream reads it from the page cache.
+
 ## Quality
 
 Four lines (a calm woman, a firm man, a shouting seven-year-old girl, an elderly man), whisper-small ASR on the line
@@ -164,13 +184,27 @@ The 4-bit DiT gives the fastest M6 clip and keeps lip sync, but it is a differen
 (on the M5 Ultra it is no faster than resident BF16). It was
 not compared side by side for picture quality, so it is not a default.
 
+## Known limitations
+
+- **A voice line given much more time than its text needs fills the gap with invented speech.** A 47-character,
+  three-speaker line at 15 s (the time its text needs is 11.6 s): an extra garbled phrase in 2 of 3 seeds with an
+  English third voice, and garbled speech before the line in 3 of 3 with a Mandarin one; at 11.6 s, 0 of 3 (CER 0,
+  0.02, 0). Leave the duration to the text, or give at most the time the line needs.
+- **The 4-bit DiT costs lip sync and sharpness in recording-driven clips.** Text-only, seeds 7-9 on two Macs: SyncNet
+  confidence 4.95-5.70 against 5.86-6.05 for BF16 at the same seeds (always offset 0), and 20-25 % less detail by
+  the variance of the Laplacian; with a picture the two are mixed. It is not a default; on the M5 Ultra it is no
+  faster than resident BF16 (63.3 s against 63.2 s).
+- `mx.compile` of the audio decoder gives the same output but is no gain where line lengths vary: 0.35 s against
+  0.36 s once compiled for a shape at 207 latents, 0.72 s against 0.49 s on the first call of a shape (M5 Ultra).
+
 ## Not done
 
 - A worker process that keeps the pipeline loaded between voice lines: measured at 8-11 % per line, not built.
-- The audio VAE (BigVGAN) decode: 2.1 s on the M6 for 5 s of sound. `mx.compile` of the decoder gives the same output
-  in 1.98 s; folding channels into the batch for the anti-alias filters gives 1.94 s (1.78 s compiled) with a max
-  difference of 0.008. Neither is wired in.
+- The audio VAE (BigVGAN) decode: 2.1 s on the M6 for 5 s of sound. Folding channels into the batch for the
+  anti-alias filters gives 1.94 s with a max difference of 0.008; not wired in.
 - 3 NFE for voice lines (one forward less) only with a quality budget: see Quality.
+- A note on history: the commit that first added the same-output switches for recording-driven clips names
+  485 -> 427 s in its subject; that run had an empty prompt. With the real prompt it is 511.5 -> 461.7 s (above).
 - Recording-driven clips with the Colab two-pass recipe (2/3 size, x1.5 upscale, second pass) were not built: one pass
   at full size already gives offset 0.
 - The 4-bit DiT for recording-driven clips needs a picture-quality comparison before it can be a default.

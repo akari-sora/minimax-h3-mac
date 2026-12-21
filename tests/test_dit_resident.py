@@ -60,3 +60,37 @@ def test_resident_blocks_reuse_and_match(tmp_path):
     grouped, g_loads, g_p = forwards(tmp_path, 1.0, group=2)
     assert all(mx.array_equal(a[1], b[1]).item() for a, b in zip(off, grouped))
     assert g_loads[0] == g_loads[2]
+
+
+def test_resident_blocks_with_w8a8_projections(tmp_path):
+    """--dit-resident-gb with --w8a8-weights: kept blocks reuse their W8A8 projections, the same output as without."""
+    import importlib.util
+    import json
+
+    from minimax_h3_mlx import w8a8
+
+    spec = importlib.util.spec_from_file_location("conv", ROOT / "scripts" / "convert_int8_w8a8.py")
+    conv = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(conv)
+    mx.random.seed(0)
+    cfg = config()
+    model = MiniMaxH3DiT(cfg)
+    quantize_dit(model, QuantConfig(bits=8, group_size=32, quantize_adaln=True, adaln_bits=8))
+    root = tmp_path / "dit"
+    root.mkdir()
+    write_checkpoint(root, model, cfg)
+    (root / "quant_config.json").write_text(json.dumps({"bits": 8, "group_size": 32, "quantize_adaln": True,
+                                                        "adaln_bits": 8}))
+    store = tmp_path / "w8a8"
+    assert conv.main(["--transformer", str(root), "--out", str(store)]) == 0
+    previous = w8a8.active_w8a8_dir()
+    try:
+        w8a8.set_w8a8_weights(store)
+        off, off_loads, off_p = forwards(root, 0.0)
+        on, on_loads, on_p = forwards(root, 1.0)
+    finally:
+        w8a8.set_w8a8_weights(previous)
+    for (v0, a0), (v1, a1) in zip(off, on):
+        assert mx.array_equal(v0, v1).item() and mx.array_equal(a0, a1).item()
+    assert on_p.resident_hits == 2 * cfg.num_layers and on_loads[0] == on_loads[2]
+    assert on_p.w8a8_blocks_loaded == off_p.w8a8_blocks_loaded == 3 * cfg.num_layers
