@@ -2,6 +2,14 @@
 
 English | [繁體中文](README.zh-TW.md) | [简体中文](README.zh-CN.md)
 
+<p align="center">
+  <a href="examples/m6-24gb-fox-fast/fox-864x480-fast.mp4"><img src="docs/img/m6-fox-fast-teaser.webp" width="100%" alt="A silver-white fox in an autumn forest, made with the fast path on a 24 GB Apple M6"></a>
+</p>
+
+<p align="center"><sub>AI-generated with MiniMax H3 · click to play the mp4 with sound · 864x480, 5.17 s, stereo audio ·
+<b>91.5 s</b> on a Mac mini with an Apple M6 and 24 GB · <b>4.82x</b> against the stock 4-step command (441.3 s) in the
+same session</sub></p>
+
 > This is a fork of [Argus-AiTeam/minimax-h3-mac](https://github.com/Argus-AiTeam/minimax-h3-mac) (Apache-2.0).
 > The upstream project, built largely by the [Argus](https://github.com/lbx154/Argus) agent, runs MiniMax-H3 on Apple
 > Silicon with MLX weight streaming. This fork adds every mode on a 24 GB Apple M6 Mac mini, an opt-in two-step

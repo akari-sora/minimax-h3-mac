@@ -2,6 +2,13 @@
 
 [English](README.md) | [繁體中文](README.zh-TW.md) | 简体中文
 
+<p align="center">
+  <a href="examples/m6-24gb-fox-fast/fox-864x480-fast.mp4"><img src="docs/img/m6-fox-fast-teaser.webp" width="100%" alt="秋天森林里的银白色狐狸，24 GB Apple M6 以快速路径生成"></a>
+</p>
+
+<p align="center"><sub>由 MiniMax H3 AI 生成 · 点击播放带声音的 mp4 · 864x480、5.17 秒、立体声 ·
+24 GB Apple M6 Mac mini 上 <b>91.5 秒</b> · 同一会话中原版 4 步命令为 441.3 秒，<b>4.82x</b></sub></p>
+
 > 本仓库是 [Argus-AiTeam/minimax-h3-mac](https://github.com/Argus-AiTeam/minimax-h3-mac)（Apache-2.0）的 fork。
 > 上游项目主要由 [Argus](https://github.com/lbx154/Argus) Agent 完成，通过 MLX 权重流式加载在 Apple Silicon 上运行
 > MiniMax-H3。这个 fork 让所有模式都能在 24GB 的 Apple M6 Mac mini 上运行，并加入需手动开启的两步快速路径、配音、
