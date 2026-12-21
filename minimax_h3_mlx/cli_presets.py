@@ -26,7 +26,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping
+from typing import Mapping, TypedDict
 
 DEFAULT_MODELS_DIR = "models"
 FAST_24GB = "fast-24gb"
@@ -180,8 +180,13 @@ def _missing_weights(root: Path) -> list[str]:
     index = root / "model.safetensors.index.json"
     if index.is_file():
         try:
-            shards = sorted(set(json.loads(index.read_text())["weight_map"].values()))
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            weights = json.loads(index.read_text())["weight_map"]
+            if not isinstance(weights, dict) or not weights or not all(
+                isinstance(name, str) and name for name in weights.values()
+            ):
+                raise ValueError("invalid weight map")
+            shards = sorted(set(weights.values()))
+        except (OSError, ValueError, KeyError, TypeError):
             return missing + ["model.safetensors.index.json (unreadable)"]
         missing += [shard for shard in shards if not (root / shard).is_file()]
     elif not any(root.glob("*.safetensors")):
@@ -196,7 +201,16 @@ def _missing_w8a8(root: Path) -> list[str]:
     try:
         manifest = json.loads(manifest_path.read_text())
         blocks = manifest["blocks"]
-        expected = int(manifest["source"]["num_layers"])
+        expected = manifest["source"]["num_layers"]
+        if type(expected) is not int or expected < 1 or not isinstance(blocks, dict):
+            raise ValueError("invalid block table")
+        for key, entry in blocks.items():
+            if not key.isdecimal() or str(int(key)) != key or int(key) >= expected or not isinstance(entry, dict):
+                raise ValueError("invalid block")
+            if not isinstance(entry.get("file"), str) or not entry["file"]:
+                raise ValueError("invalid block file")
+            if "bytes" in entry and (type(entry["bytes"]) is not int or entry["bytes"] < 1):
+                raise ValueError("invalid block size")
     except (OSError, ValueError, KeyError, TypeError):
         return [f"{_W8A8_MANIFEST} (unreadable)"]
     if manifest.get("format") != _W8A8_FORMAT:
@@ -205,10 +219,10 @@ def _missing_w8a8(root: Path) -> list[str]:
     if len(blocks) != expected:
         missing.append(f"{expected - len(blocks)} of {expected} blocks not converted")
     for entry in blocks.values():
-        path = root / str(entry.get("file", ""))
+        path = root / entry["file"]
         if not path.is_file():
-            missing.append(str(entry.get("file")))
-        elif "bytes" in entry and path.stat().st_size != int(entry["bytes"]):
+            missing.append(entry["file"])
+        elif "bytes" in entry and path.stat().st_size != entry["bytes"]:
             missing.append(f"{entry['file']} (size differs from the manifest)")
     return missing
 
@@ -236,11 +250,11 @@ def check_assets(args, env: Mapping[str, str] | None = None) -> list[MissingAsse
     if problems:
         repo, rev = CHECKPOINT_REPO
         local = checkpoint.parent if checkpoint.name == "FL2VA" else Path("DIR")
-        fix = [f'hf download {repo} --revision {rev} --include "FL2VA/*" --exclude "FL2VA/transformer/*" '
-               f"--local-dir {_q(local)}"]
+        checkpoint_fix = [f'hf download {repo} --revision {rev} --include "FL2VA/*" --exclude "FL2VA/transformer/*" '
+                          f"--local-dir {_q(local)}"]
         if checkpoint.name != "FL2VA":
-            fix.append("then pass DIR/FL2VA as --checkpoint")
-        found.append(MissingAsset("--checkpoint", str(checkpoint), _summarise(problems), tuple(fix)))
+            checkpoint_fix.append("then pass DIR/FL2VA as --checkpoint")
+        found.append(MissingAsset("--checkpoint", str(checkpoint), _summarise(problems), tuple(checkpoint_fix)))
 
     roles = (
         ("--transformer", args.transformer, lambda p: (
@@ -250,13 +264,13 @@ def check_assets(args, env: Mapping[str, str] | None = None) -> list[MissingAsse
             "--bits 4 --group-size 64 --num-layers 50",
             f"{clone_note}; it reads the checkpoint's BF16 text_encoder, so download the checkpoint first")),
     )
-    for flag, value, fix in roles:
+    for flag, value, make_fix in roles:
         if not value:
             continue
         root = Path(value)
         problems = ["folder not found"] if not root.is_dir() else _missing_weights(root)
         if problems:
-            found.append(MissingAsset(flag, str(root), _summarise(problems), fix(root)))
+            found.append(MissingAsset(flag, str(root), _summarise(problems), make_fix(root)))
 
     w8a8 = getattr(args, "w8a8_weights", None)
     if w8a8:
@@ -272,6 +286,7 @@ def check_assets(args, env: Mapping[str, str] | None = None) -> list[MissingAsse
     if args.turbo_lora and not Path(args.turbo_lora).is_file():
         lora = Path(args.turbo_lora)
         repo, rev = LORA_REPO
+        fix: tuple[str, ...]
         if lora.name == LORA_FILE:
             fix = (f"hf download {repo} {LORA_FILE} --revision {rev} --local-dir {_q(lora.parent)}",)
         else:
@@ -297,7 +312,16 @@ def _nearest_existing(path: Path) -> Path:
     return path
 
 
-def disk_report(args, missing: list[MissingAsset], models_dir: str) -> dict[str, object]:
+class DiskReport(TypedDict):
+    estimate: bool
+    complete_install_bytes: int
+    to_download_or_build_bytes: int
+    first_run_cache_bytes: int
+    free_bytes: int | None
+    free_at: str
+
+
+def disk_report(args, missing: list[MissingAsset], models_dir: str) -> DiskReport:
     """An estimate of the disk space still needed: missing assets plus first-run caches, and the free space."""
 
     missing_flags = {item.flag for item in missing}

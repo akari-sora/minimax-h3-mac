@@ -39,7 +39,8 @@ def lines_outside_fences(text: str):
 
 def headings(text: str):
     """[(line, level, text, id)] with GitHub's -1, -2 suffixes for repeats."""
-    seen, out = {}, []
+    seen: dict[str, int] = {}
+    out = []
     for i, line in lines_outside_fences(text):
         m = HEADING.match(line)
         if not m:

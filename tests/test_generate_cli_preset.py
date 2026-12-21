@@ -277,7 +277,7 @@ def _fake_install(models: Path) -> Path:
     _write(models / "H3-W8A8-hadamard" / "w8a8_manifest.json", json.dumps(
         {"format": "minimax-h3-w8a8-hadamard-v1", "source": {"num_layers": 50}, "blocks": blocks}))
     for entry in blocks.values():
-        _write(models / "H3-W8A8-hadamard" / entry["file"])
+        _write(models / "H3-W8A8-hadamard" / str(entry["file"]))
     _write(models / "pdmd_2NFE_lora" / "lora_model_0.safetensors")
     ffmpeg = models.parent / "bin" / "ffmpeg"
     _write(ffmpeg, "#!/bin/sh\nexit 0\n")
@@ -321,6 +321,29 @@ def test_missing_file_diagnosis_names_each_gap_with_its_fix():
 
         args, _ = resolve(argv[:-2] + ["--ffmpeg", str(Path(tmp) / "no-ffmpeg")])
         assert "--ffmpeg" in {item.flag for item in cli_presets.check_assets(args, {})}
+
+
+def test_damaged_model_metadata_has_an_actionable_error():
+    with tempfile.TemporaryDirectory() as tmp:
+        models = Path(tmp) / "m"
+        ffmpeg = _fake_install(models)
+        argv = [P, "--preset", "fast-24gb", "--models-dir", str(models), "--ffmpeg", str(ffmpeg)]
+        args, _ = resolve(argv)
+        index = Path(args.transformer) / "model.safetensors.index.json"
+        manifest = Path(args.w8a8_weights) / "w8a8_manifest.json"
+        raw = json.loads(manifest.read_text())
+        for weight_map, blocks in (
+            ({}, []),
+            ({"w": None}, {"0": None}),
+            ({"w": ""}, {"0": {"file": "block_000.safetensors", "bytes": "oops"}}),
+        ):
+            index.write_text(json.dumps({"weight_map": weight_map}))
+            manifest.write_text(json.dumps({**raw, "blocks": blocks}))
+            code, out, err = run_main(argv, Path(tmp))
+            assert code == 2 and out == ""
+            assert f"{index.name} (unreadable)" in err and "hf download" in err
+            assert f"{manifest.name} (unreadable)" in err and "convert_int8_w8a8.py" in err
+            assert "nothing was generated" in err
 
 
 def test_a_preset_run_creates_the_output_folder_and_printing_does_not():

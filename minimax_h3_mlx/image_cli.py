@@ -154,7 +154,8 @@ def load_noise(path: str | None) -> dict | None:
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         try:
-            stream.reconfigure(line_buffering=True)
+            if hasattr(stream, "reconfigure"):
+                stream.reconfigure(line_buffering=True)
         except (AttributeError, OSError, ValueError):
             pass
     args = build_parser().parse_args(argv)

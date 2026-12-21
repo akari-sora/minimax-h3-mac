@@ -198,7 +198,7 @@ def chart_walltime(data: dict) -> str:
     head = [r for r in cur if r.get("headline") or r.get("headline_tile")][-1]
     cur_stock = med(cur[0]["runs_s"])
     order = ["stock", "earlier", "final"]
-    groups = [(None, f"Fox prompt, same-session control ({ss['date']})")]
+    groups: list[tuple[str | None, str]] = [(None, f"Fox prompt, same-session control ({ss['date']})")]
     groups += [("fox", "Fox prompt, first claim (2026-12-20)"), ("speech", "Speech prompt, first claim (2026-12-20)")]
     row_h, bar_h = 40, 18
     x0, x1 = 300.0, 690.0
@@ -373,7 +373,6 @@ def chart_switches(data: dict) -> str:
         ],
     )
     lo, hi = -10, 6
-    xl = zero + lo * px_per_s
     xr = zero + hi * px_per_s
     plot_bottom = top + row_h * len(rows) - 6
     for v in range(lo, hi + 1, 2):
@@ -404,7 +403,7 @@ def chart_switches(data: dict) -> str:
 
 def chart_audio(data: dict) -> str:
     aq = data["audio_quality"]
-    groups = []  # one group per configuration, one row per seed, in first-seen order
+    groups: list[tuple[str, str, list[dict]]] = []  # one group per configuration, one row per seed, in first-seen order
     for r in aq["rows"]:
         g = next((g for g in groups if g[0] == r["id"]), None)
         if g is None:
@@ -428,7 +427,10 @@ def chart_audio(data: dict) -> str:
     )
     xs = svg.swatch(24, 100, SLOT[0], "SIG (speech signal)", "circle")
     svg.swatch(xs, 100, SLOT[1], "OVRL (overall)", "circle")
-    sx = lambda v: x0 + (x1 - x0) * (v - vmin) / (vmax - vmin)
+
+    def sx(v: float) -> float:
+        return x0 + (x1 - x0) * (v - vmin) / (vmax - vmin)
+
     y = top
     plot_top = top - 8
     rows_out = []
@@ -568,7 +570,7 @@ CHARTS = {
 
 def placeholders(data: dict) -> dict:
     by = data["by_id"]
-    fin, stock = by["final"], by["stock"]
+    fin = by["final"]
     out = {}
     for p in ("fox", "speech"):
         runs = fin["runs_s"][p]

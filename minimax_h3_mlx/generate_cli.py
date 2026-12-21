@@ -793,11 +793,11 @@ def resolve_args(
             return args, None
         explicit = _explicit_dests(build_parser(), tokens)
         resolved = ResolvedCommand(argv=[])
-        for dest, env_var in ENV_FOR_DEST.items():
-            if dest not in explicit and env_map.get(env_var):
+        for dest, variable in ENV_FOR_DEST.items():
+            if dest not in explicit and env_map.get(variable):
                 flag = "--" + dest.replace("_", "-")
-                resolved.argv += [flag, env_map[env_var]]
-                resolved.from_env[flag] = env_var
+                resolved.argv += [flag, env_map[variable]]
+                resolved.from_env[flag] = variable
         resolved.argv += _drop_options(parser, tokens, _META_DESTS)
         return args, resolved
 
@@ -991,6 +991,8 @@ def report_resolved(
     """
 
     printing = args.print_argv or args.print_argv_json
+    memory = cli_presets.host_memory_bytes()
+    disk = None
     report: dict[str, object] = {
         "argv": resolved.argv,
         "command": resolved.command,
@@ -1004,13 +1006,14 @@ def report_resolved(
         "from_env": resolved.from_env,
         "missing": None,
         "disk": None,
-        "memory_bytes": cli_presets.host_memory_bytes(),
+        "memory_bytes": memory,
     }
     missing: list[cli_presets.MissingAsset] = []
     if resolved.preset is not None:
         missing = cli_presets.check_assets(args, env)
         report["missing"] = [item.to_dict() for item in missing]
-        report["disk"] = cli_presets.disk_report(args, missing, resolved.models_dir or cli_presets.DEFAULT_MODELS_DIR)
+        disk = cli_presets.disk_report(args, missing, resolved.models_dir or cli_presets.DEFAULT_MODELS_DIR)
+        report["disk"] = disk
     if args.print_argv_json:
         print(json.dumps(report, indent=1))
         return 0
@@ -1025,16 +1028,14 @@ def report_resolved(
         print(f"your flags replace the preset's {' '.join(resolved.replaced)}", file=err)
     for flag, env_var in resolved.from_env.items():
         print(f"{flag} from {env_var}", file=err)
-    disk = report["disk"]
     if disk is not None:
         print(f"disk (estimate): {cli_presets.gb(disk['to_download_or_build_bytes'])} still to download or build, "
               f"{cli_presets.gb(disk['first_run_cache_bytes'])} of first-run caches; "
               f"{cli_presets.gb(disk['free_bytes'])} free at {disk['free_at']}", file=err)
-        need = int(disk["to_download_or_build_bytes"]) + int(disk["first_run_cache_bytes"])
-        if disk["free_bytes"] is not None and need > int(disk["free_bytes"]):
+        need = disk["to_download_or_build_bytes"] + disk["first_run_cache_bytes"]
+        if disk["free_bytes"] is not None and need > disk["free_bytes"]:
             print("warning: that is more than the free space", file=err)
-    memory = report["memory_bytes"]
-    if resolved.preset is not None and memory is not None and int(memory) < 24 * 1024**3:
+    if resolved.preset is not None and memory is not None and memory < 24 * 1024**3:
         print(f"warning: this Mac has {cli_presets.gb(memory)} of memory; --preset {resolved.preset} is measured "
               "on 24 GB Macs and may swap here", file=err)
     for item in missing:
@@ -1155,12 +1156,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         images = [ImageOps.exif_transpose(Image.open(p).convert("RGB")) for p in args.image]
     anchors = tuple(args.anchor or ())
-    references = None
-    if args.ref_image or args.ref_video or args.ref_audio:
+    references: list[dict] = []
+    if args.ref_image:
         from PIL import Image, ImageOps
 
         references = [{"kind": "image", "image": ImageOps.exif_transpose(Image.open(p)).convert("RGB")}
-                      for p in args.ref_image or ()]
+                      for p in args.ref_image]
 
     profiler = ForwardPassProfiler() if args.forward_profile_json else None
     if profiler is not None:
@@ -1251,7 +1252,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 else None
             ),
             cache_text_conditioning=args.cache_text_conditioning,
-            references=references,
+            references=references or None,
             ref_image_size=args.ref_image_size,
             ref_video_size=args.ref_video_size,
             motion_context=motion_context,
