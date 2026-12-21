@@ -148,6 +148,17 @@ class ImageResult:
     first_velocity: np.ndarray | None = None  # the first forward's generated video rows, float32 (parity runs)
 
 
+@dataclass
+class ImageRequest:
+    """One picture of a batch (:meth:`PImagePipeline.generate_images`)."""
+    prompt: str
+    width: int = DEFAULT_SIZE
+    height: int = DEFAULT_SIZE
+    images: list = field(default_factory=list)   # PIL, EXIF-transposed; picture 1 is edited
+    seed: int = 0
+    noise: dict | None = None                    # parity runs only (see generate_image)
+
+
 class PImagePipeline(MiniMaxH3Pipeline):
     """Low-memory, streamed P-Image-OSS on top of :class:`MiniMaxH3Pipeline`.
 
@@ -223,34 +234,54 @@ class PImagePipeline(MiniMaxH3Pipeline):
         height: int = DEFAULT_SIZE,
         images: list | None = None,
         seed: int = 0,
+        noise: dict | None = None,
+        **options,
+    ) -> ImageResult:
+        """Generate one image. ``images`` (PIL, EXIF-transposed) turn the request into an edit of picture 1.
+
+        ``noise`` (parity runs only) replaces the draws: ``{"video": (1, 24, 1, h, w), "audio": (4, 32),
+        "condition": [(1, 24, 1, h_i, w_i), ...], "posterior": [(1, 24, 1, h_i, w_i), ...]}``. Other keyword
+        options are those of :meth:`generate_images`.
+        """
+        request = ImageRequest(prompt=prompt, width=width, height=height, images=list(images or []), seed=seed,
+                               noise=noise)
+        return self.generate_images([request], **options)[0]
+
+    def generate_images(
+        self,
+        requests: list,
+        *,
         sigmas: tuple[float, ...] = DEFAULT_SIGMAS,
         ref_max_pixels: float | None = None,
         vision_pixels: float = VISION_PIXELS,
         sizing: str = "comfy",
         extra_ref_max_pixels: float | None = None,
         max_rows: int | None = None,
-        noise: dict | None = None,
         keep_latents: bool = False,
         keep_first_velocity: bool = False,
         verbose: bool = True,
-    ) -> ImageResult:
-        """Generate one image. ``images`` (PIL, EXIF-transposed) turn the request into an edit of picture 1.
-
-        ``noise`` (parity runs only) replaces the draws: ``{"video": (1, 24, 1, h, w), "audio": (4, 32),
-        "condition": [(1, 24, 1, h_i, w_i), ...], "posterior": [(1, 24, 1, h_i, w_i), ...]}``.
-        """
+        on_image=None,
+    ) -> list[ImageResult]:
+        """Several images in one process, one stage at a time: every prompt through the text encoder, every edit
+        picture through the VAE encoder, every image through the DiT, then every decode. Each component is
+        loaded once and only one is resident at a time (the same peak as one image). Each image is seeded on its
+        own, so its pixels equal a run with that request alone. ``on_image(index, result)`` is called as soon as
+        an image is decoded. Seconds: each result's stages are its own; a load shared by the batch is counted in
+        the first image that used it."""
         if self.p_image_dir is None:
             raise RuntimeError("call set_image_components() first")
-        if width % CANVAS_MULTIPLE or height % CANVAS_MULTIPLE or width <= 0 or height <= 0:
-            raise ValueError(f"width and height must be positive multiples of {CANVAS_MULTIPLE}, got {width}x{height}")
+        for r in requests:
+            if r.width % CANVAS_MULTIPLE or r.height % CANVAS_MULTIPLE or r.width <= 0 or r.height <= 0:
+                raise ValueError(f"width and height must be positive multiples of {CANVAS_MULTIPLE}, "
+                                 f"got {r.width}x{r.height}")
         from .image_text_encoder import PImageTextEncoder, edit_prompt
 
-        t_run = time.perf_counter()
-        seconds: dict[str, float] = {}
-        images = list(images or [])
-        pictures = (prepare_pictures(images, width, height, ref_max_pixels, vision_pixels, sizing,
-                                     extra_ref_max_pixels=extra_ref_max_pixels) if images else None)
-        text = edit_prompt(prompt) if images else prompt
+        states = []
+        for r in requests:
+            pictures = (prepare_pictures(r.images, r.width, r.height, ref_max_pixels, vision_pixels, sizing,
+                                         extra_ref_max_pixels=extra_ref_max_pixels) if r.images else None)
+            states.append({"request": r, "pictures": pictures, "text": edit_prompt(r.prompt) if r.images else r.prompt,
+                           "seconds": {}, "started": time.perf_counter()})
         p = self.p_image_dir
 
         # 1. text conditioning (the 4B encoder is resident only for this phase)
@@ -258,23 +289,34 @@ class PImagePipeline(MiniMaxH3Pipeline):
         encoder = profiled_call(
             "load.p_image_text_encoder", "load_overhead",
             lambda: PImageTextEncoder(p / "text_encoder", p / "text_connector", tokenizer_dir=p / "tokenizer",
-                                      processor_dir=p / "processor", load_vision=bool(images), verbose=False),
+                                      processor_dir=p / "processor", load_vision=any(r.images for r in requests),
+                                      verbose=False),
             eval_output=False)
-        embeds, tags = profiled_call("pipeline.text_encoder_encode", "text_conditioning",
-                                     lambda: encoder.encode(text, pictures.vision if pictures else None))
-        embeds = detach_bfloat16(embeds)
-        tags = np.array(tags, copy=True)
+        shared = time.perf_counter() - t0
+        for st in states:
+            t0 = time.perf_counter()
+            pictures = st["pictures"]
+            embeds, tags = profiled_call("pipeline.text_encoder_encode", "text_conditioning",
+                                         lambda: encoder.encode(st["text"], pictures.vision if pictures else None))
+            st["embeds"] = detach_bfloat16(embeds)
+            st["tags"] = np.array(tags, copy=True)
+            st["seconds"]["text"] = time.perf_counter() - t0 + shared
+            shared = 0.0
+        t0 = time.perf_counter()
         del encoder
         self._memory_guard_boundary()
-        seconds["text"] = time.perf_counter() - t0
+        states[-1]["seconds"]["text"] += time.perf_counter() - t0
 
         patch = self._dit_config.patch_size
-        lh, lw = height // 16, width // 16
-        rows = {"text": int(tags.shape[0]), "target": image_rows(width, height), "audio": NUM_AUDIO_LATENTS * AUDIO_CHANNELS}
+        for st in states:
+            r = st["request"]
+            st["rows"] = {"text": int(st["tags"].shape[0]), "target": image_rows(r.width, r.height),
+                          "audio": NUM_AUDIO_LATENTS * AUDIO_CHANNELS}
+            st["condition_blocks"], st["references"] = [], []
 
         # 2. edit pictures -> clean conditioning rows (video VAE encoder only)
-        condition_blocks, references = [], []
-        if images:
+        editing = [st for st in states if st["request"].images]
+        if editing:
             t0 = time.perf_counter()
             from .load import load_video_vae
             from .overhead import overhead_options
@@ -286,21 +328,31 @@ class PImagePipeline(MiniMaxH3Pipeline):
                                        == "bfloat16" else None,
                                        param_cache_dir=overhead_options().video_vae_param_cache_dir),
                 eval_output=False)
-            posterior = (noise or {}).get("posterior") or [None] * len(images)
-            if len(posterior) != len(pictures.vae):
-                raise ValueError(f"noise has {len(posterior)} posterior draws for {len(pictures.vae)} pictures")
-            for picture, draw in zip(pictures.vae, posterior):
-                block, (h, w) = profiled_call("pipeline.encode_picture", "conditioning_encode",
-                                              lambda pic=picture, d=draw: self._encode_picture(pic, d),
-                                              eval_output=False)
-                condition_blocks.append(mx.array(np.array(block), dtype=mx.float32))
-                references.append(ReferenceBlock(kind="image", num_latent_frames=1, latent_height=h, latent_width=w))
+            shared = time.perf_counter() - t0
+            for st in editing:
+                t0 = time.perf_counter()
+                r, pictures = st["request"], st["pictures"]
+                posterior = (r.noise or {}).get("posterior") or [None] * len(r.images)
+                if len(posterior) != len(pictures.vae):
+                    raise ValueError(f"noise has {len(posterior)} posterior draws for {len(pictures.vae)} pictures")
+                for picture, draw in zip(pictures.vae, posterior):
+                    block, (h, w) = profiled_call("pipeline.encode_picture", "conditioning_encode",
+                                                  lambda pic=picture, d=draw: self._encode_picture(pic, d),
+                                                  eval_output=False)
+                    st["condition_blocks"].append(mx.array(np.array(block), dtype=mx.float32))
+                    st["references"].append(ReferenceBlock(kind="image", num_latent_frames=1, latent_height=h,
+                                                           latent_width=w))
+                st["rows"]["references"] = sum(int(b.shape[0]) for b in st["condition_blocks"])
+                st["seconds"]["encode_pictures"] = time.perf_counter() - t0 + shared
+                shared = 0.0
+            t0 = time.perf_counter()
             self._release_component("video_vae")
-            rows["references"] = sum(int(b.shape[0]) for b in condition_blocks)
-            seconds["encode_pictures"] = time.perf_counter() - t0
-        rows["total"] = sum(v for k, v in rows.items() if k != "total")
-        if max_rows is not None and rows["total"] > max_rows:
-            raise ValueError(f"the request packs {rows['total']:,} rows, over this host's budget of {max_rows:,}")
+            editing[-1]["seconds"]["encode_pictures"] += time.perf_counter() - t0
+        for st in states:
+            st["rows"]["total"] = sum(v for k, v in st["rows"].items() if k != "total")
+            if max_rows is not None and st["rows"]["total"] > max_rows:
+                raise ValueError(f"the request packs {st['rows']['total']:,} rows, over this host's budget of "
+                                 f"{max_rows:,}")
 
         # 3. the streamed DiT (INT8 checkpoint, W8A8 projections, the P-Image LoRA as the turbo LoRA)
         t0 = time.perf_counter()
@@ -320,7 +372,48 @@ class PImagePipeline(MiniMaxH3Pipeline):
                                        attention_out_tile_size=self._dense_dequant_attention_out_tile_size)
         if self._memory_pressure_guard:
             self._memory_guard_boundary()
-        seconds["load_dit"] = time.perf_counter() - t0
+        shared = time.perf_counter() - t0
+        for st in states:
+            st["seconds"]["load_dit"] = shared
+            shared = 0.0
+            self._denoise_state(st, sigmas, patch, keep_first_velocity, verbose)
+        t0 = time.perf_counter()
+        self._cache = None
+        self._cache_timesteps = None
+        self._block_provider = None
+        self._release_component("dit")
+        released = time.perf_counter() - t0
+
+        # 8. decode (the image decoder is loaded once for the batch)
+        t0 = time.perf_counter()
+        vae = self._load_image_decoder()
+        shared = time.perf_counter() - t0 + released
+        results = []
+        for index, st in enumerate(states):
+            r = st["request"]
+            t0 = time.perf_counter()
+            image = self._decode_latents(vae, st["latents"])
+            st["seconds"]["decode"] = time.perf_counter() - t0 + shared
+            shared = 0.0
+            st["seconds"]["total"] = sum(v for k, v in st["seconds"].items() if k != "total")
+            result = ImageResult(image=image, prompt=st["text"], seed=r.seed, width=r.width, height=r.height,
+                                 rows=st["rows"], seconds=st["seconds"],
+                                 seconds_per_step=sum(st["step_times"]) / max(len(st["step_times"]), 1),
+                                 latents=np.array(st["latents"]) if keep_latents else None,
+                                 first_velocity=st["first_velocity"])
+            results.append(result)
+            if on_image is not None:
+                on_image(index, result)
+        del vae
+        self._memory_guard_boundary()
+        return results
+
+    def _denoise_state(self, st: dict, sigmas, patch, keep_first_velocity: bool, verbose: bool) -> None:
+        """Stages 4-7 for one request of a batch (layout, noise, schedule, denoise); leaves ``st["latents"]``."""
+        r = st["request"]
+        rows, tags, references, condition_blocks = st["rows"], st["tags"], st["references"], st["condition_blocks"]
+        lh, lw = r.height // 16, r.width // 16
+        noise = r.noise
 
         # 4. layout: [text | pictures | audio | image]
         if references:
@@ -330,13 +423,12 @@ class PImagePipeline(MiniMaxH3Pipeline):
         if layout.sequence_length != rows["total"]:
             raise RuntimeError(f"layout has {layout.sequence_length} rows, accounting says {rows['total']}")
         if verbose:
-            print(f"canvas {width}x{height}: {layout.sequence_length:,} rows ({rows['text']:,} text, "
+            print(f"canvas {r.width}x{r.height}: {layout.sequence_length:,} rows ({rows['text']:,} text, "
                   f"{rows.get('references', 0):,} picture, {rows['target']:,} image)", flush=True)
 
         # 5. noise: condition rows first, then the image, then the audio (the reference's draw order)
-        mx.random.seed(seed)
+        mx.random.seed(r.seed)
         n_cond = layout.num_condition_video_rows
-        video_rows = None
         if condition_blocks:
             given = (noise or {}).get("condition")
             noised = []
@@ -368,13 +460,13 @@ class PImagePipeline(MiniMaxH3Pipeline):
         t0 = time.perf_counter()
         profiled_call("pipeline.adaln_cache_build", "load_overhead",
                       lambda: self._ensure_cache(timestep_table, True, verbose), eval_output=False)
-        seconds["adaln"] = time.perf_counter() - t0
+        st["seconds"]["adaln"] = time.perf_counter() - t0
 
         # 7. denoise: one forward per step, only the generated rows are written back
         from .streaming import dit_buffer_cache_mb
         from .video_vae import decode_buffer_cache
 
-        embeds = embeds.astype(mx.bfloat16)
+        embeds = st["embeds"].astype(mx.bfloat16)
         step_times = []
         first_velocity = None
         t0 = time.perf_counter()
@@ -402,22 +494,12 @@ class PImagePipeline(MiniMaxH3Pipeline):
             step_times.append(time.perf_counter() - started)
             if verbose:
                 print(f"  step {i + 1}/{len(video_sched.timesteps)}  {step_times[-1]:.1f}s", flush=True)
-        seconds["denoise"] = time.perf_counter() - t0
-
-        # 8. decode
-        t0 = time.perf_counter()
+        st["seconds"]["denoise"] = time.perf_counter() - t0
         target = mx.array(np.array(video_rows[n_cond:]), dtype=mx.float32)
-        self._cache = None
-        self._cache_timesteps = None
-        self._block_provider = None
-        self._release_component("dit")
-        latents = unpatchify_video_tokens(target, 1, lh, lw, self._video_config.latent_channels, patch)
-        image = self._decode_image(latents)
-        seconds["decode"] = time.perf_counter() - t0
-        seconds["total"] = time.perf_counter() - t_run
-        return ImageResult(image=image, prompt=text, seed=seed, width=width, height=height, rows=rows,
-                           seconds=seconds, seconds_per_step=sum(step_times) / max(len(step_times), 1),
-                           latents=np.array(latents) if keep_latents else None, first_velocity=first_velocity)
+        st["latents"] = unpatchify_video_tokens(target, 1, lh, lw, self._video_config.latent_channels, patch)
+        mx.eval(st["latents"])
+        st["step_times"], st["first_velocity"] = step_times, first_velocity
+        st["embeds"] = None  # not needed after the denoise
 
     def _attach_refiner_w8a8(self) -> None:
         """A store built from P-Image-OSS's merged weights (scripts/build_p_image_w8a8.py) also carries the two
@@ -436,8 +518,8 @@ class PImagePipeline(MiniMaxH3Pipeline):
                            for path, layer in entry["layers"].items()}
             attach_block(self.dit.token_refiner.blocks[int(index)], projections)
 
-    def _decode_image(self, latents: mx.array) -> np.ndarray:
-        from .image_vae import latents_to_image, load_image_vae, load_image_vae_w8a8_cached
+    def _load_image_decoder(self):
+        from .image_vae import load_image_vae, load_image_vae_w8a8_cached
 
         cached = self.image_vae_w8a8 == "fused" and getattr(self, "image_vae_cache_dir", None) is not None
         vae = profiled_call("load.image_vae", "load_overhead",
@@ -450,14 +532,23 @@ class PImagePipeline(MiniMaxH3Pipeline):
         if self.image_vae_w8a8 != "off" and not cached:
             vae.set_decoder_w8a8(self.image_vae_w8a8, drop_float=True)
         vae.set_fast_qk_norm(self._video_vae_fast_qk_norm)
-        image = profiled_call("pipeline.image_vae_decode", "vae_decode",
-                              lambda: latents_to_image(vae, latents, tight_tiles=self.image_vae_tight_tiles,
-                                                       decode_overlap=self.image_vae_decode_overlap),
-                              eval_output=False)
+        return vae
+
+    def _decode_latents(self, vae, latents: mx.array) -> np.ndarray:
+        from .image_vae import latents_to_image
+
+        return profiled_call("pipeline.image_vae_decode", "vae_decode",
+                             lambda: latents_to_image(vae, latents, tight_tiles=self.image_vae_tight_tiles,
+                                                      decode_overlap=self.image_vae_decode_overlap),
+                             eval_output=False)
+
+    def _decode_image(self, latents: mx.array) -> np.ndarray:
+        vae = self._load_image_decoder()
+        image = self._decode_latents(vae, latents)
         del vae
         self._memory_guard_boundary()
         return image
 
 
-__all__ = ["DEFAULT_SIGMAS", "ImageResult", "PImagePipeline", "PreparedPictures", "image_rows", "prepare_pictures",
+__all__ = ["DEFAULT_SIGMAS", "ImageRequest", "ImageResult", "PImagePipeline", "PreparedPictures", "image_rows", "prepare_pictures",
            "size_at_area", "size_in_area_range", "size_within_area", "vision_rows"]

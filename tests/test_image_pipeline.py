@@ -341,6 +341,9 @@ def test_decoder_w8a8_cache():
         Path(d, "vae.safetensors").touch()
         os.utime(Path(d, "vae.safetensors"), ns=(1, 1))
         check(image_vae_cache_path(d, cache, mx.bfloat16) != entry, "a changed VAE file gets a new key")
+        load_image_vae_w8a8_cached(d, cache)
+        check(sorted(p.name for p in Path(cache).glob("image-decoder-w8a8-*")) ==
+              [image_vae_cache_path(d, cache, mx.bfloat16).name], "a new entry replaces the stale one")
 
 
 def main() -> int:

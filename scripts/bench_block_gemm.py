@@ -3,7 +3,8 @@
 
 * ``bf16``  - plain ``x @ W.T`` with bfloat16 weights (what a resident BF16 route would run);
 * ``w8a8``  - this engine's W8A8 path: rotate+quantize the activations to int8, int8 GEMM on the matrix units;
-* ``q8``    - MLX ``quantized_matmul``, 8-bit affine weights, group 64 (the INT8 checkpoint's format).
+* ``q8``    - MLX ``quantized_matmul``, 8-bit affine weights, group 64 (the INT8 checkpoint's format);
+* ``q4``    - the same at 4 bits (a 4-bit streamed/resident store's format).
 
     python scripts/bench_block_gemm.py [--rows 1061 4133 7300] [--repeat 5]
 
@@ -55,10 +56,11 @@ def main() -> int:
         w = (mx.random.normal((n, k)) * 0.02).astype(mx.bfloat16)
         codes, scale, hb = convert_weight(w)
         wq, sq, bq = mx.quantize(w, group_size=64, bits=8)
-        mx.eval(w, codes, scale, wq, sq, bq)
-        weights[name] = (w, codes, scale, hb, wq, sq, bq)
+        w4, s4, b4 = mx.quantize(w, group_size=64, bits=4)
+        mx.eval(w, codes, scale, wq, sq, bq, w4, s4, b4)
+        weights[name] = (w, codes, scale, hb, wq, sq, bq, w4, s4, b4)
     blocks = c.num_layers + c.token_refiner_num_layers
-    print(f"{'rows':>6} {'bf16 ms':>8} {'w8a8 ms':>8} {'q8 ms':>8}   per step (x{blocks}): bf16 / w8a8 / q8 s")
+    print(f"{'rows':>6} {'bf16 ms':>8} {'w8a8 ms':>8} {'q8 ms':>8} {'q4 ms':>8}   per step (x{blocks}): bf16 / w8a8 / q8 / q4 s")
     for rows in args.rows:
         xs = {name: (mx.random.normal((rows, k)) * 0.5).astype(mx.bfloat16) for name, (n, k) in shapes.items()}
         mx.eval(*xs.values())
@@ -77,9 +79,13 @@ def main() -> int:
             return [mx.quantized_matmul(xs[n], weights[n][4], weights[n][5], weights[n][6], transpose=True,
                                         group_size=64, bits=8) for n in shapes]
 
-        t = [median_ms(f, args.repeat) for f in (bf16, w8a8, q8)]
-        print(f"{rows:>6} {t[0]:>8.1f} {t[1]:>8.1f} {t[2]:>8.1f}   {t[0] * blocks / 1000:.2f} / "
-              f"{t[1] * blocks / 1000:.2f} / {t[2] * blocks / 1000:.2f}", flush=True)
+        def q4():
+            return [mx.quantized_matmul(xs[n], weights[n][7], weights[n][8], weights[n][9], transpose=True,
+                                        group_size=64, bits=4) for n in shapes]
+
+        t = [median_ms(f, args.repeat) for f in (bf16, w8a8, q8, q4)]
+        print(f"{rows:>6} {t[0]:>8.1f} {t[1]:>8.1f} {t[2]:>8.1f} {t[3]:>8.1f}   " +
+              " / ".join(f"{v * blocks / 1000:.2f}" for v in t), flush=True)
         del xs
         mx.clear_cache()
     return 0

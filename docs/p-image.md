@@ -75,6 +75,8 @@ python -m minimax_h3_mlx.image_cli --prompt-file p.txt --width 2048 --height 204
 | `--adaln-disk-cache DIR` | AdaLN tables stored once per timestep set | bit-identical |
 | `--vae-w8a8 fused` + `--vae-batch-tiles 16` | W8A8 image decoder, 16 tiles per batch | 54.2 dB vs the BF16 decoder |
 | `--image-vae-cache DIR` | the converted decoder stored once | bit-identical |
+| `--batch JOBS.json` | several pictures in one process, each component loaded once | each PNG byte-identical to its single run |
+| `--dit-resident-gb N` | keep up to N GB of streamed blocks (with their W8A8 projections) after their first forward | same values |
 | `--extra-ref-max-pixels 1048576` | pictures 2..N at up to 1 MP in the VAE (picture 1 keeps the canvas area) | changed, identical to the eye in the test below |
 | `--picture-encoder-dtype bfloat16` | edit-picture encoder in bfloat16 (as diffusers) | latent 1.3 % apart; not used (M6: 24.4 -> 20.4 s per 4 MP picture) |
 | `--steps N --sigma-shift 12` + a pDMD LoRA stacked on the P-Image LoRA | few-step sampling | different image (eye-checked, see below) |
@@ -121,19 +123,44 @@ This engine: merged W8A8 store (1024²) / W8A8 + run-time LoRA (2048²; the two 
 resident, `--block-async-eval`, one attention call, W8A8 decoder from the cache; n=3 medians. Each of its numbers
 includes loading the text encoder, the DiT blocks and the decoder; PyTorch's per-image figure does not.
 
-### Every job (warm, n=3 medians unless noted; 8 forwards)
+### Every job (warm, n=3 medians unless noted; 8 forwards; merged store unless noted)
 
 | job | rows | M6 24 GB (streamed) | M5 Ultra 256 GB (resident + async) |
 |---|---:|---:|---:|
-| T2I 1024² | 1,061 | 43.4 s (merged), 48.8 s (LoRA, n=1) | 6.1 s (merged), 7.0 s (LoRA) |
-| T2I 2048² | 4,135 | 112.8 s (LoRA, n=1) | 16.6 s |
-| T2I 2720² | 7,262 | 193.7 s (LoRA, n=1) | 30.8 s |
-| edit, 1 picture, 2048² | 9,193 | 281.7 s (LoRA, n=1) | 46.0-47.9 s |
-| edit, 2 pictures, 2048² | 14,267 | | 84.7 s |
-| same, `--extra-ref-max-pixels 1048576` | 11,195 | | 59.3 s |
-| edit, 8 pictures, 1024², one forward | 16,993 | 66.9 s per forward, 11.7 GB | |
+| T2I 1024² | 1,061 | 43.4 s (4.91 s / forward) | 6.1 s (0.524) |
+| T2I 2048² | 4,135 | 102.3 s (11.62) | 17.4 s (1.562; run-time LoRA 16.6 s) |
+| T2I 2720² | 7,262 | 193.7 s (22.39; run-time LoRA, n=1) | 30.9 s (3.10) |
+| edit, 1 picture, 2048² | 9,193 | 272.2 s (29.57) | 46.0 s (4.18) |
+| edit, 2 pictures, 2048² | 14,267 | | 85.3 s (8.13) |
+| same, `--extra-ref-max-pixels 1048576` | 11,195 | | 59.3 s (5.66) |
+| edit, 8 pictures, 1024², one forward | 16,993 | 66.9 s per forward, 11.7 GB (n=1) | |
+| edit, 8 pictures, 2720², 1 MP refs, one forward | 29,395 | 144.4 s per forward, 14.4 GB (n=1) | |
 
-Peak memory: 8.1 GB (T2I) to 9.6 GB (2K edit) on the M6; 21-29 GB with every block resident.
+Peak memory on the M6: 8.1 GB (T2I), 9.6 GB (2K edit), about 0.22 GB more per 1,000 rows beyond that; with every
+block resident on the M5 Ultra 21-30 GB. Two M5 Ultra samples include a one-time AdaLN rebuild after a code change
+(the AdaLN cache key covers the package source): +1.1-1.5 s and a higher peak.
+
+`--extra-ref-max-pixels 1048576` was eye-checked at 1:1 with a product (a hat), a person seated into a scene and a
+background swap where picture 2 fills the whole frame: same identity and the same detail in the background (window
+lettering, cars, furniture); 85.3 -> 59.4 s (person, M5 Ultra), 467.6 -> 336.9 s (background, M6). A four-picture
+edit naming `<Picture 2>`..`<Picture 4>` (person, hat, painting into a scene; 15,221 rows) placed all four: M6 496 s,
+10.2 GB. At the row cap (2720², eight pictures, 29,395 rows) one forward takes 25.8 s with every block resident on
+the M5 Ultra (30.5 GB peak) and 144 s streamed on the M6 (14.4 GB).
+
+### Several pictures in one process (`--batch`)
+
+`image_cli --batch JOBS.json` runs a list of pictures stage by stage: every prompt through the text encoder,
+every edit picture through the VAE encoder, every picture through the DiT, then every decode, so each component
+loads once and only one is resident at a time. Each picture reseeds before its own draws, so its PNG is
+byte-identical to its single run (gated: 1K T2I, 2K T2I, 2K edit, 2K T2I; three batches, every md5 equal).
+
+| M5 Ultra, resident | 1K | 2K portrait | 2K edit | 2K hat | all four |
+|---|---:|---:|---:|---:|---:|
+| separate processes (each from start to exit) | 5.4 s | 18.8 s | 49.8 s | 17.2 s | 91.2 s |
+| one batch (each picture's own stages) | 3.7 s | 16.7 s | 44.5 s | 15.2 s | 80.8 s (n=3: 80.8-80.9) |
+
+Peak 23.7 GB, the same as one picture. A 1K picture inside a batch takes 3.7 s: warm, against PyTorch's 5.6 s per
+image on the same Mac.
 
 ### Merged store vs run-time LoRA
 

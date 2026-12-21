@@ -37,7 +37,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from minimax_h3_mlx.w8a8 import FORMAT, LAYERS, MANIFEST_NAME, convert_weight  # noqa: E402
+from minimax_h3_mlx.w8a8 import (  # noqa: E402
+    FORMAT, LAYERS, MANIFEST_NAME, convert_weight, hadamard_block, rotate_weight)
 
 HEADS, HEAD_DIM = 56, 128
 
@@ -165,6 +166,10 @@ def main() -> int:
     ap.add_argument("--check", default=None, help="INT8 FL2VA DiT directory: compare every projection")
     ap.add_argument("--blocks", type=int, default=50)
     ap.add_argument("--refiners", type=int, default=2)
+    ap.add_argument("--weight-bits", type=int, choices=(4, 8), default=8,
+                    help="4: codes limited to [-7, 7] (per output channel, after the same rotation) but stored in the "
+                         "int8 format, so the existing W8A8 kernel runs a W4A8 store's numbers unchanged (quality "
+                         "study for a packed 4-bit store)")
     ap.add_argument("--device", choices=("cpu", "gpu"), default="gpu",
                     help="cpu: exact float32 rotation, so the blocks hash the same on every Mac (gpu matmul is not)")
     ap.add_argument("--max-jobs", type=int, default=0,
@@ -184,6 +189,8 @@ def main() -> int:
     if manifest.get("blocks") or manifest.get("refiner"):
         # resuming: every block of one store must come from the same weights and the same rotation device
         before = (manifest.get("source", {}).get("index_sha256"), manifest.get("tool", {}).get("device"))
+        if manifest.get("weight_bits", 8) != args.weight_bits:
+            raise SystemExit(f"{manifest_path} holds {manifest.get('weight_bits', 8)}-bit codes; use a new --out")
         if before != (described["index_sha256"], args.device):
             raise SystemExit(f"{manifest_path} was started from index {str(before[0])[:12]} on {before[1]}; this run "
                              f"is index {described['index_sha256'][:12]} on {args.device}. Use the same --device and "
@@ -197,6 +204,7 @@ def main() -> int:
         "merged_lora": True,
         "tool": {"script": "scripts/build_p_image_w8a8.py", "git": git_version(), "mlx": mx.__version__,
                  "device": args.device},
+        "weight_bits": args.weight_bits,
     })
     manifest.setdefault("blocks", {})
     manifest.setdefault("refiner", {})
@@ -228,7 +236,14 @@ def main() -> int:
                 layers_check = round(d, 5)
             else:
                 layers_check = None
-            codes, scale, hb = convert_weight(w)
+            if args.weight_bits == 8:
+                codes, scale, hb = convert_weight(w)
+            else:
+                hb = hadamard_block(int(w.shape[1]))
+                rotated = rotate_weight(w.astype(mx.float32), hb)
+                levels = (1 << (args.weight_bits - 1)) - 1
+                scale = mx.maximum(mx.max(mx.abs(rotated), axis=1), 1e-8) / levels
+                codes = mx.clip(mx.round(rotated / scale[:, None]), -levels, levels).astype(mx.int8)
             mx.eval(codes, scale)
             tensors[f"{path}.codes"] = codes
             tensors[f"{path}.scale"] = scale

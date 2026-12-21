@@ -378,26 +378,30 @@ class QuantizedBlockProvider:
                 expected_by_slot[slot_index] = {k for k in expected_by_slot[slot_index] if not k.startswith(drop)}
             self.resident_hits += 1
         for block_index in range(group_start, group_end):
-            if block_index in reused:
-                continue
             slot_index = block_index - group_start
             source_prefix = f"blocks.{block_index}."
             target_prefix = "blocks.0."
+            if self._w8a8_replaces(block_index, adaln_only):
+                # converted projections come from the W8A8 directory (also for a resident block, whose kept
+                # tensors never included them): the checkpoint copy is neither read nor expected
+                from .w8a8 import LAYERS
+
+                expected_by_slot[slot_index] = {
+                    key for key in expected_by_slot[slot_index]
+                    if not key.startswith(tuple(f"{target_prefix}{path}." for path in LAYERS))
+                }
+            if block_index in reused:
+                continue
             source_keys = [key for key in self.weight_map if key.startswith(source_prefix)]
             if adaln_only:
                 source_keys = [key for key in source_keys if ".adaln_proj." in key]
             elif not include_adaln:
                 source_keys = [key for key in source_keys if ".adaln_proj." not in key]
             if self._w8a8_replaces(block_index, adaln_only):
-                # converted projections come from the W8A8 directory: skip reading the checkpoint copy
                 from .w8a8 import LAYERS
 
                 skip = tuple(f"{source_prefix}{path}." for path in LAYERS)
                 source_keys = [key for key in source_keys if not key.startswith(skip)]
-                expected_by_slot[slot_index] = {
-                    key for key in expected_by_slot[slot_index]
-                    if not key.startswith(tuple(f"{target_prefix}{path}." for path in LAYERS))
-                }
             for source_key in source_keys:
                 target_key = target_prefix + source_key[len(source_prefix) :]
                 if target_key not in expected_by_slot[slot_index]:

@@ -266,6 +266,9 @@ def load_image_vae_w8a8_cached(vae_dir: str | Path, cache_dir: str | Path, dtype
     tmp = path.with_name(f".{path.stem}.{os.getpid()}.tmp.safetensors")
     mx.save_safetensors(str(tmp), tensors, metadata={"format": IMAGE_VAE_CACHE_FORMAT, "key": key})
     os.replace(tmp, path)
+    for old in Path(cache_dir).glob("image-decoder-w8a8-*.safetensors"):
+        if old != path:  # entries for an older engine/MLX/VAE (2.4 GB each) are never read again
+            old.unlink(missing_ok=True)
     return vae
 
 

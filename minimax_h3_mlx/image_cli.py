@@ -29,7 +29,11 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--image", action="append", default=[], help=f"edit picture (repeatable, up to {MAX_PICTURES}; "
                     "the first is edited)")
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--out", "-o", required=True, help="output image (.png or .jpg)")
+    ap.add_argument("--out", "-o", default=None, help="output image (.png or .jpg)")
+    ap.add_argument("--batch", default=None, metavar="JOBS.json", help="several pictures in one process instead of "
+                    "--prompt/--out: a JSON list of {prompt | prompt_file, width, height, seed, images: [...], out, "
+                    "json?}. Each component loads once; each picture equals its own single run. Other options apply "
+                    "to every picture")
     ap.add_argument("--json", default=None, help="write timings, rows and settings here")
     # weights
     ap.add_argument("--p-image", required=True, help="P-Image-OSS diffusers directory (text_encoder, text_connector, "
@@ -66,6 +70,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--block-async-eval", action="store_true", help="with every block loaded at once (a group size "
                     "of at least the block count and the memory for it), do not wait for each block before encoding "
                     "the next (same output)")
+    ap.add_argument("--dit-resident-gb", type=float, default=0.0, help="keep up to this many GB of streamed blocks "
+                    "(with their W8A8 projections) loaded after their first forward (same values; 0 = off)")
     ap.add_argument("--w8a8-prefetch", action="store_true")
     ap.add_argument("--dit-cache-mb", type=float, default=0.0)
     ap.add_argument("--fc2-split-k", type=int, default=0)
@@ -140,17 +146,34 @@ def main(argv: list[str] | None = None) -> int:
         except (AttributeError, OSError, ValueError):
             pass
     args = build_parser().parse_args(argv)
-    if (args.prompt is None) == (args.prompt_file is None):
-        raise SystemExit("give exactly one of --prompt / --prompt-file")
-    prompt = args.prompt if args.prompt is not None else Path(args.prompt_file).read_text(encoding="utf-8").strip()
-    if len(args.image) > MAX_PICTURES:
-        raise SystemExit(f"at most {MAX_PICTURES} --image")
+    if args.batch:
+        if args.prompt is not None or args.prompt_file is not None or args.out or args.image:
+            raise SystemExit("--batch replaces --prompt/--prompt-file/--image/--out")
+        if args.noise_npz or args.save_latents or args.save_velocity:
+            raise SystemExit("--noise-npz/--save-latents/--save-velocity are for single runs")
+        items = json.loads(Path(args.batch).read_text(encoding="utf-8"))
+        if not isinstance(items, list) or not items:
+            raise SystemExit("--batch needs a non-empty JSON list")
+        for n, it in enumerate(items):
+            if ("prompt" in it) == ("prompt_file" in it) or "out" not in it:
+                raise SystemExit(f"--batch item {n}: give prompt or prompt_file, and out")
+            if len(it.get("images", [])) > MAX_PICTURES:
+                raise SystemExit(f"--batch item {n}: at most {MAX_PICTURES} images")
+    else:
+        if (args.prompt is None) == (args.prompt_file is None):
+            raise SystemExit("give exactly one of --prompt / --prompt-file")
+        if not args.out:
+            raise SystemExit("--out is required")
+        if len(args.image) > MAX_PICTURES:
+            raise SystemExit(f"at most {MAX_PICTURES} --image")
+        items = [{"prompt": args.prompt, "prompt_file": args.prompt_file, "width": args.width, "height": args.height,
+                  "seed": args.seed, "images": list(args.image), "out": args.out, "json": args.json}]
     sigmas = parse_sigmas(args)
     started = time.perf_counter()
 
     from .dit import set_block_async_eval, set_fc2_split_k, set_lora_fused_kernels, set_sdpa_serial_heads
     from .overhead import set_overhead_options
-    from .streaming import set_dit_buffer_cache_mb
+    from .streaming import set_dit_buffer_cache_mb, set_dit_resident_gb
 
     set_sdpa_serial_heads(args.sdpa_serial_heads)
     set_block_async_eval(args.block_async_eval)
@@ -158,6 +181,7 @@ def main(argv: list[str] | None = None) -> int:
     set_lora_fused_kernels(swiglu=args.lora_fused_swiglu, residual=args.lora_fused_residual,
                            adaln=args.adaln_affine_metal, qkv=args.lora_fused_qkv, sdpa_out_concat=args.sdpa_out_concat)
     set_dit_buffer_cache_mb(args.dit_cache_mb)
+    set_dit_resident_gb(args.dit_resident_gb)
     merged = False
     if args.w8a8_weights:
         from .w8a8 import W8A8Store, set_w8a8_prefetch, set_w8a8_weights
@@ -187,7 +211,49 @@ def main(argv: list[str] | None = None) -> int:
     from .forward_profile import ForwardPassProfiler, active_profiler
     from .image_pipeline import PImagePipeline
 
-    images = [ImageOps.exif_transpose(Image.open(p)).convert("RGB") for p in args.image]
+    from .image_pipeline import ImageRequest
+
+    def picture(path):
+        return ImageOps.exif_transpose(Image.open(path)).convert("RGB")
+
+    requests = []
+    for it in items:
+        text = it["prompt"] if it.get("prompt") is not None else Path(it["prompt_file"]).read_text(
+            encoding="utf-8").strip()
+        requests.append(ImageRequest(prompt=text, width=int(it.get("width", args.width)),
+                                     height=int(it.get("height", args.height)), seed=int(it.get("seed", args.seed)),
+                                     images=[picture(x) for x in it.get("images", [])]))
+    if not args.batch:
+        requests[0].noise = load_noise(args.noise_npz)
+
+    def write(index, result):
+        it = items[index]
+        out = Path(it["out"])
+        out.parent.mkdir(parents=True, exist_ok=True)
+        Image.fromarray(result.image).save(out)
+        if args.save_latents:
+            import numpy as np
+
+            np.save(args.save_latents, result.latents)
+        if args.save_velocity:
+            import numpy as np
+
+            np.save(args.save_velocity, result.first_velocity)
+        report = {
+            "output": str(out), "width": result.width, "height": result.height, "seed": result.seed,
+            "pictures": len(it.get("images", [])), "prompt_encoded": result.prompt, "sigmas": list(sigmas),
+            "rows": result.rows, "seconds": {**{k: round(v, 3) for k, v in result.seconds.items()},
+                                             "process": round(time.perf_counter() - started, 3)},
+            "seconds_per_step": round(result.seconds_per_step, 3),
+        }
+        if args.batch:
+            report["batch"] = {"index": index, "size": len(items)}
+        if it.get("json"):
+            Path(it["json"]).write_text(json.dumps(report, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(f"wrote {out} ({result.width}x{result.height}, {result.rows['total']:,} rows) "
+              f"{result.seconds_per_step:.1f}s/step, {result.seconds['total']:.1f}s"
+              + (f" [{index + 1}/{len(items)}]" if args.batch else ""), flush=True)
+
     profiler = ForwardPassProfiler() if args.forward_profile_json else None
     with active_profiler(profiler):
         pipe = PImagePipeline.from_pretrained(
@@ -208,38 +274,17 @@ def main(argv: list[str] | None = None) -> int:
         pipe.set_image_components(args.p_image, vae_w8a8=args.vae_w8a8, vae_batch_tiles=args.vae_batch_tiles,
                                   vae_tight_tiles=args.vae_tight_tiles, vae_decode_overlap=args.vae_decode_overlap,
                                   vae_cache_dir=args.image_vae_cache, picture_encoder_dtype=args.picture_encoder_dtype)
-        result = pipe.generate_image(
-            prompt, width=args.width, height=args.height, images=images, seed=args.seed, sigmas=sigmas,
-            ref_max_pixels=args.ref_max_pixels, vision_pixels=args.vision_pixels, sizing=args.picture_sizing,
-            extra_ref_max_pixels=args.extra_ref_max_pixels,
-            max_rows=args.max_rows,
-            noise=load_noise(args.noise_npz), keep_latents=bool(args.save_latents),
-            keep_first_velocity=bool(args.save_velocity), verbose=not args.quiet)
+        pipe.generate_images(
+            requests, sigmas=sigmas, ref_max_pixels=args.ref_max_pixels, vision_pixels=args.vision_pixels,
+            sizing=args.picture_sizing, extra_ref_max_pixels=args.extra_ref_max_pixels, max_rows=args.max_rows,
+            keep_latents=bool(args.save_latents), keep_first_velocity=bool(args.save_velocity),
+            verbose=not args.quiet, on_image=write)
 
-    out = Path(args.out)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    Image.fromarray(result.image).save(out)
-    if args.save_latents:
-        import numpy as np
-
-        np.save(args.save_latents, result.latents)
-    if args.save_velocity:
-        import numpy as np
-
-        np.save(args.save_velocity, result.first_velocity)
-    total = time.perf_counter() - started
-    report = {
-        "output": str(out), "width": result.width, "height": result.height, "seed": result.seed,
-        "pictures": len(images), "prompt_encoded": result.prompt, "sigmas": list(sigmas), "rows": result.rows,
-        "seconds": {**{k: round(v, 3) for k, v in result.seconds.items()}, "process": round(total, 3)},
-        "seconds_per_step": round(result.seconds_per_step, 3),
-    }
-    if args.json:
-        Path(args.json).write_text(json.dumps(report, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     if profiler is not None:
         Path(args.forward_profile_json).write_text(json.dumps(profiler.to_dict(include_events=True), indent=1) + "\n")
-    print(f"wrote {out} ({result.width}x{result.height}, {result.rows['total']:,} rows) "
-          f"{result.seconds_per_step:.1f}s/step, {total:.1f}s total", flush=True)
+    total = time.perf_counter() - started
+    print(f"done: {len(items)} picture(s) in {total:.1f}s" + (f" ({total / len(items):.1f}s each)" if args.batch else ""),
+          flush=True)
     return 0
 
 
