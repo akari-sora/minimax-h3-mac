@@ -16,5 +16,13 @@ output (not re-encoded), md5 `259629a781a296bb05424e4647cd76e6`, sha256 in `SHA2
   [same-session control](../../docs/performance.en.md#same-session-control-2026-12-21).
 - `--w8a8-fc2-split-k 2` gives the same file (same md5).
 
+[`fox-864x480-stock.mp4`](fox-864x480-stock.mp4): the stock 4-step command (Turbo-v4 LoRA, INT8 DiT) with the same
+prompt and seed, from the same session: 441.3 s median (441.29, 441.37, 440.22 s), every repeat the same file. Same
+format, md5 `bbe70b798306fb2cee767f3922403b8b`, sha256 in `SHA256SUMS`.
+
+The side-by-side in the README ([`docs/img/m6-fox-same-session.webp`](../../docs/img/m6-fox-same-session.webp)) is
+these two clips, built with `scripts/make_fox_compare.sh` (see
+[Reproducing the figures](../../docs/performance.en.md#reproducing-the-figures)).
+
 The teaser at the top of the README ([`docs/img/m6-fox-fast-teaser.webp`](../../docs/img/m6-fox-fast-teaser.webp))
 is this clip scaled to 560 px at 10 fps, without sound.

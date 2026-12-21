@@ -294,6 +294,8 @@ DNSMOS 是模型對聽測結果的估計，不是人類的 MOS。它是為語音
 python scripts/make_perf_figures.py            # 從 docs/data/*.json 產生 docs/img/perf-*.svg
 python scripts/make_perf_figures.py --check    # 若有圖表過期則以 1 結束
 scripts/make_fox_compare.sh STOCK.mp4 445.65 FAST.mp4 113.30   # docs/img/m6-fox-stock-vs-fast.webp
+scripts/make_fox_compare.sh examples/m6-24gb-fox-fast/fox-864x480-stock.mp4 441.29 \
+  examples/m6-24gb-fox-fast/fox-864x480-fast.mp4 91.46 docs/img/m6-fox-same-session.webp
 ```
 
 資料檔包含本頁的每一個數字：`docs/data/m6-fast-path.json`（快速路徑，含每次執行的總耗時與剖析出的各階段時間）與

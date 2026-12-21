@@ -333,6 +333,8 @@ On the M6 the image path was limited by block reads until `--w8a8-prefetch` real
 python scripts/make_perf_figures.py            # docs/img/perf-*.svg from docs/data/*.json
 python scripts/make_perf_figures.py --check    # exit 1 if a chart is out of date
 scripts/make_fox_compare.sh STOCK.mp4 445.65 FAST.mp4 113.30   # docs/img/m6-fox-stock-vs-fast.webp
+scripts/make_fox_compare.sh examples/m6-24gb-fox-fast/fox-864x480-stock.mp4 441.29 \
+  examples/m6-24gb-fox-fast/fox-864x480-fast.mp4 91.46 docs/img/m6-fox-same-session.webp
 ```
 
 The data files hold every number on this page: `docs/data/m6-fast-path.json` (the fast path, with each run's wall

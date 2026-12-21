@@ -292,6 +292,8 @@ DNSMOS 是模型对听感测试的估计，不是人工 MOS。它针对语音定
 python scripts/make_perf_figures.py            # 从 docs/data/*.json 生成 docs/img/perf-*.svg
 python scripts/make_perf_figures.py --check    # 若有图表过期则以 1 退出
 scripts/make_fox_compare.sh STOCK.mp4 445.65 FAST.mp4 113.30   # docs/img/m6-fox-stock-vs-fast.webp
+scripts/make_fox_compare.sh examples/m6-24gb-fox-fast/fox-864x480-stock.mp4 441.29 \
+  examples/m6-24gb-fox-fast/fox-864x480-fast.mp4 91.46 docs/img/m6-fox-same-session.webp
 ```
 
 数据文件包含本页的每个数字：`docs/data/m6-fast-path.json`（快速路径，含每次运行的耗时和剖析得到的阶段时间）和
