@@ -1,0 +1,25 @@
+ComfyUI-MiniMax-H3-Mac
+Powered by MiniMax H3.
+MiniMax H3 is licensed under the MiniMax H3 Community License Agreement, Copyright © 2026 MiniMax. All Rights Reserved.
+https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE
+
+Copyright (c) 2026 Akari Sora
+Licensed under the GNU General Public License v3.0 (see LICENSE). It runs inside ComfyUI and uses ComfyUI's node API
+(comfy_api), which is GPL-3.0.
+
+This pack contains none of the following. They are fetched at install or setup time, each under its own license:
+
+- h3-colab-skill, Mac runner (scripts/h3mac.sh and friends): MIT License, Copyright (c) 2026 dseditor (DSLab).
+  Fetched by install.py from https://github.com/akari-sora/h3-colab-skill at the commit in pin.json, every file
+  checked against skill-manifest.sha256.
+- minimax-h3-mac, the MLX engine: Apache License 2.0 (Argus-AiTeam/minimax-h3-mac; the skill applies its own
+  patches, from the akari-sora/minimax-h3-mac fork). Fetched by the skill's `setup` at the commit its
+  mac/engine.json pins (tarball sha256 + per-file manifest). The upstream MLX runtime by Argus-AiTeam and
+  contributors builds on PipeNetwork's MiniMax-H3 MLX port. See the engine's credits and model terms at
+  https://github.com/akari-sora/minimax-h3-mac/blob/v0.1.0/NOTICE.
+- Model weights downloaded by the skill's `setup` from Hugging Face, at pinned revisions: MiniMaxAI/MiniMax-H3,
+  water1234/MiniMax-H3-MLX-Argus-Calibrated-INT8, water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX,
+  Comfy-Org/MiniMax-H3 (the Ref2V Turbo LoRA), PrunaAI/P-Image-OSS and PrunaAI/P-Image-OSS-Comfy. Each is under
+  the license on its model card.
+- ffmpeg: the skill's `setup` installs imageio-ffmpeg 0.8.2 (BSD-2-Clause) in its own environment, which ships a
+  static ffmpeg build with libx264 under the GPL.

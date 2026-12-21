@@ -1,0 +1,113 @@
+{
+ "id": "aa3edc60-8172-412a-a878-edba83551454",
+ "revision": 0,
+ "last_node_id": 2,
+ "last_link_id": 0,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "Note",
+   "pos": [
+    40,
+    -160
+   ],
+   "size": [
+    460,
+    110
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "showAdvanced": null,
+   "properties": {},
+   "inputs": [],
+   "outputs": [],
+   "widgets_values": [
+    "MiniMax-H3 on this Mac (MLX). First run: queue the H3 Mac Check node; it prints the one command that installs the engine and models (about 185 GB). Prompt guide: references/prompt-guide.md in the skill."
+   ],
+   "widgets_values_named": {
+    "text": "MiniMax-H3 on this Mac (MLX). First run: queue the H3 Mac Check node; it prints the one command that installs the engine and models (about 185 GB). Prompt guide: references/prompt-guide.md in the skill."
+   },
+   "color": "#432",
+   "bgcolor": "#653"
+  },
+  {
+   "id": 2,
+   "type": "H3MacCheck",
+   "pos": [
+    40,
+    40
+   ],
+   "size": [
+    270,
+    58
+   ],
+   "flags": {},
+   "order": 1,
+   "mode": 0,
+   "showAdvanced": null,
+   "properties": {
+    "Node name for S&R": "H3MacCheck"
+   },
+   "inputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "full_check",
+     "locked": null,
+     "name": "full_check",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "BOOLEAN",
+     "widget": {
+      "name": "full_check"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "report",
+     "locked": null,
+     "name": "report",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "STRING",
+     "pos": null,
+     "slot_index": null,
+     "links": null
+    }
+   ],
+   "widgets_values": [
+    false
+   ],
+   "widgets_values_named": {
+    "full_check": false
+   }
+  }
+ ],
+ "links": [],
+ "floatingLinks": null,
+ "groups": [],
+ "definitions": null,
+ "config": {},
+ "extra": {
+  "ds": {
+   "scale": 1,
+   "offset": [
+    0,
+    0
+   ]
+  },
+  "reroutes": null
+ },
+ "version": 0.4
+}

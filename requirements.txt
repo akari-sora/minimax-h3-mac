@@ -1,0 +1,2 @@
+# No extra Python packages: the nodes use ComfyUI's own torch, numpy, Pillow and av.
+# The H3 engine runs in its own environment (uv, Python 3.12) outside ComfyUI; see README.md.

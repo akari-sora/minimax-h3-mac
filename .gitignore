@@ -1,0 +1,6 @@
+skill/
+skill.old/
+.skill-*/
+__pycache__/
+*.pyc
+.skill-install.lock

@@ -1,0 +1,19 @@
+[project]
+name = "comfyui-minimax-h3-mac"
+description = "MiniMax-H3 on Apple Silicon (MLX) in ComfyUI: text and keyframes to video with sound, voice lines, lip-sync to a recording and P-Image-OSS images, through the pinned h3-colab-skill Mac runner. No PyTorch in the engine."
+version = "0.1.0"
+license = { file = "LICENSE" }
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+classifiers = ["Operating System :: MacOS"]
+
+[project.urls]
+Repository = "https://github.com/akari-sora/minimax-h3-mac/tree/comfyui-mac"
+"Bug Tracker" = "https://github.com/akari-sora/minimax-h3-mac/issues"
+
+[tool.comfy]
+PublisherId = "akari-sora"
+DisplayName = "MiniMax H3 (Mac, MLX)"
+Icon = ""
+includes = []

@@ -1,0 +1,182 @@
+# ComfyUI-MiniMax-H3-Mac
+
+English · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md)
+
+MiniMax-H3 on an Apple Silicon Mac, in ComfyUI. This pack adds nodes for text to video with sound, keyframes to video,
+voice lines, lip-sync to a recording and P-Image-OSS images. They run on the GPU with MLX, and the engine uses no
+PyTorch.
+
+The nodes are thin. Each one writes a job for the [h3-colab-skill](https://github.com/akari-sora/h3-colab-skill)
+Mac runner (`h3mac.sh`) and returns its output as a ComfyUI VIDEO, AUDIO or IMAGE. The skill does all the planning.
+That covers task choice, sizes, the two-step fast path and every engine switch, so the nodes get the same speed as
+the skill's command line. This pack pins [engine v0.1.0](https://github.com/akari-sora/minimax-h3-mac/tree/v0.1.0) through the skill.
+It does not include the v0.2.0 fix for a missing final video frame when mixing in a recording.
+
+## Nodes
+
+| Node | Inputs | Outputs |
+|---|---|---|
+| **H3 Text to Video (Mac)** | prompt, seconds (2-15), resolution, aspect, profile, seed | VIDEO, AUDIO, info |
+| **H3 Keyframes to Video (Mac)** | first frame and/or last frame (IMAGE), prompt, seconds, resolution, aspect (auto follows the first frame), profile, seed | VIDEO, AUDIO, info |
+| **H3 Voice Line (Mac)** | dialogue lines (`S1: ...`, `S2 (whispering): ...`) or a full prompt, language, speaker descriptions, up to 3 voice references (AUDIO), seconds (0 = from the lines), lead-in, seed | AUDIO, info |
+| **H3 Lip-sync to Audio (Mac)** | recording (AUDIO, at most 15 s), prompt, mode (text, or ref with up to 3 pictures), resolution, aspect, profile, seed | VIDEO, info |
+| **H3 Image (P-Image-OSS, Mac)** | prompt, size (1K-2.7K), aspect, up to 8 pictures (the first one the prompt names is edited) | IMAGE, info |
+| **H3 Mac Check** | (full check toggle) | report: skill and engine versions, which job types run, the setup command |
+
+- **Previews.** Every generation node previews its result in the graph and saves it under
+  `output/h3mac/<kind>-<time>-<random>/out/`, next to the job's inputs and `manifest.json`.
+- **The info output.** It is the skill's result for the job as JSON: seed, time, size, any warning, and for video
+  `path` (`fast` or `standard`) and the output file.
+- **Fast path.** A clip takes the two-step fast path when it is text to video, 480P, 16:9, 5 s, with the preview
+  profile. The skill picks it on its own.
+- **Sizes.** Video is 480P or 720P. The Mac canvas limit is 768x1344 pixels, so 720P at 21:9 (or a keyframe that
+  wide) is refused before anything runs.
+- **Voice lines.** The lines are spoken verbatim. The skill adds a short lead-in and cuts it off again, so the first
+  word is not swallowed. It also sizes the clip from the text. Leave seconds at 0: extra time turns into mumbling.
+- **Lip-sync.** The clip uses your recording. The frame grid can extend the clip and add silence at the end. In ref mode, name each
+  picture in the prompt (`<Picture 1>` or `@圖片1`); pictures the prompt does not name are not used.
+- **Prompts.** Write prompts the way the skill's prompt guide shows (`skill/references/prompt-guide.md`, also
+  [on GitHub at the pinned commit](https://github.com/akari-sora/h3-colab-skill/blob/0994280913b01f9741a0a49e89ea40780ae07d7a/h3-multimodal-colab/references/prompt-guide.md)).
+  Pictures are named `<Picture 1>` or `@圖片1` (one style per prompt), and the recording `<Audio 1>`. The image
+  node edits the first picture the prompt names.
+
+Example workflows (in `example_workflows/`, also listed in ComfyUI's template browser under this pack):
+
+| File | What it does |
+|---|---|
+| `h3_mac_check.json` | Runs H3 Mac Check |
+| `h3_text_to_video.json` | Text to video on the fast path: upstream's fox prompt with seed 43, the clip the engine README times |
+| `h3_keyframes_to_video.json` | Makes a picture, then a clip that starts on it |
+| `h3_voice_line.json` | A two-speaker voice line |
+| `h3_lip_sync.json` | Makes a voice line, then a clip lip-synced to it |
+| `h3_image.json` | Text to image, then an edit of that image |
+
+The example seeds are fixed, so queueing a workflow again reruns nothing.
+
+## Requirements
+
+- An Apple Silicon Mac with 24 GB of memory or more. The engine and skill are measured on an M6 with 24 GB and on an
+  M5 Ultra.
+- About 185 GB of free disk for the engine and models: about 117 GB for video, plus about 68 GB for the reference
+  path that voice lines and lip-sync use.
+- A ComfyUI recent enough to have the V3 node API (`comfy_api.latest`). Tested on ComfyUI 0.49.0.
+
+## Install
+
+If you already use another engine version, set a separate absolute `H3MAC_HOME` in ComfyUI's launch environment
+before starting it. Setup replaces a mismatched `$H3MAC_HOME/minimax-h3-mac` directory (default
+`~/h3/minimax-h3-mac`). Leave `H3_SKILL_DIR` unset to verify the pinned skill.
+
+1. From the parent directory of ComfyUI, clone the [node branch](https://github.com/akari-sora/minimax-h3-mac/tree/comfyui-mac).
+
+   ```sh
+   git clone --branch comfyui-mac --single-branch --depth 1 https://github.com/akari-sora/minimax-h3-mac.git ComfyUI/custom_nodes/ComfyUI-MiniMax-H3-Mac
+   ```
+
+   Or extract `ComfyUI-MiniMax-H3-Mac.zip` or the [branch ZIP](https://github.com/akari-sora/minimax-h3-mac/archive/refs/heads/comfyui-mac.zip). Move the extracted folder into
+   `ComfyUI/custom_nodes/` and name it `ComfyUI-MiniMax-H3-Mac`. Its top level should contain `__init__.py`.
+2. Restart ComfyUI, open `example_workflows/h3_mac_check.json` from that folder and queue it. The first run
+   fetches the skill (about 2 MB), checks every file against `skill-manifest.sha256` and installs it in
+   `skill/`. It may also fetch uv and Python 3.12.
+3. Review the [model license and use policy](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)
+   before downloading the weights. Run the setup command printed by **H3 Mac Check** in a terminal.
+   For the default location, from the parent directory of ComfyUI, run
+
+   ```
+   sh ComfyUI/custom_nodes/ComfyUI-MiniMax-H3-Mac/skill/scripts/h3mac.sh setup
+   ```
+
+   - The command brings a pinned `uv` (sha256-checked) if you have none.
+   - It fetches the engine at the commit the skill pins, applies the skill's patches and checks every engine file.
+   - It runs `uv sync --frozen` and downloads the models at pinned revisions.
+   - The engine and models go under `~/h3` (set `H3MAC_HOME` to change that). The nodes never start this download themselves.
+
+Queue H3 Mac Check again afterwards: every job type should read OK.
+
+## How a node runs
+
+```
+node inputs ──► output/h3mac/<kind>-<time>-<random>/
+                  inputs/*.png, *.wav      (IMAGE → PNG, AUDIO → 16-bit WAV)
+                  manifest.json            (one job, the skill's manifest format)
+             ──► sh skill/scripts/h3mac.sh run manifest.json --confirmed --profile <preview|quality>
+                  (planner → engine argv → MLX engine; progress lines → ComfyUI's progress bar)
+             ──► out/results.json + out/<id>.mp4 / .wav / .png
+             ──► VIDEO (from the file), AUDIO, IMAGE, info
+```
+
+- **Memory.** The engine needs most of the Mac's unified memory. ComfyUI's own unloading frees little on a Mac: it
+  moves its models to the CPU side, which is the same memory. So when a large ComfyUI model is loaded, run ComfyUI's
+  **Free model and node cache** (or `POST /free`) before H3 jobs. Each node still unloads ComfyUI's models and empties
+  its GPU cache first; `H3MAC_COMFY_KEEP_MODELS=1` skips that.
+- **Interrupt.** ComfyUI's interrupt stops the runner, which stops the engine cleanly.
+- **One job at a time.** The skill holds a GPU lock (`H3MAC_HOME/run.lock`). If another H3 job runs on the Mac, the
+  node waits for it, checking the lock every 1-2 s.
+- **Quitting ComfyUI** stops a running job the same way an interrupt does.
+- **Errors.** A job the skill refuses or skips becomes a node error with the skill's own reason. The skill's messages
+  (reasons, errors, progress lines in the console) are in Chinese.
+- **Cold start.** Each node run is one `h3mac.sh run`, so the engine loads its weights for every job. The skill's
+  multi-job workers (voice lines in a row, picture batches) do not carry over between node runs.
+
+### Environment variables
+
+| Variable | Default | Effect |
+|---|---|---|
+| `H3MAC_HOME` | `~/h3` | Where the skill keeps the engine, models, caches and its GPU lock |
+| `H3_SKILL_DIR` | `<pack>/skill` | Use a skill folder you already have, as it is (no pin check) |
+| `H3MAC_COMFY_KEEP_MODELS` | unset | `1` keeps ComfyUI's models loaded while H3 runs |
+
+Use a separate `H3MAC_HOME` for each engine version. The setup command printed by the node includes this variable
+when it is set.
+
+## Speed
+
+Engine time per job, as stated in the README of the pinned engine commit. A node run adds the skill's own work and
+the weight loading of a cold start.
+
+| Job | Apple M6, 24 GB | Apple M5 Ultra |
+|---|---|---|
+| Text to video, 864x480, 5.17 s, fast path | 91.5 s (the stock 4-step command: 441.3 s) | 25.10 s (stock 148.88 s) |
+| Keyframes (I2VA / FL2VA), 768x448, 5.17 s, 4 NFE | 392 s / 415 s | — |
+| Voice line, 5.1 s (4-bit reference DiT, blocks resident) | 15.45 s | 6.1 s |
+| Lip-sync, 480x864, 5 s (W8A8 reference DiT) | 276.8 s | 53.7-56.7 s |
+| Image, 1024x1024 | 27.4 s | 6.1 s |
+| Image, 2048x2048 | 79.8 s | 17.4 s |
+
+The [fox timings](https://github.com/akari-sora/minimax-h3-mac/blob/v0.1.0/docs/fox-benchmark.md) are warm-cache medians of three runs per command. The two-step recipe produces a different clip. The dash marks an unmeasured configuration.
+
+## Known issue
+
+The default Ref2VA v0.1 adapter can move the subject sideways in lip-sync clips. Text to video, keyframes and images use other paths. Voice lines keep only the audio.
+
+## Pins
+
+`pin.json` pins the skill: its repository, one commit, and the sha256 of every file (`skill-manifest.sha256`). The
+skill in turn pins the engine (its `mac/engine.json`) and the model revisions. To move to a newer skill commit:
+
+```
+python tools/pin_skill.py <full commit sha>
+```
+
+That downloads the tarball, rewrites `pin.json` and `skill-manifest.sha256`, records the engine commit the skill
+pins, and moves the pinned-commit links in the READMEs. After that, run the tests and a real job of each kind before
+releasing.
+
+## Tests
+
+```
+python -m unittest discover -s tests        # runner, skill install and pin checks, voice-line prompts, media
+H3_NET_TESTS=1 python -m unittest discover -s tests   # also downloads the pinned skill and verifies it
+```
+
+The tests use a stand-in for the skill (`tests/fake_skill`). It has the same commands, files and progress lines,
+but no engine. `tests/e2e_comfy.py` runs the example workflows in a real ComfyUI with that stand-in, through the
+real frontend. It checks every workflow, an error carrying the skill's reason, and an interrupt; see the file's
+docstring for how to start ComfyUI for it. `tools/make_workflows.py` rebuilds `example_workflows/` in the real
+frontend.
+
+## License
+
+GPL-3.0 (see `LICENSE`); the pack runs inside ComfyUI and uses its GPL-3.0 node API. The skill (MIT), the engine
+(Apache-2.0) and the model weights are not part of this pack; they are fetched at install or setup time under their
+own licenses (see `NOTICE`).
