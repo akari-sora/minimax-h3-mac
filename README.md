@@ -23,8 +23,8 @@ the early MLX port by [PipeNetwork](https://github.com/PipeNetwork/minimax-h3-ml
 the calibrated INT8 DiT and MLX Turbo-v4 LoRA by [water1234](https://huggingface.co/water1234) ·
 the original Turbo LoRA by [larryvrh](https://huggingface.co/larryvrh/MiniMax-H3-Turbo-Lora) ·
 the pDMD 2-NFE LoRA by [pdmd2026](https://huggingface.co/pdmd2026/pdmd_2NFE_lora) ·
-the Ref2V Turbo LoRA by [Comfy-Org](https://huggingface.co/Comfy-Org/MiniMax-H3) ·
-the 768p Turbo by [LightX2V](https://huggingface.co/lightx2v/Minimax-h3-Turbo) ·
+the Ref2V Turbo v0.1 LoRA by [Comfy-Org](https://huggingface.co/Comfy-Org/MiniMax-H3) ·
+the 768p Turbo and the Ref2V Turbo v1.0 768p LoRA by [LightX2V](https://huggingface.co/lightx2v/Minimax-h3-Turbo) ·
 [P-Image-OSS](https://huggingface.co/PrunaAI/P-Image-OSS) by Pruna AI. Licences and details: [NOTICE](NOTICE).
 
 ## Quickstart: the fast path
@@ -102,11 +102,12 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
 
 </details>
 
-> **Known issue (2026-12-21):** Ref2VA video made with the v0.1 Ref2V Turbo adapter (Comfy-Org, 4 steps) shifts the
-> subject sideways over the clip: reference pictures, voice or video, and extend. The cause is that adapter or its
-> 4-step schedule, not this port. Workarounds for those: first-frame mode (FL2VA, the picture as the first frame), or
-> the engine's Ref2VA without the turbo adapter (more steps, slower). Lip-sync to a recording uses the same path and has
-> no workaround yet. A fix is in progress (a newer adapter is being tested); this note goes when it ships.
+> **Ref2VA drift and the fix (2026-12-21):** Ref2VA video made with the v0.1 Ref2V Turbo adapter (Comfy-Org, 4 steps)
+> shifts the subject sideways over the clip: reference pictures, voice or video, extend, and lip-sync to a recording.
+> The cause is that adapter, not this port. LightX2V's Ref2V Turbo 4-step v1.0 768p adapter keeps the subject centred
+> with the same picture, prompt, seed and canvas (sideways shift -0.2 px against -182 px with v0.1, one clip each).
+> Download and convert it as in [docs/audio-jobs.md](docs/audio-jobs.md#ref2va-the-v10-768p-adapter) and pass it as `--turbo-lora`.
+> Voice lines are sound only and keep v0.1. The agent skill switches to v1.0 in its next update.
 
 ## New: 4.8x faster on a 24 GB Apple M6 (fast path, opt-in)
 
@@ -194,7 +195,8 @@ lines in one process: a batch of five took 14 % less on the M5 Ultra, every WAV 
 
 `--drive-audio FILE` locks a recording (speech or singing) into the clip's own audio rows: they are clean at every
 forward and never stepped, and the mp4's sound is the recording itself (correlation 0.99998). The picture is
-generated to match it. Every locked clip is at SyncNet offset 0, and in all five text-only pairs it scores higher
+generated to match it. Measured with the v0.1 Ref2V Turbo adapter (see the Ref2VA note at the top): every locked clip
+we tested (7) is at SyncNet offset 0, and in all five text-only pairs it scores higher
 than the unlocked control's picture with the recording muxed in (confidence 5.81-5.98 against 4.74-5.48). A 5 s
 480x864 clip takes **276.8 s on the M6** with a W8A8 Ref2VA DiT (404.9 s with BF16; one run each) and **53.7-56.7 s on the M5
 Ultra** (62.8 s with BF16 resident). The W8A8 DiT gives another clip for the same seed with similar scores (SyncNet
@@ -218,7 +220,7 @@ Weights (official links only; this repository mirrors none):
 
 | Job | Weights | Licence |
 |---|---|---|
-| Voice lines, lip-sync | MiniMax-H3 Ref2VA transformer ([MiniMaxAI/MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3)) and the Ref2V Turbo 4-step LoRA ([Comfy-Org/MiniMax-H3](https://huggingface.co/Comfy-Org/MiniMax-H3), converted with `scripts/convert_comfy_lora_to_mlx.py`); a 4-bit store you build with `scripts/build_stream_quant.py` (about 25 GB) or a W8A8 store with `scripts/convert_int8_w8a8.py` (about 18 GB) | MiniMax H3 Community License |
+| Voice lines, lip-sync | MiniMax-H3 Ref2VA transformer ([MiniMaxAI/MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3)) and a Ref2V Turbo 4-step LoRA converted with `scripts/convert_comfy_lora_to_mlx.py`: v1.0 768p by LightX2V ([lightx2v/Minimax-h3-Turbo](https://huggingface.co/lightx2v/Minimax-h3-Turbo)) for video, v0.1 by Comfy-Org ([Comfy-Org/MiniMax-H3](https://huggingface.co/Comfy-Org/MiniMax-H3)) for voice lines; a 4-bit store you build with `scripts/build_stream_quant.py` (about 25 GB) or a W8A8 store with `scripts/convert_int8_w8a8.py` (about 18 GB) | MiniMax H3 Community License |
 | Images | [PrunaAI/P-Image-OSS](https://huggingface.co/PrunaAI/P-Image-OSS) and its LoRA in [PrunaAI/P-Image-OSS-Comfy](https://huggingface.co/PrunaAI/P-Image-OSS-Comfy), pinned in `minimax_h3_mlx/p_image_assets.json` and fetched with `scripts/fetch_p_image.py` (about 15 GB); optionally a merged W8A8 store from `scripts/build_p_image_w8a8.py` | MiniMax H3 Community License; the text encoder's Qwen3-VL-4B parts Apache-2.0 |
 
 Switches, recipes, quality gates and every measurement: [docs/audio-jobs.md](docs/audio-jobs.md),
@@ -240,7 +242,7 @@ The keyframes of the two keyframe clips are the first and last frame of the text
 
 Upstream already had the keyframe modes (I2VA / FL2VA) and could load the Ref2VA weights. This branch fixes the
 keyframe path so that it runs in 24 GB and adds the request path for Ref2VA's reference pictures, voice and video and
-for continuing a clip (see the known issue at the top). On the M6 the same INT8 recipe takes 650 s, against 1,378 s on
+for continuing a clip (see the Ref2VA note at the top). On the M6 the same INT8 recipe takes 650 s, against 1,378 s on
 the M4 Pro below (2.1x):
 
 ![Wall clock and peak memory of each mode on the M6](docs/img/m6-24gb-modes.svg)
@@ -694,10 +696,10 @@ Conversion changes only the MLX packaging and index layout; it does not change t
 - Upstream MiniMax-H3: <https://huggingface.co/MiniMaxAI/MiniMax-H3>
 - Argus calibrated MLX INT8 DiT: <https://huggingface.co/water1234/MiniMax-H3-MLX-Argus-Calibrated-INT8>
 - Argus native MLX BF16 Turbo: <https://huggingface.co/water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX>
-- LightX2V Turbo v1.0 768p: <https://huggingface.co/lightx2v/Minimax-h3-Turbo>
+- LightX2V Turbo v1.0 768p, and the Ref2V Turbo 4-step v1.0 768p LoRA (reference-mode video): <https://huggingface.co/lightx2v/Minimax-h3-Turbo>
 - Original Larry Turbo LoRA release: <https://huggingface.co/larryvrh/MiniMax-H3-Turbo-Lora>
 - pDMD 2-NFE LoRA (fast path): <https://huggingface.co/pdmd2026/pdmd_2NFE_lora>
-- Comfy-Org Ref2V Turbo 4-step LoRA (voice lines, lip-sync): <https://huggingface.co/Comfy-Org/MiniMax-H3>
+- Comfy-Org Ref2V Turbo 4-step v0.1 LoRA (voice lines): <https://huggingface.co/Comfy-Org/MiniMax-H3>
 - P-Image-OSS by Pruna AI (images): <https://huggingface.co/PrunaAI/P-Image-OSS>, LoRA <https://huggingface.co/PrunaAI/P-Image-OSS-Comfy>
 - Qwen3-VL-4B (P-Image-OSS text encoder base): <https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct>
 
@@ -712,7 +714,8 @@ This project builds on the work of the following projects and teams:
 - **MiniMaxAI:** the MiniMax-H3 model, architecture, and official base weights: <https://huggingface.co/MiniMaxAI/MiniMax-H3>
 - **PipeNetwork:** the early MiniMax-H3 MLX port and community foundation that provided an important basis for this Mac localization: <https://github.com/PipeNetwork/minimax-h3-mlx>
 - **Pruna AI:** P-Image-OSS, the image model the image path runs: <https://huggingface.co/PrunaAI/P-Image-OSS>
-- **Comfy-Org:** the Ref2V Turbo LoRA used for voice lines and recording-driven clips: <https://huggingface.co/Comfy-Org/MiniMax-H3>
+- **Comfy-Org:** the Ref2V Turbo v0.1 LoRA used for voice lines: <https://huggingface.co/Comfy-Org/MiniMax-H3>
+- **LightX2V:** the 768p Turbo and the Ref2V Turbo 4-step v1.0 768p LoRA used for reference-mode video: <https://huggingface.co/lightx2v/Minimax-h3-Turbo>
 - **Hugging Face diffusers** (the P-Image-OSS reference pipeline) and **mlx-vlm** (the Qwen3-VL text encoders in MLX).
 
 Powered by MiniMax H3.
@@ -738,7 +741,7 @@ Powered by MiniMax H3.
   [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE), and so are its
   "Model Derivatives" as that licence defines them (such as the INT8 DiT, the Turbo and pDMD LoRAs and the W8A8 store
   you build), in addition to any licence of their own (the pDMD LoRA, for example, is tagged Apache-2.0). P-Image-OSS by Pruna AI
-  and the Comfy-Org Ref2V Turbo LoRA are under the same MiniMax licence; P-Image-OSS's text encoder is also based on
+  and the Ref2V Turbo LoRAs (Comfy-Org v0.1, LightX2V v1.0 768p) are under the same MiniMax licence; P-Image-OSS's text encoder is also based on
   Qwen3-VL-4B, whose parts are under Apache-2.0. That licence
   applies only in its "Applicable Territory", which excludes the European Union, the United Kingdom, the Republic of
   Korea and the United States of America. It includes an Acceptable Use Policy. Read it before downloading.

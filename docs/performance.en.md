@@ -300,7 +300,7 @@ each unless marked:
 | W8A8 Ref2VA DiT instead of BF16 | **276.8 s** | **53.7-56.7 s** (four clips) |
 
 A picture + voice reference clip (480x864, streamed, one run each): BF16 479.0 s and W8A8 388.0 s on the M6, 136.2 s
-and 124.7 s on the M5 Ultra. Every locked clip is at SyncNet offset 0; the mp4's sound is the recording (correlation 0.99998).
+and 124.7 s on the M5 Ultra. Every locked clip we tested (7, with the v0.1 Ref2V Turbo adapter) is at SyncNet offset 0; the mp4's sound is the recording (correlation 0.99998).
 
 ### Images (P-Image-OSS)
 

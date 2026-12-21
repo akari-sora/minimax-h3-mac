@@ -35,5 +35,43 @@
       "image_pytorch_mps_per_image": {"ultra_1k": "5.6-5.9 s + 17.7 s load per process", "ultra_2k": "22.3-22.4 s + 17.7 s load per process"}
     },
     "peaks_gb": {"voice_line_m6": 12.7, "image_t2i_m6": 8.1, "image_2k_edit_m6": 9.6, "image_ultra_resident": "21-30"}
+  },
+  "image_fc2_split_k": {
+    "about": "--w8a8-fc2-split-k 2 against without it on 2048x2048 text-to-image pictures; same PNG (md5) in all six runs",
+    "date": "2026-12-21",
+    "machine": "Apple M6 Mac mini, 24 GB",
+    "engine": "c3b8bf2 (this argv's code path unchanged in mac-m6)",
+    "job": {
+      "size": "2048x2048",
+      "seed": 11,
+      "steps": 8,
+      "n": 3,
+      "order": "off, on, on, off, off, on"
+    },
+    "runs_s": {
+      "off": [
+        80.19,
+        79.89,
+        80.18
+      ],
+      "on": [
+        75.92,
+        76.06,
+        75.93
+      ]
+    },
+    "median_s": {
+      "off": 80.18,
+      "on": 75.93
+    },
+    "denoise_s_first_pair": {
+      "off": 70.853,
+      "on": 66.566
+    },
+    "peak_gb": {
+      "off": 8.7,
+      "on": 8.7
+    },
+    "png_md5": "73e931221e168d22c346eb28aec73df2"
   }
 }

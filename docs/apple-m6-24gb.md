@@ -112,7 +112,8 @@ frame 123 of an earlier text clip:
 The Ref2VA DiT is MiniMax's own BF16 release (`Ref2VA/transformer` of MiniMaxAI/MiniMax-H3, 66 GB), streamed block
 by block without conversion. Its text encoder, VAEs, tokenizer and processor are byte-identical to FL2VA's (same LFS
 hashes), so `--checkpoint` stays the FL2VA folder. Turbo is Comfy-Org's `minimax_h3_ref2v_turbo_4step_v0.1`,
-converted with `scripts/convert_comfy_lora_to_mlx.py`.
+converted with `scripts/convert_comfy_lora_to_mlx.py`. With v0.1 the subject slides sideways over the clip; use
+LightX2V's v1.0 768p adapter instead ([audio-jobs.md](audio-jobs.md#ref2va-the-v10-768p-adapter)). The runs below used v0.1.
 
 ```bash
 python scripts/convert_comfy_lora_to_mlx.py \

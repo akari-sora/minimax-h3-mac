@@ -139,7 +139,8 @@ after the lead-in cut, DNSMOS P.835 on the same audio, n = 2 seeds per line and 
 
 ## Recording-driven clips
 
-Measured with a 5.15 s English speech recording, 480x864, 4 NFE (Ref2VA DiT, Ref2V Turbo 4-step LoRA), the recording
+Measured with a 5.15 s English speech recording, 480x864, 4 NFE (Ref2VA DiT, the v0.1 Ref2V Turbo 4-step LoRA; see
+[the v1.0 768p adapter](#ref2va-the-v10-768p-adapter)), the recording
 also given as `--ref-audio` (`<Audio 1>`).
 
 **The sound is the recording.** In every locked clip, the mp4's audio against the recording: lag 0, correlation
@@ -222,11 +223,35 @@ So the fastest per Mac: W8A8 for every Ref2VA clip on both, and for voice lines 
 voice lines on the 24 GB Mac, where only it stays resident. Several voice lines in one process save 4 % on the M6
 (123.0 s against 128.6 s for the batch of five above; every WAV the same file as on the M5 Ultra).
 
+## Ref2VA: the v1.0 768p adapter
+
+With the v0.1 Ref2V Turbo 4-step adapter (Comfy-Org), Ref2VA video slides sideways. In one clip on the M5 Ultra
+(480x864, 4 NFE) the subject's cumulative sideways shift was -182 px of the 480 px width: it left the frame after about
+2 s and a second person appeared. With the same picture, prompt, seed and canvas, the clip stays centred without any
+turbo adapter (29 NFE: +0.3 px) and with LightX2V's Ref2V Turbo 4-step v1.0 768p adapter at 4 NFE (-0.2 px, one face
+in all 106 frames checked). Ruled out, each still drifting with v0.1: the W8A8 DiT (BF16 drifts too), the reference
+picture size, a 544x960 canvas and a mirrored picture. One clip per arm. Reference pictures, voice and video, extend
+and recording-driven clips all run this path; voice lines are sound only and keep v0.1.
+
+```bash
+hf download lightx2v/Minimax-h3-Turbo minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors \
+  --revision ff0edf44b7a96e1b1b4a0c84287dfe9f6a7d133e --local-dir loras
+python scripts/convert_comfy_lora_to_mlx.py \
+  --source loras/minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors \
+  --config models/MiniMax-H3/Ref2VA/transformer/config.json \
+  --output-dir models/MiniMax-H3-Ref2V-Turbo-4step-v1.0-768p-MLX --source-repo lightx2v/Minimax-h3-Turbo
+```
+
+The file's sha256 is `b4da466e43588004097dfbcde245ccc439c34a26bc997cb76a0b53a1d549ea0d` ([lightx2v/Minimax-h3-Turbo](https://huggingface.co/lightx2v/Minimax-h3-Turbo),
+MiniMax H3 Community License). This converter writes the same 52 shards (sha256) as the conversion the measured clip
+used. Pass `--turbo-lora models/MiniMax-H3-Ref2V-Turbo-4step-v1.0-768p-MLX` instead of the v0.1 folder; the rest of
+the command stays the same. The recording-driven scores and the Ref2VA times on this page were measured with v0.1;
+v1.0 figures will replace them.
+
 ## Known limitations
 
-- **Ref2VA video made with the v0.1 Ref2V Turbo adapter shifts the subject sideways over the clip** (known issue,
-  2026-12-21). Recording-driven clips use the same path and have no workaround yet; voice lines are sound only. The
-  cause is that adapter or its 4-step schedule, not this port. A fix is in progress (a newer adapter is being tested).
+- **Ref2VA video made with the v0.1 Ref2V Turbo adapter shifts the subject sideways over the clip.** Use the v1.0
+  768p adapter: [Ref2VA: the v1.0 768p adapter](#ref2va-the-v10-768p-adapter).
 - **A voice line given much more time than its text needs fills the gap with invented speech.** A 47-character,
   three-speaker line at 15 s (the time its text needs is 11.6 s): an extra garbled phrase in 2 of 3 seeds with an
   English third voice, and garbled speech before the line in 3 of 3 with a Mandarin one; at 11.6 s, 0 of 3 (CER 0,

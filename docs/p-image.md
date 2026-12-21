@@ -82,10 +82,16 @@ python -m minimax_h3_mlx.image_cli --prompt-file p.txt --width 2048 --height 204
 | `--dit-resident-gb N` | keep up to N GB of streamed blocks (with their W8A8 projections) after their first forward | same values |
 | `--w8a8-prefetch` | read block i+1's W8A8 projections while block i runs (since the prefetch-overlap fix the read really overlaps) | bit-identical |
 | `--w8a8-tile TM/TN/NSG/SWZ` | one int8 GEMM tile for every W8A8 projection | bit-identical; slower for 2K pictures, so not used here |
-| `--w8a8-fc2-split-k S` | the DiT's fc2 (K = 14,336) as S slices of K, each run as its own threadgroups, plus one exact int32 reduction; above 1 GiB of slices fc2 keeps the one-pass kernel | bit-identical (`tests/test_w8a8_splitk.py`); the skill runs pictures with S = 2 |
+| `--w8a8-fc2-split-k S` | the DiT's fc2 (K = 14,336) as S slices of K, each run as its own threadgroups, plus one exact int32 reduction; above 1 GiB of slices fc2 keeps the one-pass kernel | bit-identical (`tests/test_w8a8_splitk.py`); the skill runs pictures with S = 2: 2048x2048 on the M6 80.18 -> 75.93 s (below) |
 | `--extra-ref-max-pixels 1048576` | pictures 2..N at up to 1 MP in the VAE (picture 1 keeps the canvas area) | changed, identical to the eye in the test below |
 | `--picture-encoder-dtype bfloat16` | edit-picture encoder in bfloat16 (as diffusers) | latent 1.3 % apart; not used (M6: 24.4 -> 20.4 s per 4 MP picture, `scripts/bench_picture_encode.py`) |
 | `--steps N --sigma-shift 12` + a pDMD LoRA stacked on the P-Image LoRA | few-step sampling | different image (eye-checked, see below) |
+
+**fc2 split-K on 2048x2048 pictures.** 24 GB M6, text to image, seed 11, `--w8a8-fc2-split-k 2` against without it,
+n=3 interleaved, 2026-12-21, engine c3b8bf2 (this argv's code path is the same in this branch): median 80.18 s against
+75.93 s (-5.3 %; runs 80.19 / 79.89 / 80.18 and 75.92 / 76.06 / 75.93 s), all of it in the denoise (70.85 -> 66.57 s
+in the first pair), peak 8.7 GB in both arms, the same PNG (md5) in all six runs. The runs are in
+`docs/data/new-job-types.json` (`image_fc2_split_k`).
 
 ## Parity with diffusers (PyTorch, MPS, BF16) on the same seed
 

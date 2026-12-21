@@ -21,8 +21,8 @@
 [water1234](https://huggingface.co/water1234) 的校准 INT8 DiT 与 MLX Turbo-v4 LoRA ·
 [larryvrh](https://huggingface.co/larryvrh/MiniMax-H3-Turbo-Lora) 最初发布的 Turbo LoRA ·
 [pdmd2026](https://huggingface.co/pdmd2026/pdmd_2NFE_lora) 的 pDMD 2-NFE LoRA ·
-[Comfy-Org](https://huggingface.co/Comfy-Org/MiniMax-H3) 的 Ref2V Turbo LoRA ·
-[LightX2V](https://huggingface.co/lightx2v/Minimax-h3-Turbo) 的 768p Turbo ·
+[Comfy-Org](https://huggingface.co/Comfy-Org/MiniMax-H3) 的 Ref2V Turbo v0.1 LoRA ·
+[LightX2V](https://huggingface.co/lightx2v/Minimax-h3-Turbo) 的 768p Turbo 与 Ref2V Turbo v1.0 768p LoRA ·
 Pruna AI 的 [P-Image-OSS](https://huggingface.co/PrunaAI/P-Image-OSS)。许可与细节见 [NOTICE](NOTICE)。
 
 ## 快速上手：快速路径
@@ -95,10 +95,11 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
 
 </details>
 
-> **已知问题（2026-12-21）：** 用 v0.1 的 Ref2V Turbo 适配器（Comfy-Org，4 步）生成的 Ref2VA 视频，主体会在片中往一侧漂移：
-> 参考图片、声音或视频，以及续写。原因在那个适配器或它的 4 步调度，不是这个移植。这些的替代做法：首帧模式（FL2VA，
-> 把图片作为第一帧），或引擎不加载 turbo 适配器运行 Ref2VA（步数更多，较慢）。对口型到录音走同一条路径，目前没有替代做法。
-> 修复进行中（新版适配器正在测试）；修复后删除这段。
+> **Ref2VA 漂移与修复（2026-12-21）：** 用 v0.1 的 Ref2V Turbo 适配器（Comfy-Org，4 步）生成的 Ref2VA 视频，主体会在片中
+> 往一侧漂移：参考图片、声音或视频、续写，以及对口型到录音。原因在那个适配器，不是这个移植。LightX2V 的 Ref2V Turbo 4 步
+> v1.0 768p 适配器在同样的图片、提示词、种子和画布下让主体保持在中间（横向位移 -0.2 px，v0.1 为 -182 px，各一段视频）。
+> 按 [docs/audio-jobs.md](docs/audio-jobs.md#ref2va-the-v10-768p-adapter)（英文）下载并转换，再用 `--turbo-lora` 指定。配音只有声音，仍用 v0.1。
+> agent skill 会在下一次更新换成 v1.0。
 
 ## 新增：24GB Apple M6 上快 4.8x（快速路径，需手动开启）
 
@@ -175,8 +176,8 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
 ### 对口型（录音驱动的视频）
 
 `--drive-audio FILE` 把一段录音（说话或唱歌）锁定在视频自己的音频行里：这些行在每次前向时都是干净的、从不参与去噪
-步进，mp4 的声音就是这段录音本身（相关系数 0.99998）。画面则随录音生成。每段锁定的视频 SyncNet 偏移都是 0；在全部
-五组纯文本对照中，它的得分都高于“未锁定的对照画面再混入录音”的结果（置信度 5.81-5.98 对 4.74-5.48）。一段 5 秒
+步进，mp4 的声音就是这段录音本身（相关系数 0.99998）。画面则随录音生成。用 v0.1 Ref2V Turbo 适配器测量（见最上面的 Ref2VA 说明）：
+测过的 7 段锁定视频 SyncNet 偏移都是 0；在全部五组纯文本对照中，它的得分都高于“未锁定的对照画面再混入录音”的结果（置信度 5.81-5.98 对 4.74-5.48）。一段 5 秒
 480x864 的视频，用 W8A8 的 Ref2VA DiT **在 M6 上需 276.8 秒**（BF16 为 404.9 秒；各一次），**在 M5 Ultra 上需 53.7-56.7 秒**
 （BF16 常驻为 62.8 秒）。W8A8 DiT 在同一种子下给出另一段视频，得分相近（SyncNet：M5 Ultra 上四段视频 4.89 对 5.10，
 M6 上 6.33 对 6.05；清晰度相当）。
@@ -197,7 +198,7 @@ M5 Ultra 上，PyTorch（MPS，BF16）上的 diffusers 生成一张 1K 图片需
 
 | 任务 | 权重 | 许可证 |
 |---|---|---|
-| 配音、对口型 | MiniMax-H3 Ref2VA transformer（[MiniMaxAI/MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3)）与 Ref2V Turbo 4-step LoRA（[Comfy-Org/MiniMax-H3](https://huggingface.co/Comfy-Org/MiniMax-H3)，用 `scripts/convert_comfy_lora_to_mlx.py` 转换）；自己用 `scripts/build_stream_quant.py` 构建的 4-bit 权重目录（约 25 GB），或用 `scripts/convert_int8_w8a8.py` 构建的 W8A8 权重目录（约 18 GB） | MiniMax H3 Community License |
+| 配音、对口型 | MiniMax-H3 Ref2VA transformer（[MiniMaxAI/MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3)）与一个用 `scripts/convert_comfy_lora_to_mlx.py` 转换的 Ref2V Turbo 4-step LoRA：视频用 LightX2V 的 v1.0 768p（[lightx2v/Minimax-h3-Turbo](https://huggingface.co/lightx2v/Minimax-h3-Turbo)），配音用 Comfy-Org 的 v0.1（[Comfy-Org/MiniMax-H3](https://huggingface.co/Comfy-Org/MiniMax-H3)）；自己用 `scripts/build_stream_quant.py` 构建的 4-bit 权重目录（约 25 GB），或用 `scripts/convert_int8_w8a8.py` 构建的 W8A8 权重目录（约 18 GB） | MiniMax H3 Community License |
 | 图片 | [PrunaAI/P-Image-OSS](https://huggingface.co/PrunaAI/P-Image-OSS) 及其 LoRA（[PrunaAI/P-Image-OSS-Comfy](https://huggingface.co/PrunaAI/P-Image-OSS-Comfy)），版本固定在 `minimax_h3_mlx/p_image_assets.json` 中，用 `scripts/fetch_p_image.py` 下载（约 15 GB）；可选：用 `scripts/build_p_image_w8a8.py` 构建合并后的 W8A8 权重目录 | MiniMax H3 Community License；文本编码器中 Qwen3-VL-4B 的部分为 Apache-2.0 |
 
 开关、做法、质量检查与全部测量：[docs/audio-jobs.md](docs/audio-jobs.md)、[docs/p-image.md](docs/p-image.md)（英文），
@@ -218,7 +219,7 @@ M5 Ultra 上，PyTorch（MPS，BF16）上的 diffusers 生成一张 1K 图片需
 <sub>从左到右：作为首帧给入的关键帧、生成的第 0 帧（PSNR 30.0 dB）、生成的第 123 帧（PSNR 31.3 dB）、作为尾帧给入的关键帧。</sub>
 
 上游本来就有关键帧模式（I2VA / FL2VA），也能加载 Ref2VA 权重。这个分支修复关键帧路径，让它能在 24GB 内存里跑
-（原本跑不了），并新增 Ref2VA 的参考图、参考声音、参考视频与视频续写的请求路径（见最上面的已知问题）。在 M6 上，同一个
+（原本跑不了），并新增 Ref2VA 的参考图、参考声音、参考视频与视频续写的请求路径（见最上面的 Ref2VA 说明）。在 M6 上，同一个
 INT8 配方要 650 秒，下面的 M4 Pro 要 1,378 秒（2.1 倍）：
 
 ![M6 上各模式的耗时与峰值内存](docs/img/m6-24gb-modes.svg)
@@ -668,7 +669,7 @@ python scripts/convert_turbo_lora_to_mlx.py \
 - MiniMax-H3 官方权重：<https://huggingface.co/MiniMaxAI/MiniMax-H3>
 - Argus 校准 MLX INT8 DiT：<https://huggingface.co/water1234/MiniMax-H3-MLX-Argus-Calibrated-INT8>
 - Argus 原生 MLX BF16 Turbo：<https://huggingface.co/water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX>
-- LightX2V Turbo v1.0 768p：<https://huggingface.co/lightx2v/Minimax-h3-Turbo>
+- LightX2V Turbo v1.0 768p，以及 Ref2V Turbo 4-step v1.0 768p LoRA（参考模式视频）：<https://huggingface.co/lightx2v/Minimax-h3-Turbo>
 - Larry Turbo LoRA 原始发布：<https://huggingface.co/larryvrh/MiniMax-H3-Turbo-Lora>
 - pDMD 2-NFE LoRA（快速路径）：<https://huggingface.co/pdmd2026/pdmd_2NFE_lora>
 - Comfy-Org Ref2V Turbo 4-step LoRA（配音、对口型）：<https://huggingface.co/Comfy-Org/MiniMax-H3>
@@ -686,7 +687,8 @@ python scripts/convert_turbo_lora_to_mlx.py \
 - **MiniMaxAI**：MiniMax-H3 模型、架构及官方基础权重：<https://huggingface.co/MiniMaxAI/MiniMax-H3>
 - **PipeNetwork**：MiniMax-H3 的早期 MLX 移植与社区基础实现，为本仓库的 Mac 本地化工作提供了重要基础：<https://github.com/PipeNetwork/minimax-h3-mlx>
 - **Pruna AI**：图片路径运行的图片模型 P-Image-OSS：<https://huggingface.co/PrunaAI/P-Image-OSS>
-- **Comfy-Org**：配音与录音驱动的视频所用的 Ref2V Turbo LoRA：<https://huggingface.co/Comfy-Org/MiniMax-H3>
+- **Comfy-Org**：配音所用的 Ref2V Turbo v0.1 LoRA：<https://huggingface.co/Comfy-Org/MiniMax-H3>
+- **LightX2V**：768p Turbo，以及参考模式视频所用的 Ref2V Turbo 4-step v1.0 768p LoRA：<https://huggingface.co/lightx2v/Minimax-h3-Turbo>
 - **Hugging Face diffusers**（P-Image-OSS 参考管线）与 **mlx-vlm**（MLX 上的 Qwen3-VL 文本编码器）。
 
 Powered by MiniMax H3.
@@ -710,8 +712,8 @@ Powered by MiniMax H3.
   每个文件都列在 [MODIFICATIONS.md](MODIFICATIONS.md) 中。
 - **模型权重：** 本仓库不包含任何权重，所有链接都指向官方来源。MiniMax-H3 受 [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)
   约束；该许可证所定义的“Model Derivatives”（例如 INT8 DiT、Turbo 与 pDMD LoRA、你自己构建的 W8A8 权重目录）同样
-  受其约束，并另受各自的许可证约束（例如 pDMD LoRA 标注为 Apache-2.0）。Pruna AI 的 P-Image-OSS 与 Comfy-Org 的
-  Ref2V Turbo LoRA 同样采用 MiniMax 许可证；P-Image-OSS 的文本编码器也基于 Qwen3-VL-4B，其中这部分为 Apache-2.0。该许可证只在其“Applicable Territory”（适用地区）内有效，适用地区不包括欧盟、英国、大韩民国和美利坚合众国。
+  受其约束，并另受各自的许可证约束（例如 pDMD LoRA 标注为 Apache-2.0）。Pruna AI 的 P-Image-OSS 与
+  Ref2V Turbo LoRA（Comfy-Org v0.1、LightX2V v1.0 768p）同样采用 MiniMax 许可证；P-Image-OSS 的文本编码器也基于 Qwen3-VL-4B，其中这部分为 Apache-2.0。该许可证只在其“Applicable Territory”（适用地区）内有效，适用地区不包括欧盟、英国、大韩民国和美利坚合众国。
   许可证中包含可接受使用政策（Acceptable Use Policy）。下载前请先阅读。
 - **生成内容：** 可接受使用政策要求，在公开场合发布机器生成的内容时，必须清楚、显著地标明。本仓库中的每段视频和每一帧
   都是由 MiniMax H3 AI 生成的，图片则由 P-Image-OSS AI 生成。
