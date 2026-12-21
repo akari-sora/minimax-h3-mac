@@ -73,6 +73,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--dit-resident-gb", type=float, default=0.0, help="keep up to this many GB of streamed blocks "
                     "(with their W8A8 projections) loaded after their first forward (same values; 0 = off)")
     ap.add_argument("--w8a8-prefetch", action="store_true")
+    ap.add_argument("--w8a8-tile", default=None, metavar="TM/TN/NSG/SWZ", help="one int8 GEMM tile for every W8A8 "
+                    "projection, DiT and image decoder (same output bits; on the Apple M6 128/64/4/2 was slower for a "
+                    "2K picture and equal at 1K); default: the per-shape choice")
     ap.add_argument("--dit-cache-mb", type=float, default=0.0)
     ap.add_argument("--fc2-split-k", type=int, default=0)
     ap.add_argument("--sdpa-serial-heads", type=int, default=1)
@@ -182,6 +185,13 @@ def main(argv: list[str] | None = None) -> int:
                            adaln=args.adaln_affine_metal, qkv=args.lora_fused_qkv, sdpa_out_concat=args.sdpa_out_concat)
     set_dit_buffer_cache_mb(args.dit_cache_mb)
     set_dit_resident_gb(args.dit_resident_gb)
+    if args.w8a8_tile:
+        from .w8a8 import set_w8a8_tile
+
+        try:
+            set_w8a8_tile(args.w8a8_tile)
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from None
     merged = False
     if args.w8a8_weights:
         from .w8a8 import W8A8Store, set_w8a8_prefetch, set_w8a8_weights

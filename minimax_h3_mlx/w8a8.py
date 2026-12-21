@@ -194,8 +194,32 @@ def convert_weight(weight, scales=None, biases=None, *, group_size=32, bits=8, m
     return q, s, hb
 
 
+_TILE_OVERRIDE: dict | None = None
+
+
+def set_w8a8_tile(spec: str | None) -> None:
+    """Use one GEMM tile ``"tm/tn/nsg/swz"`` for every projection (None = the per-shape default below).
+
+    The tile changes only the speed: int8 products accumulate exactly in int32, so every tile gives the
+    same output bits (scripts/ab_w8a8_tile.py checks this).
+    """
+    global _TILE_OVERRIDE
+    if not spec:
+        _TILE_OVERRIDE = None
+        return
+    try:
+        tm, tn, nsg, swz = (int(v) for v in spec.split("/"))
+    except ValueError:
+        raise ValueError(f"W8A8 tile must look like 128/64/4/2 (tm/tn/nsg/swz), got {spec!r}") from None
+    if tm not in (128, 256) or tn not in (32, 64, 128) or nsg not in (4, 8) or swz not in (1, 2, 4):
+        raise ValueError(f"unsupported W8A8 tile {spec!r}: tm 128|256, tn 32|64|128, nsg 4|8, swz 1|2|4")
+    _TILE_OVERRIDE = dict(tm=tm, tn=tn, nsg=nsg, swz=swz)
+
+
 def pick_tile(k: int, n: int) -> dict:
     """Tile config from the Apple M6 sweep (research/m6-matmul/results/05, 06, 14)."""
+    if _TILE_OVERRIDE is not None and n % _TILE_OVERRIDE["tn"] == 0:
+        return dict(_TILE_OVERRIDE)
     if k >= 2 * n:
         return dict(tm=256, tn=32, nsg=4, swz=1)
     return dict(tm=256, tn=64, nsg=8, swz=2)

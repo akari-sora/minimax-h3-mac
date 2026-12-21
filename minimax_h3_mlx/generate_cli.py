@@ -634,6 +634,13 @@ def build_parser() -> argparse.ArgumentParser:
         "current block runs (same output; one extra block, ~385 MB, resident; off by default)",
     )
     parser.add_argument(
+        "--w8a8-tile",
+        default=None,
+        metavar="TM/TN/NSG/SWZ",
+        help="with --w8a8-weights: one int8 GEMM tile for every W8A8 projection (same output bits; Apple M6 fox fast "
+        "path 95.8 -> 92.6 s with 128/64/4/2; default: the per-shape choice)",
+    )
+    parser.add_argument(
         "--lora-fused-qkv",
         action="store_true",
         help="with a Turbo LoRA: one Metal pass for the q/k/v LoRA adds, q/k RMSNorm, RoPE and the SDPA layout "
@@ -802,8 +809,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         W8A8Store(args.w8a8_weights)  # fail fast on a missing or foreign directory
         set_w8a8_weights(args.w8a8_weights)
         set_w8a8_prefetch(args.w8a8_prefetch)
+        if args.w8a8_tile:
+            from minimax_h3_mlx.w8a8 import set_w8a8_tile
+
+            try:
+                set_w8a8_tile(args.w8a8_tile)
+            except ValueError as exc:
+                raise SystemExit(str(exc)) from None
     elif args.w8a8_prefetch:
         raise SystemExit("--w8a8-prefetch needs --w8a8-weights")
+    elif args.w8a8_tile:
+        raise SystemExit("--w8a8-tile needs --w8a8-weights")
     if args.w8a8_capture:
         if not (args.stream_blocks or args.low_memory):
             raise SystemExit("--w8a8-capture needs --stream-blocks or --low-memory")
