@@ -241,15 +241,19 @@ hf download MiniMaxAI/MiniMax-H3 Ref2VA/transformer/config.json \
   --revision 12253298adb81e36757eabebb81d2ba1c0cc70cc --local-dir models/MiniMax-H3
 hf download lightx2v/Minimax-h3-Turbo minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors \
   --revision ff0edf44b7a96e1b1b4a0c84287dfe9f6a7d133e --local-dir loras
+printf '%s  %s\n' b4da466e43588004097dfbcde245ccc439c34a26bc997cb76a0b53a1d549ea0d \
+  loras/minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors | shasum -a 256 -c - && \
 python scripts/convert_comfy_lora_to_mlx.py \
   --source loras/minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors \
   --config models/MiniMax-H3/Ref2VA/transformer/config.json \
-  --output-dir models/MiniMax-H3-Ref2V-Turbo-4step-v1.0-768p-MLX --source-repo lightx2v/Minimax-h3-Turbo \
-  --source-revision ff0edf44b7a96e1b1b4a0c84287dfe9f6a7d133e
+  --output-dir models/MiniMax-H3-Ref2V-Turbo-4step-v1.0-768p-MLX --source-repo lightx2v/Minimax-h3-Turbo
 ```
 
-The file's sha256 is `b4da466e43588004097dfbcde245ccc439c34a26bc997cb76a0b53a1d549ea0d` ([lightx2v/Minimax-h3-Turbo](https://huggingface.co/lightx2v/Minimax-h3-Turbo),
-MiniMax H3 Community License). Pass `--turbo-lora models/MiniMax-H3-Ref2V-Turbo-4step-v1.0-768p-MLX` instead of the v0.1 folder; the rest of
+The [LightX2V adapter](https://huggingface.co/lightx2v/Minimax-h3-Turbo) uses the MiniMax H3 Community License.
+The download pins the revision and the checksum guards conversion. The measured conversion left the optional
+`--source-revision` metadata field empty.
+
+Pass `--turbo-lora models/MiniMax-H3-Ref2V-Turbo-4step-v1.0-768p-MLX` instead of the v0.1 folder; the rest of
 the command stays the same. The recording-driven scores and the Ref2VA times on this page were measured with v0.1.
 The single comparison above does not establish quality across other prompts, seeds or modes.
 
