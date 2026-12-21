@@ -4,6 +4,8 @@
 
 ### Lip-sync to a recording
 
+The engine aligns the video to a supported frame count. It pads a shorter recording with silence or trims a longer recording to the clip.
+
 `--drive-audio FILE` locks a recording (speech or singing) into the clip's own audio rows: they are clean at every
 forward and never stepped, and the mp4's sound is the recording itself (correlation 0.99998). The picture is
 generated to match it. Measured with the v0.1 Ref2V Turbo adapter (see the Ref2VA note on [References and extend](references.md)): all seven scorable

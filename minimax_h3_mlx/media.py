@@ -73,7 +73,12 @@ def save_mp4(
         "-s", f"{width}x{height}", "-r", str(fps), "-i", "pipe:0",
     ]
     if audio_path is not None:
-        cmd += ["-i", str(audio_path), "-c:a", "aac", "-b:a", "192k", "-shortest"]
+        cmd += ["-i", str(audio_path), "-c:a", "aac", "-b:a", "192k"]
+        # A recording padded to the clip can round down by half a sample.
+        # In that case -shortest would drop the final video frame.
+        samples = np.asarray(audio).shape[-1]
+        if samples != round(frames / fps * sample_rate):
+            cmd.append("-shortest")
     cmd += ["-c:v", "libx264", "-crf", str(crf), "-pix_fmt", "yuv420p", str(path)]
 
     process = subprocess.run(cmd, input=video.tobytes(), capture_output=True)
