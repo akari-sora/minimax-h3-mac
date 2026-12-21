@@ -1,0 +1,196 @@
+# P-Image-OSS on Apple Silicon: text-to-image and picture editing
+
+`python -m minimax_h3_mlx.image_cli` (or `scripts/generate_image.py`) runs
+[PrunaAI/P-Image-OSS](https://huggingface.co/PrunaAI/P-Image-OSS) with this engine: text to image, and editing
+with 1 to 8 input pictures (picture 1 is the one edited; the others are references the prompt names as
+`<Picture 2>`, `<Picture 3>`, ...). It is new code beside the video path (`image_*.py`); every switch below is
+off by default, and the video commands are unchanged.
+
+## What P-Image-OSS is, and how it runs here
+
+| part | P-Image-OSS | here |
+|---|---|---|
+| DiT | MiniMax-H3 FL2VA, 50 blocks + 2 token-refiner blocks, with PrunaAI's LoRA merged | the same DiT through this engine's streamed blocks and W8A8 store; the LoRA either applied at run time (rank 128, qkv 3 x 128) or merged into a W8A8 store built from P-Image-OSS's own merged BF16 weights |
+| text encoder | Qwen3-VL-4B, hidden states 13/19/25/31 and the final normed 36 | ported to MLX (mlx-vlm), BF16, resident during encoding |
+| connector | concat, standardize, 12800 -> 5120, de-standardize, sink row | float32, port of diffusers |
+| VAE | FL2VA's encoder (bit-identical) + a fine-tuned 36-layer ViT decoder, `patch_t = 1`, fixed rotary time `2*(0.5/7)-1` | the existing video VAE encoder for edit pictures; the decoder ported (`image_vae.py`), optionally W8A8 |
+| schedule | 8 sigmas `1.0 0.984753 0.967905 0.951688 0.925372 0.881923 0.810083 0.528718 0`, Euler, no CFG | the same (`--sigmas`/`--steps` to override) |
+| packing | one latent frame + 2 audio latents (T2I), ref2va layout with the edit pictures as conditioning rows | `build_packed_sequence` / `build_ref2va_packed_sequence`, checked against a numpy transcription of diffusers |
+
+One DiT row per 32 x 32 pixels: 1024² = 1,024 rows, 2048² = 4,096, 2720² = 7,225, 2912² = 8,281. Each edit
+picture adds its own latent rows (scaled down to the canvas area) and about 980 text rows for its 1 MP vision
+copy.
+
+## Setup
+
+```
+python scripts/fetch_p_image.py --models <models dir> --dit-config <INT8 FL2VA DiT>/config.json
+```
+
+downloads every file listed in `minimax_h3_mlx/p_image_assets.json` from its pinned revision, checks size and
+sha256, and derives the run-time LoRA with `scripts/convert_p_image_lora.py` (deterministic; its sha256 is
+pinned too). `--check` verifies without downloading. It also needs the engine's existing FL2VA assets
+(`model_index.json`, the video VAE, the INT8 DiT) and, for speed, a W8A8 store.
+
+Optional, a W8A8 store with the LoRA merged in (no run-time LoRA):
+
+```
+python scripts/build_p_image_w8a8.py --source <P-Image-OSS>/transformer --out <dir> --device cpu \
+    [--check <INT8 FL2VA DiT>]     # or --source-url <pinned diffusers transformer URL>, read by HTTP range
+```
+
+`--device cpu` rotates in exact float32, so the block files hash the same on every Mac (block 0 built on an M6
+from the HTTP source and on an M5 Ultra from a local copy: same sha256); `--max-jobs N` stops after N blocks (rerun
+to continue) so a shared machine can be released between short windows; a resume from other weights or another
+`--device` is refused. `fetch_p_image.py --check` verifies a present store against the pinned digest.
+
+## Command line
+
+```
+python -m minimax_h3_mlx.image_cli --prompt-file p.txt --width 2048 --height 2048 --seed 7 --out x.png --json x.json \
+    --p-image <P-Image-OSS> --checkpoint <MiniMax-H3/FL2VA> --transformer <INT8 FL2VA DiT> \
+    --lora <P-Image LoRA, PEFT layout> --w8a8-weights <W8A8 store> [--image picture1.png --image ...]
+```
+
+- `--prompt` / `--prompt-file`; with `--image` the prompt is wrapped as `Edit <Picture 1>. {prompt}` unless it
+  already starts with `Edit <Picture N>` or is an upsampled `subject_definitions:` prompt.
+- `--width/--height` multiples of 32 (default 2912); `--seed`; `--out` PNG; `--json` report (rows, seconds per
+  stage, seconds per step, peak-relevant settings).
+- `--lora` is required with an unmerged store and refused with a merged one (a few-step speed LoRA may still
+  be stacked, see `convert_p_image_lora.py --merge`).
+- Pictures: `--ref-max-pixels` (cap all), `--extra-ref-max-pixels` (cap pictures 2..N only), `--vision-pixels`
+  (default 1 MP), `--picture-sizing comfy|diffusers` (default comfy: scale down to the canvas area),
+  `--max-rows` (refuse larger requests).
+- Exit code 0 and the PNG on success.
+
+## Speed switches
+
+| switch | effect | output |
+|---|---|---|
+| `--w8a8-weights DIR` | int8 x int8 projections on the matrix units | quantized (see parity) |
+| `--stream-block-group-size 50` + `--memory-limit-gb 120` | every block stays loaded for the whole job (needs about 21-26 GB at 2K) | bit-identical |
+| `--block-async-eval` | with every block loaded, the CPU encodes block i+1 while the GPU runs block i | bit-identical |
+| `--sdpa-serial-heads 0/1` | one attention call over all heads vs one head per call | bit-identical |
+| `--lora-fused-qkv/swiglu/residual`, `--adaln-affine-metal`, `--sdpa-out-concat` | fused kernels | bit-identical |
+| `--adaln-disk-cache DIR` | AdaLN tables stored once per timestep set | bit-identical |
+| `--vae-w8a8 fused` + `--vae-batch-tiles 16` | W8A8 image decoder, 16 tiles per batch | 54.2 dB vs the BF16 decoder |
+| `--image-vae-cache DIR` | the converted decoder stored once | bit-identical |
+| `--extra-ref-max-pixels 1048576` | pictures 2..N at up to 1 MP in the VAE (picture 1 keeps the canvas area) | changed, identical to the eye in the test below |
+| `--picture-encoder-dtype bfloat16` | edit-picture encoder in bfloat16 (as diffusers) | latent 1.3 % apart; not used (M6: 24.4 -> 20.4 s per 4 MP picture) |
+| `--steps N --sigma-shift 12` + a pDMD LoRA stacked on the P-Image LoRA | few-step sampling | different image (eye-checked, see below) |
+
+## Parity with diffusers (PyTorch, MPS, BF16) on the same seed
+
+The reference (`scripts/p_image_reference.py`, diffusers' modular P-Image-OSS pipeline without the prompt
+upsampler) records every random draw; `image_cli --noise-npz` replays them, so both sides start from the same
+noise. 1024², 8 steps, W8A8 store + run-time LoRA:
+
+Text encoder: hidden states rel 1-2 % (cos >= 0.99994), connector output rel 0.13-0.56 %; token ids and tags
+identical in every case. The MLX decoder decodes the reference's own latents at 51.7-55.5 dB.
+
+First DiT forward (rel to the reference) and final image PSNR, three routes:
+
+| case | INT8 + LoRA, no W8A8 | W8A8 + run-time LoRA | merged W8A8 store |
+|---|---|---|---|
+| T2I painting | 4.6 % / 26.6 dB | 5.3 % / 26.6 dB | 6.0 % / 27.6 dB |
+| T2I portrait | 4.4 % / 29.0 dB | 4.6 % / 29.7 dB | 3.7 % / 19.7 dB (same scene, head moved) |
+| T2I product (hat) | 7.9 % / 15.6 dB | 11.1 % / 15.3 dB | 7.7 % / 23.2 dB |
+| edit, 1 picture | 3.7 % / 48.9 dB | 4.5 % / 47.6 dB | 3.1 % / 46.4 dB |
+| edit, 2 pictures | 4.8 % / 23.6 dB | 5.1 % / 23.3 dB | 6.0 % / 29.7 dB |
+| mean | 5.1 % | 6.1 % | 5.3 % / 29.3 dB |
+
+The final latents depend on the trajectory (one forward's 5 % turns into 1 % or 51 % depending on the prompt),
+so the first-forward column is the like-for-like number. W8A8 activations add about one point; the 4-5 % floor
+common to all three is the INT8/W8A8 weights and bfloat16 kernels on both sides.
+
+## Measured speed
+
+Wall clock of the whole process from `/usr/bin/time -l` and the `--json` stages; warm page cache; medians.
+
+### Against PyTorch on the same Mac (Apple M5 Ultra, 256 GB)
+
+diffusers + PyTorch MPS, BF16 weights resident (peak 86 GB), warm, three images per process after a 17.7 s
+load (`--time-forwards`):
+
+| canvas | PyTorch s / forward | PyTorch per image | this engine s / forward | this engine, whole process |
+|---|---:|---:|---:|---:|
+| 1024² | 0.556 | 5.6-5.9 s, +17.7 s load per process | 0.524 | 6.1 s |
+| 2048² | 2.31 | 22.3-22.4 s, +17.7 s load per process | 1.556 | 16.6 s |
+
+This engine: merged W8A8 store (1024²) / W8A8 + run-time LoRA (2048²; the two are equal there), every block
+resident, `--block-async-eval`, one attention call, W8A8 decoder from the cache; n=3 medians. Each of its numbers
+includes loading the text encoder, the DiT blocks and the decoder; PyTorch's per-image figure does not.
+
+### Every job (warm, n=3 medians unless noted; 8 forwards)
+
+| job | rows | M6 24 GB (streamed) | M5 Ultra 256 GB (resident + async) |
+|---|---:|---:|---:|
+| T2I 1024² | 1,061 | 43.4 s (merged), 48.8 s (LoRA, n=1) | 6.1 s (merged), 7.0 s (LoRA) |
+| T2I 2048² | 4,135 | 112.8 s (LoRA, n=1) | 16.6 s |
+| T2I 2720² | 7,262 | 193.7 s (LoRA, n=1) | 30.8 s |
+| edit, 1 picture, 2048² | 9,193 | 281.7 s (LoRA, n=1) | 46.0-47.9 s |
+| edit, 2 pictures, 2048² | 14,267 | | 84.7 s |
+| same, `--extra-ref-max-pixels 1048576` | 11,195 | | 59.3 s |
+| edit, 8 pictures, 1024², one forward | 16,993 | 66.9 s per forward, 11.7 GB | |
+
+Peak memory: 8.1 GB (T2I) to 9.6 GB (2K edit) on the M6; 21-29 GB with every block resident.
+
+### Merged store vs run-time LoRA
+
+| | M6 1024² | M5 Ultra 1024² | M5 Ultra 2048² |
+|---|---:|---:|---:|
+| run-time LoRA, s / forward | 5.41 | 0.612 | 1.556 |
+| merged store, s / forward | 4.91 | 0.524 | 1.562 |
+
+### Resident vs streamed blocks (M5 Ultra, 2048², interleaved n=3)
+
+| blocks | s / step | total | peak |
+|---|---:|---:|---:|
+| streamed one at a time (group 1, 16 GB limit) | 2.057 | 21.5 s | 8.3 GB |
+| all loaded (group 50, 120 GB limit) | 1.696 | 19.3 s | 21.3 GB |
+
+Output bit-identical. The streamed route re-reads the 18 GB store every step and waits for each block.
+`--block-async-eval` on top (resident only): 2048² 1.709 -> 1.554 s per forward, 18.7 -> 17.4 s; 1024² 0.62 -> 0.52 s;
+output bit-identical.
+
+### Few-step (pDMD 2-NFE LoRA stacked on the P-Image LoRA, M5 Ultra streamed, 2048²)
+
+| | 8 steps | 2 forwards | 4 forwards |
+|---|---:|---:|---:|
+| T2I (three prompts) | 21.5-25.0 s | 9.4-11.1 s | 13.4-15.4 s |
+| edit, 1 / 2 pictures | 31.9 / 42.5 s | 14.6 / 18.1 s | 20.6 / 25.9 s |
+
+Clean images, but a different look: more contrast and a crisper, over-sharpened texture (skin, wool); one painting
+prompt came out in another style. Usable as a draft mode, not as a replacement.
+
+### Projections and attention (microbenchmarks)
+
+`scripts/bench_block_gemm.py`, one block's four projections x 52 blocks = one step:
+
+| rows | M5 Ultra BF16 / W8A8 / 8-bit qmm | M6 BF16 / W8A8 / 8-bit qmm |
+|---:|---:|---:|
+| 1,061 | 0.55 / 0.33 / 0.60 s | 5.43 / 1.94 / 3.39 s |
+| 4,133 | 2.07 / 1.17 / 2.12 s | 20.30 / 8.06 / 13.21 s |
+| 7,300 | 3.68 / 1.90 / 3.71 s | 30.46 / 15.44 / 23.00 s |
+
+`scripts/bench_sdpa_heads.py`, one attention call over 56 heads vs one head per call, per block:
+
+| rows | M5 Ultra | M6 |
+|---:|---:|---:|
+| 1,061 | 1.5 vs 4.9 ms | 3.0 vs 4.3 ms |
+| 4,133 | 6.3 vs 16.8 ms | 29.8 vs 35.9 ms |
+| 7,300 | 19.2 vs 31.6 ms | 98.3 vs 97.8 ms |
+| 14,300 | 72.6 vs 80.4 ms | 456.5 vs 351.7 ms |
+| 20,000 | 145.2 vs 181.2 ms | 1,117 vs 758 ms |
+
+So: one call on the M5 Ultra at every size; on the M6 one call below about 8,000 rows and one head per call above.
+
+### Image decoder (M5 Ultra, 2048² latent, decode only, n=3)
+
+| setting | seconds | vs BF16 decoder |
+|---|---:|---|
+| BF16 | 9.85 | |
+| 16 tiles per batch | 5.81 | 59.8 dB |
+| W8A8 fused | 5.63 | 54.2 dB |
+| W8A8 fused + 16 tiles per batch | 2.94 | 54.2 dB |
+| 512-pixel tiles | | 23.8 dB: changes the picture, not used |
