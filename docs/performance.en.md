@@ -1,18 +1,37 @@
 # Two-step fast path on an Apple M6 Mac mini, 24 GB
 
-On an Apple M6 Mac mini with 24 GB, the fast path makes a 864x480, 5-second clip with stereo audio in
-**113.2 s instead of 443.1 s (3.91x)** for the fox prompt and in
-**113.0 s instead of 443.9 s (3.93x)** for a speech prompt. These are the n = 3 claim, timed with the profiler on, as
-the production tooling runs; an unprofiled check (n = 1, fox) gives 3.75x.
-Peak memory drops from 7.9-8.5 GB to 6.1 GB. Every switch is a command-line flag and is off by default, so the stock
-path is unchanged.
+On an Apple M6 Mac mini with 24 GB, the fast path as the skill runs it makes an 864x480, 5-second clip with stereo
+audio in **91.5 s instead of 441.3 s (4.82x)** for the fox prompt, against a same-session control (below). Every
+switch is a command-line flag and is off by default, so the stock path is unchanged.
+
+The first claim (2026-12-20), with the preset alone, was **113.2 s instead of 443.1 s (3.91x)** for the fox prompt and
+**113.0 s instead of 443.9 s (3.93x)** for a speech prompt; most of this page documents that claim and its method.
+
+## Same-session control (2026-12-21)
+
+The stock command and the fast path as the skill runs it, interleaved in one session, n=3 each: fox prompt, seed
+43, 864x480, 5 s, the engine command timed with `/usr/bin/time` (real), the profiler on in both arms as the
+production tooling runs. Every repeat of an arm gave the same mp4 and WAV (md5).
+
+| Arm | Runs | Median | vs stock |
+|---|---|---:|---:|
+| Stock: Turbo-v4 LoRA, 4 NFE (same output as the first claim's control) | 441.29, 441.37, 440.22 s | 441.3 s | 1.00x |
+| Fast path, default GEMM tiles: the preset below + `--dit-cache-mb 6144` + `--video-vae-w8a8 fused` | 94.13, 95.06, 94.34 s | 94.3 s | 4.68x |
+| Fast path as the skill runs it: the same + `--w8a8-tile 128/64/4/2` | 91.38, 91.46, 91.65 s | **91.5 s** | **4.82x** |
+
+The added flags are in the switch table: `--dit-cache-mb 6144` (md5-identical, peak about 9.8 GB instead of
+6.1 GB), the fused int8 video decoder (PSNR 51.9 dB against bf16) and the GEMM tile (md5-identical; both fast-path
+arms gave the same mp4 and WAV). The prefetch-overlap fix
+of `--w8a8-prefetch`, which landed with the image path, took this command from 102.2 s to 95.8 s before this round
+(medians of 3 and 4, same output).
 
 ![Wall clock: stock vs earlier fast path vs fast path](img/perf-walltime.svg)
 
 ![Fox, stock vs fast path, run one after the other](img/m6-fox-stock-vs-fast.webp)
 
 <sub>AI-generated with MiniMax H3. The two runs were made one after the other on the same machine, not at the same
-time. Each timer replays that run's measured wall clock at 40x speed. Only the fox prompt is shown.</sub>
+time. Each timer replays that run's measured wall clock at 40x speed (runs of the first claim). Only the fox prompt
+is shown.</sub>
 
 ## What the fast path is
 
@@ -137,6 +156,7 @@ rows are measured against the fast path, one run each, in a third session.
 | `--audio-extra-steps 1 --audio-extra-context draft` | the same forward, with the draft video rows as context | about +15 s | new audio (see below) |
 | `--dit-cache-mb 6144` (faster preset) | keeps an MLX buffer cache of up to 6,144 MB during the DiT forwards, so intermediates are recycled instead of freshly allocated | -4.1 s; peak about 9.8 GB | md5-identical |
 | `--video-vae-w8a8 fused` instead of `all` (faster preset) | as `all`, plus the norms, bias, residual and Q/K norm + rotary fused around the int8 matrix multiplies | -3.1 s | raw-frame PSNR 51.9 dB vs bf16; WAV identical |
+| `--w8a8-tile 128/64/4/2` (as the skill runs it) | one int8 GEMM tile for every W8A8 projection of the DiT | -2.8 s (94.3 -> 91.5 s, same session, n=3) | md5-identical |
 
 "md5-identical" means the MP4 and WAV files have the same md5 as without the switch, at the same seed.
 
@@ -230,12 +250,89 @@ the speech prompt only.
   that difference rather than quality.
 - **Not the default.** Every switch is opt-in. The stock path and its output are unchanged.
 
+## Voice lines, recording-driven clips and images
+
+These three job types came after the fast path. Their full write-ups, with every switch, the quality gates and the
+raw tables, are [docs/audio-jobs.md](audio-jobs.md) and [docs/p-image.md](p-image.md); this section collects the
+speed on two Macs:
+
+- an Apple M6 Mac mini with 24 GB, where the DiT blocks are streamed from the SSD;
+- an Apple M5 Ultra with 256 GB, where the blocks stay loaded where they fit.
+
+Times are the wall clock of the engine process (`/usr/bin/time -l`), warm page cache and warm caches, median of 3
+unless n is given. A job runner around the engine adds its own process start and checks. Every switch is off by
+default; the stock commands keep their output (md5) on both Macs.
+
+![Each job on two Macs](img/perf-jobs.svg)
+
+### Voice lines
+
+![A 5.1 s voice line, stock command to recipe](img/perf-voice.svg)
+
+A 5.1 s line (17 characters), seed 2, 4 NFE:
+
+| Route | M6 24 GB | M5 Ultra 256 GB |
+|---|---:|---:|
+| Stock command (BF16 DiT streamed, picture decoded, mp4) | 64.3 / 64.7 s (n=2) | 32.4 s |
+| The recipe: `--audio-only`, 4-bit Ref2VA DiT, blocks resident, AdaLN cache, fast text stream, fused kernels, no profiler | **15.45 s** | **6.1 s** |
+| The recipe on the BF16 DiT (no 4-bit build) | 39.6 s | |
+| The recipe with a W8A8 Ref2VA DiT | 24.8 s streamed, 21.1 s with 8 GB of blocks kept (n=3) | 6.04 s (n=3) |
+| 15 s line (63 characters): stock command / recipe | 78.0 s (n=1) / 31.5 s | 42.5 s (n=1) / 11.9 s |
+| Five lines in one process (`scripts/generate_worker.py`) against five processes | 123.0 s against 128.6 s | 39.4 s against 45.8 s |
+
+The 4-bit DiT is the fastest route on the 24 GB Mac, where only it stays resident. The W8A8 DiT is fastest on the
+M5 Ultra. Quality over four voices, two seeds each: character error rate 0 for BF16 and 4-bit, mean DNSMOS SIG 3.27
+and 3.26; the W8A8 line is closer to the BF16 voice (speaker similarity 0.990) than the 4-bit line (0.935; four lines at
+seed 3 on the M5 Ultra).
+
+### Recording-driven clips
+
+A 5.15 s English speech recording locked with `--drive-audio`, 480x864, 4 NFE, text-only prompt, seed 7, one run
+each unless marked:
+
+| Route | M6 24 GB | M5 Ultra 256 GB |
+|---|---:|---:|
+| Plain command | 511.5 s | 150.3 s (median of 5) |
+| Same-output switches (fused kernels, buffer recycling, fast text stream, decoder-only VAE) | 461.7 s | |
+| + BF16 blocks resident | does not fit | 80.2 s |
+| + int8 fused video VAE decode | 397.3 s | 62.8 s (n=3) |
+| W8A8 Ref2VA DiT instead of BF16 | **276.8 s** | **53.7-56.7 s** (four clips) |
+
+A picture + voice reference clip (480x864, streamed, one run each): BF16 479.0 s and W8A8 388.0 s on the M6, 136.2 s
+and 124.7 s on the M5 Ultra. Every locked clip is at SyncNet offset 0; the mp4's sound is the recording (correlation 0.99998).
+
+### Images (P-Image-OSS)
+
+Merged W8A8 store, 8 forwards:
+
+| Job | M6 24 GB (blocks streamed) | M5 Ultra 256 GB (resident) |
+|---|---:|---:|
+| Text to image, 1024x1024 | **27.4 s** | **6.1 s** |
+| Text to image, 2048x2048 | **79.8 s** | **17.4 s** |
+| Edit with one picture, 2048x2048 | 272.2 s (before the prefetch fix) | 46.0 s |
+| diffusers on PyTorch (MPS, BF16), same Mac | | 5.6-5.9 s per 1K image after a 17.7 s load; 22.3 s per 2K image |
+| A 1K picture inside `--batch` | | 3.7 s |
+
+On the M6 the image path was limited by block reads until `--w8a8-prefetch` really overlapped them: 1K went from
+43.6 to 27.4 s and 2K from 104.2 to 79.8 s, md5 equal (see [docs/p-image.md](p-image.md)).
+
+### Limits of these numbers
+
+- One Mac of each kind, one prompt per job (four voices for the voice-line quality gate), and n as given in each
+  table; several figures are single runs.
+- The W8A8 and 4-bit DiTs give a different clip or line for the same seed. Their quality was compared by scores
+  (SyncNet, DNSMOS, character error rate, speaker similarity, sharpness) and by eye, not by a fidelity number
+  against BF16.
+- Engine times only. Through a job runner the same voice line takes longer (process start, checks, the cut of the
+  lead-in).
+
 ## Reproducing the figures
 
 ```bash
-python scripts/make_perf_figures.py            # docs/img/perf-*.svg from docs/data/m6-fast-path.json
+python scripts/make_perf_figures.py            # docs/img/perf-*.svg from docs/data/*.json
 python scripts/make_perf_figures.py --check    # exit 1 if a chart is out of date
 scripts/make_fox_compare.sh STOCK.mp4 445.65 FAST.mp4 113.30   # docs/img/m6-fox-stock-vs-fast.webp
 ```
 
-The data file holds every number on this page, including each run's wall clock and the profile stage times.
+The data files hold every number on this page: `docs/data/m6-fast-path.json` (the fast path, with each run's wall
+clock and the profile stage times) and `docs/data/new-job-types.json` (the newer job types).

@@ -81,6 +81,7 @@ python -m minimax_h3_mlx.image_cli --prompt-file p.txt --width 2048 --height 204
 | `--batch JOBS.json` | several pictures in one process, each component loaded once | each PNG byte-identical to its single run |
 | `--dit-resident-gb N` | keep up to N GB of streamed blocks (with their W8A8 projections) after their first forward | same values |
 | `--w8a8-prefetch` | read block i+1's W8A8 projections while block i runs (since the prefetch-overlap fix the read really overlaps) | bit-identical |
+| `--w8a8-tile TM/TN/NSG/SWZ` | one int8 GEMM tile for every W8A8 projection | bit-identical; slower for 2K pictures, so not used here |
 | `--extra-ref-max-pixels 1048576` | pictures 2..N at up to 1 MP in the VAE (picture 1 keeps the canvas area) | changed, identical to the eye in the test below |
 | `--picture-encoder-dtype bfloat16` | edit-picture encoder in bfloat16 (as diffusers) | latent 1.3 % apart; not used (M6: 24.4 -> 20.4 s per 4 MP picture, `scripts/bench_picture_encode.py`) |
 | `--steps N --sigma-shift 12` + a pDMD LoRA stacked on the P-Image LoRA | few-step sampling | different image (eye-checked, see below) |
@@ -214,8 +215,8 @@ overlaps block i's GPU work. Interleaved on the M6, md5 equal on every run, peak
 | 1024², 10 GB resident, with the fix | 2.49 | 24.0 s | 12.5 GB |
 
 With the read overlapping, resident blocks pay only while a block's work is shorter than its read (about 45 ms at
-1,061 rows, 180 ms at 4,135). The GEMM tile 128/64/4/2, faster in isolation (below), was slower in the pipeline once the read
-overlapped, so the engine keeps its default tiles: 2048² 9.66 / 9.57 against 8.84 / 8.82 / 8.91 s per step, 1024² 2.93 against 2.91.
+1,061 rows, 180 ms at 4,135). The GEMM tile 128/64/4/2, faster in isolation (below), was slower for pictures once the read
+overlapped, so `--w8a8-tile` (default off) is not used for images; the video fast path uses it (95.8 -> 92.6 s): 2048² 9.66 / 9.57 against 8.84 / 8.82 / 8.91 s per step, 1024² 2.93 against 2.91.
 
 ### Few-step (pDMD 2-NFE LoRA stacked on the P-Image LoRA, M5 Ultra streamed, 2048²)
 
@@ -274,3 +275,18 @@ In the pipeline (forward profiler, 2048², before the fix) the four projections 
 | W8A8 fused | 5.63 | 54.2 dB |
 | W8A8 fused + 16 tiles per batch | 2.94 | 54.2 dB |
 | 512-pixel tiles | | 23.8 dB: changes the picture, not used |
+
+## The sample pictures
+
+`docs/img/p-image-samples.jpg` shows four 2048x2048 results of this image path (merged W8A8 store, 8 steps), made
+on the M5 Ultra through the skill in one batch job. The requests as the engine received them:
+
+| | task | request | seed | input pictures | engine time |
+|---|---|---|---:|---|---:|
+| 1 | text to image | A red fox standing in fresh snow in a quiet birch forest, soft morning light, photoreal wildlife photograph, shallow depth of field. | 7 | | 20.7 s |
+| 2 | edit | Give the fox in `<Picture 1>` a red knitted scarf around its neck. Keep everything else exactly the same. | 7 | 1 | 46.9 s |
+| 3 | two-picture edit | The fox from `<Picture 1>` wearing the straw sun hat from `<Picture 2>`. Keep the fox, the snow and the forest the same. | 7 | 1, then 4 | 60.4 s |
+| 4 | text to image | A product photograph of a wide-brimmed straw sun hat with a black ribbon, on a plain white background. | 11 | | |
+
+The times are each picture's own engine time in the batch; the first picture's includes the loads the batch shares.
+All four are AI-generated with P-Image-OSS.
