@@ -10,6 +10,9 @@ English | [繁體中文](README.zh-TW.md) | [简体中文](README.zh-CN.md)
 <b>91.5 s</b> on a Mac mini with an Apple M6 and 24 GB · <b>4.82x</b> against the stock 4-step command (441.3 s) in the
 same session</sub></p>
 
+**Apple M5 Ultra · 256 GB** ran the same fox prompt in **25.10 s** with the fast path and 148.88 s with stock Turbo-v4 (5.93×).
+[Both Macs, commands and raw times](docs/fox-benchmark.md) · Warm caches, three runs per arm. The two recipes produce different clips.
+
 > This is a fork of [Argus-AiTeam/minimax-h3-mac](https://github.com/Argus-AiTeam/minimax-h3-mac) (Apache-2.0).
 > The upstream project, built largely by the [Argus](https://github.com/lbx154/Argus) agent, runs MiniMax-H3 on Apple
 > Silicon with MLX weight streaming. This fork (branch `mac-m6`) runs text, keyframe and reference modes on a 24 GB
@@ -131,8 +134,8 @@ The first claim (2026-12-20), before the three flags above and the prefetch-over
 unprofiled check gave 3.75x.
 
 **Measured on** an Apple M6 Mac mini with 24 GB (the fast path, the modes and the new jobs) and an Apple M5 Ultra with
-256 GB (voice lines, lip-sync and images). Upstream measured its full-precision and INT8 routes on a 24 GB M4 Pro
-MacBook Pro. The fast path has not been measured on M1-M4 chips or other memory sizes yet; if you run it, please
+256 GB (fast path, voice lines, lip-sync and images). Upstream measured its full-precision and INT8 routes on a 24 GB M4 Pro
+MacBook Pro. The fast path has not been measured on M1–M4 chips yet; if you run it, please
 [send your times](https://github.com/akari-sora/minimax-h3-mac/issues/new?template=timing-report.yml).
 
 ![Wall clock: stock vs earlier fast path vs fast path](docs/img/perf-walltime.svg)

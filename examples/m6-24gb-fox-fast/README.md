@@ -26,3 +26,6 @@ these two clips, built with `scripts/make_fox_compare.sh` (see
 
 The teaser at the top of the README ([`docs/img/m6-fox-fast-teaser.webp`](../../docs/img/m6-fox-fast-teaser.webp))
 is this clip scaled to 560 px at 10 fps, without sound.
+
+On a 256 GB Apple M5 Ultra both commands reproduced the corresponding M6 MP4 checksums.
+[Full comparison and reproduction steps](../../docs/fox-benchmark.md) (148.88 s stock, 25.10 s fast, medians of three).

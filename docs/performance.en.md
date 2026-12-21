@@ -1,5 +1,7 @@
 # Two-step fast path on an Apple M6 Mac mini, 24 GB
 
+[M5 Ultra and M6 results](fox-benchmark.md) · On a 256 GB M5 Ultra the fox medians were 148.88 s stock and 25.10 s fast (5.93×).
+
 On an Apple M6 Mac mini with 24 GB, the fast path as the skill runs it makes an 864x480, 5-second clip with stereo
 audio in **91.5 s instead of 441.3 s (4.82x)** for the fox prompt, against a same-session control (below). Every
 switch is a command-line flag and is off by default, so the stock path is unchanged.

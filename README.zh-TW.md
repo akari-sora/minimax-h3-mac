@@ -9,6 +9,9 @@
 <p align="center"><sub>以 MiniMax H3 AI 生成 · 點圖播放含聲音的 mp4 · 864x480、5.17 秒、立體聲 ·
 24 GB Apple M6 Mac mini 上 <b>91.5 秒</b> · 同一工作階段的原始 4 步指令為 441.3 秒，<b>4.82x</b></sub></p>
 
+**Apple M5 Ultra · 256 GB** 跑同一段狐狸提示詞，快速路徑 **25.10 秒**，原始 Turbo-v4 為 148.88 秒（5.93 倍）。
+[兩台 Mac 的指令與逐次數據](docs/fox-benchmark.md) · 快取預熱後各跑三次，取中位數。原始與快速路徑生成的影片不同。
+
 > 本儲存庫是 [Argus-AiTeam/minimax-h3-mac](https://github.com/Argus-AiTeam/minimax-h3-mac)（Apache-2.0）的 fork。
 > 上游專案主要由 [Argus](https://github.com/lbx154/Argus) agent 打造，透過 MLX 權重串流在 Apple Silicon 上執行
 > MiniMax-H3。這個 fork（`mac-m6` 分支）在 24GB Apple M6 Mac mini 上跑文字、關鍵影格與參考模式（參考模式請看下面的 Ref2VA
@@ -119,8 +122,8 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
 第一次加速宣稱（2026-12-20）尚未加入上述三個參數與預取重疊修正：狐狸提示詞 113.2 s 對 443.1 s（3.91x），語音提示詞 113.0 s 對
 443.9 s（3.93x），各 3 次交錯執行；當時冷啟動的第一次執行約 118 秒，不開剖析的檢查為 3.75x。
 
-**量測機器：** 24GB 的 Apple M6 Mac mini（快速路徑、各模式與新工作）與 256GB 的 Apple M5 Ultra（配音、對嘴與圖片）。
-上游的滿精度與 INT8 路線是在 24GB 的 M4 Pro MacBook Pro 上量測的。快速路徑還沒在 M1-M4 晶片或其他記憶體容量上量測過；
+**量測機器：** 24GB 的 Apple M6 Mac mini（快速路徑、各模式與新工作）與 256GB 的 Apple M5 Ultra（快速路徑、配音、對嘴與圖片）。
+上游的滿精度與 INT8 路線是在 24GB 的 M4 Pro MacBook Pro 上量測的。快速路徑還沒在 M1–M4 晶片上量測過；
 如果你跑了，請[回報你的時間](https://github.com/akari-sora/minimax-h3-mac/issues/new?template=timing-report.yml)。
 
 ![總耗時：原始設定、先前的快速路徑與快速路徑](docs/img/perf-walltime.svg)
