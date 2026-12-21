@@ -1,0 +1,81 @@
+name: Timing report
+description: Share how long a run took on your Mac (chip, memory, command, times), so the README can cover more hardware.
+title: "[timing] <chip>, <memory> GB: <job>"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for measuring. The README's numbers come from an Apple M6 with 24 GB and an M5 Ultra with 256 GB, so
+        every other chip and memory size helps. To compare with the README's 91.5 s, run the fast-path Quickstart
+        command as written (fox prompt, seed 43) and time it with `/usr/bin/time -l`. Please run it at least twice
+        and report every run: the first run builds caches.
+  - type: input
+    id: chip
+    attributes:
+      label: Chip
+      description: From "About This Mac" or `sysctl -n machdep.cpu.brand_string`; add the GPU core count if you know it.
+      placeholder: Apple M4 Pro, 20-core GPU
+    validations:
+      required: true
+  - type: input
+    id: memory
+    attributes:
+      label: Memory (GB)
+      placeholder: "24"
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: macOS, MLX and engine versions
+      description: "`sw_vers -productVersion`, `python -c \"import mlx.core as mx; print(mx.__version__)\"`, `git rev-parse --short HEAD`"
+      placeholder: macOS 26.1, MLX 0.32.0, engine 1a2b3c4
+    validations:
+      required: true
+  - type: dropdown
+    id: job
+    attributes:
+      label: Job
+      options:
+        - Fast-path Quickstart command, as written
+        - Fast-path Quickstart command, changed (say how below)
+        - Stock 4-step command
+        - Full-precision (BF16) guide
+        - Voice line, lip-sync or image job
+        - Other (say which below)
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The exact command you ran. Replace personal paths with short ones if you like.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: times
+    attributes:
+      label: Times
+      description: >-
+        The `real` time of each run from `/usr/bin/time -l`, which run was the first, and the "peak memory footprint"
+        line if it printed one. Say if anything else heavy was running.
+      placeholder: |
+        run 1 (first, cold caches): ... s real
+        run 2: ... s real
+        run 3: ... s real
+        peak memory footprint: ... GB
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output check (optional)
+      description: >-
+        For the Quickstart command, the md5 of the mp4 (`md5 out/fox-fast.mp4`). On the README's M6 every run gave
+        259629a781a296bb05424e4647cd76e6; another chip may differ. Also any warnings or errors.
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes (optional)
+      description: Thermals, power mode, swap, an external disk for the weights, or anything else that may matter.
