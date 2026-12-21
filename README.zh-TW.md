@@ -11,8 +11,89 @@
 
 > 本儲存庫是 [Argus-AiTeam/minimax-h3-mac](https://github.com/Argus-AiTeam/minimax-h3-mac)（Apache-2.0）的 fork。
 > 上游專案主要由 [Argus](https://github.com/lbx154/Argus) agent 打造，透過 MLX 權重串流在 Apple Silicon 上執行
-> MiniMax-H3。這個 fork 新增：在 24GB Apple M6 Mac mini 上跑通所有模式、一條需主動開啟的兩步快速路徑、配音、對嘴到錄音，
-> 以及 P-Image-OSS 圖片（`mac-m6` 分支）。這幾節以下是上游的指南，並持續更新。
+> MiniMax-H3。這個 fork（`mac-m6` 分支）在 24GB Apple M6 Mac mini 上跑文字、關鍵影格與參考模式（參考模式請看下面的 Ref2VA
+> 說明），並新增一條需主動開啟的兩步快速路徑、配音、對嘴到錄音，以及 P-Image-OSS 圖片。下方的
+> [滿精度路徑](#滿精度路徑上游指南)是上游的指南，並持續更新。
+
+**建立在這些成果之上：** MiniMax 的 [MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) ·
+[Argus-AiTeam/minimax-h3-mac](https://github.com/Argus-AiTeam/minimax-h3-mac) 的 MLX 權重串流執行環境 ·
+[PipeNetwork](https://github.com/PipeNetwork/minimax-h3-mlx) 較早的 MLX 移植 ·
+[water1234](https://huggingface.co/water1234) 的校準 INT8 DiT 與 MLX Turbo-v4 LoRA ·
+[larryvrh](https://huggingface.co/larryvrh/MiniMax-H3-Turbo-Lora) 最初發布的 Turbo LoRA ·
+[pdmd2026](https://huggingface.co/pdmd2026/pdmd_2NFE_lora) 的 pDMD 2-NFE LoRA ·
+[Comfy-Org](https://huggingface.co/Comfy-Org/MiniMax-H3) 的 Ref2V Turbo LoRA ·
+[LightX2V](https://huggingface.co/lightx2v/Minimax-h3-Turbo) 的 768p Turbo ·
+Pruna AI 的 [P-Image-OSS](https://huggingface.co/PrunaAI/P-Image-OSS)。授權與細節見 [NOTICE](NOTICE)。
+
+## 快速上手：快速路徑
+
+在 24GB 記憶體的 Apple Silicon Mac 上做出上面那段狐狸影片。需要 Python 3.12，以及用來安裝 ffmpeg 的
+[Homebrew](https://brew.sh)。權重受 [MiniMax-H3 授權](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)約束，
+下載前請先讀過。`hf auth login` 可省略，登入後就不受匿名下載的速率限制。三個下載合計約 117 GB，其中 67 GB 是用來建構
+4-bit 版本的 BF16 文字編碼器；你自行建構的兩個權重檔另外佔空間。
+
+**安裝**
+
+```bash
+git clone -b mac-m6 https://github.com/akari-sora/minimax-h3-mac.git
+cd minimax-h3-mac
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+brew install ffmpeg
+```
+
+**權重**：從官方來源下載固定版本（本儲存庫不鏡像任何權重），再在你的 Mac 上建構一次 4-bit 文字編碼器與 W8A8 DiT 權重檔：
+
+```bash
+hf download MiniMaxAI/MiniMax-H3 --revision 12253298adb81e36757eabebb81d2ba1c0cc70cc \
+  --include "FL2VA/*" --exclude "FL2VA/transformer/*" --local-dir models/MiniMax-H3
+hf download water1234/MiniMax-H3-MLX-Argus-Calibrated-INT8 \
+  --revision 70505b09c80e298e684d798d8e0f946937dcfad4 \
+  --local-dir models/MiniMax-H3-MLX-Argus-Calibrated-INT8
+hf download pdmd2026/pdmd_2NFE_lora lora_model_0.safetensors \
+  --revision 3bc1bf125da77483a5d7819dae6b745b0404dadf --local-dir models/pdmd_2NFE_lora
+python scripts/quantize_text_encoder.py --source models/MiniMax-H3/FL2VA/text_encoder \
+  --output models/MiniMax-H3-MLX-TextEncoder-4bit --bits 4 --group-size 64 --num-layers 50
+python scripts/convert_int8_w8a8.py --transformer models/MiniMax-H3-MLX-Argus-Calibrated-INT8 \
+  --out models/H3-W8A8-hadamard
+```
+
+**生成** `out/fox-fast.mp4`（864x480、5.17 秒、立體聲）：
+
+```bash
+mkdir -p out
+python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --seed 43 --output out/fox-fast.mp4 \
+  --checkpoint models/MiniMax-H3/FL2VA --transformer models/MiniMax-H3-MLX-Argus-Calibrated-INT8 \
+  --text-encoder models/MiniMax-H3-MLX-TextEncoder-4bit --w8a8-weights models/H3-W8A8-hadamard \
+  --turbo-lora models/pdmd_2NFE_lora/lora_model_0.safetensors --turbo-lora-scale 1.0 --turbo-lora-alpha 128 \
+  --profile quality --steps 3 --sigma-shift-video 12 --sigma-shift-audio 6 \
+  --draft-resolution 448x256 --draft-upsample bilinear --audio-extra-steps 1 --audio-extra-context none \
+  --resolution 864x480 --duration 5 --low-memory --stream-blocks --stream-block-group-size 1 --no-block-cache \
+  --memory-limit-gb 16 --memory-pressure-guard --dense-dequant-profile off --fc2-split-k 4 \
+  --video-vae-dtype bfloat16 --video-vae-cache-mb 256 --video-vae-fast-qk-norm --video-vae-rope-cache \
+  --video-vae-decode-overlap 32 --video-vae-tight-tiles --video-vae-w8a8 fused \
+  --video-vae-decoder-only --video-vae-param-cache cache/vae-params \
+  --text-encoder-fast-stream --adaln-disk-cache cache/adaln --lora-fused-qkv --sdpa-out-concat \
+  --lora-fused-swiglu --lora-fused-residual --adaln-affine-metal --w8a8-prefetch \
+  --dit-cache-mb 6144 --w8a8-tile 128/64/4/2 --w8a8-fc2-split-k 2 --audio-loudness-lufs -16 --require-muxed-mp4
+```
+
+<details>
+<summary>91.5 秒需要哪些參數、第一次執行、記憶體、ffmpeg</summary>
+
+- 上面每個參數都在實測 91.5 秒的那幾次執行裡，只有 `--w8a8-fc2-split-k 2` 是之後才加的（mp4 與 WAV 相同，時間變化在每次
+  執行的差異範圍內）。那幾次執行另外加了 `--forward-profile-json FILE`：對照的兩邊都開著剖析器。少一個參數，就不再是實測的那條指令。
+- 這條指令就是[預設組合](docs/performance.zh-TW.md#預設組合)（那裡依層分組列出參數），再加上 `--dit-cache-mb 6144`、以
+  `--video-vae-w8a8 fused` 取代 `all`、`--w8a8-tile 128/64/4/2` 與 `--w8a8-fc2-split-k 2`。每個開關做什麼、省多少：
+  [開關](docs/performance.zh-TW.md#開關)。
+- 第一次執行會在 `cache/` 建立 AdaLN 與 VAE 參數快取，多花約 5 秒。快取的鍵取決於預設組合，不取決於提示詞，所以之後的執行
+  都是暖的。
+- 峰值記憶體約 10 GB，大部分是 `--dit-cache-mb 6144` 的 6 GB 緩衝快取。不加這個參數是 6.1 GB，約慢 4 秒（一次執行）。
+- ffmpeg 從 `PATH` 找；要用別的，加 `--ffmpeg /path/to/ffmpeg` 或設定 `MINIMAX_H3_FFMPEG`。
+- 時間是在 864x480、5 秒下量的。要做自己的影片，換掉提示詞與 seed。
+
+</details>
 
 > **已知問題（2026-12-21）：** 用 v0.1 的 Ref2V Turbo 轉接器（Comfy-Org，4 步）做的 Ref2VA 影片，主角會在片中往旁邊漂移：
 > 參考圖片、聲音或影片，以及延伸。原因在那個轉接器或它的 4 步排程，不是這個移植。這些的替代做法：首格模式（FL2VA，
@@ -21,10 +102,11 @@
 
 ## 新增：在 24GB Apple M6 上快 4.8x（快速路徑，需主動開啟）
 
-![狐狸：原始設定與快速路徑，先後執行](docs/img/m6-fox-stock-vs-fast.webp)
+![狐狸，相同提示詞與 seed：原始 4 步與快速路徑，同一工作階段](docs/img/m6-fox-same-session.webp)
 
-<sub>由 MiniMax H3 以 AI 生成。相同提示詞與 seed。兩次執行是在同一台機器上先後進行的，不是同時執行。每個計時器以
-40 倍速重播該次執行實測的總耗時（第一次加速宣稱的那兩次執行，2026-12-20）。</sub>
+<sub>由 MiniMax H3 以 AI 生成。相同提示詞與 seed（43），取自同一工作階段的對照（2026-12-21）：左邊是原始 4 步指令，右邊是
+快速路徑。兩次執行是在同一台機器上先後進行的，不是同時執行；每個計時器以 40 倍速重播該次執行實測的總耗時。含聲音：
+[原始設定 mp4](examples/m6-24gb-fox-fast/fox-864x480-stock.mp4)、[快速路徑 mp4](examples/m6-24gb-fox-fast/fox-864x480-fast.mp4)。</sub>
 
 在搭載 Apple M6、24GB 記憶體的 Mac mini 上，一段 864x480、5 秒、帶立體聲音訊的影片：狐狸提示詞**只要 91.5 s，
 原本需 441.3 s：4.82x**。這是同一工作階段的對照（2026-12-21）：原始指令與快速路徑交錯執行，各 3 次，以
@@ -36,18 +118,24 @@
 第一次加速宣稱（2026-12-20）沒有這兩個參數：狐狸提示詞 113.2 s 對 443.1 s（3.91x），語音提示詞 113.0 s 對
 443.9 s（3.93x），各 3 次交錯執行；當時冷啟動的第一次執行約 118 秒，不開剖析的檢查為 3.75x。
 
+**量測機器：** 24GB 的 Apple M6 Mac mini（快速路徑、各模式與新工作）與 256GB 的 Apple M5 Ultra（配音、對嘴與圖片）。
+上游的滿精度與 INT8 路線是在 24GB 的 M4 Pro MacBook Pro 上量測的。快速路徑還沒在 M1-M4 晶片或其他記憶體容量上量測過；
+如果你跑了，請[回報你的時間](https://github.com/akari-sora/minimax-h3-mac/issues/new?template=timing-report.yml)。
+
 ![總耗時：原始設定、先前的快速路徑與快速路徑](docs/img/perf-walltime.svg)
 
-快在哪裡。每一項都是命令列開關，預設關閉：
+### 4.82x 從哪裡來
 
-- **兩步 pDMD 取樣**，取代 4 步的 Turbo-v4 LoRA。第一次前向在 448x256 的草稿畫布上執行，再上取樣。DiT 使用
-  W8A8 權重（int8 權重與 int8 激活，經 Hadamard 旋轉）。
-- **額外一步純音訊去噪**（`--audio-extra-steps 1 --audio-extra-context none`，約 5 秒）。它讓兩步取樣的語音達到原始設定的水準
-  （seed 44 時持平，seed 43 時更高）：語音 DNSMOS OVRL 在 seed 44 為 2.84，原始設定 2.85；在 seed 43 為 3.10，原始設定
-  2.62；不加這一步時是 2.36 / 2.33。SyncNet 量測的唇形同步不變。
-- **位元完全相同的加速**，輸出 md5 相同：更快的文字編碼器串流、AdaLN 磁碟快取、五個支援 LoRA 的融合 Metal 核心、
-  W8A8 下一個 block 預取，以及只載入解碼器並使用參數快取的 VAE。
-- **int8 影片 VAE 解碼器**（`--video-vae-w8a8 all`）：-8.1 s，相對 bf16 的 PSNR 為 41.3 dB。
+同一工作階段的對照中，原始指令 441.3 秒，快速路徑用預設 GEMM tile 為 94.3 秒，加上 `--w8a8-tile 128/64/4/2` 為 91.5 秒
+（各 3 次，交錯執行）。下面每一項都是命令列開關，預設關閉。依它們對輸出的影響，分成三組：
+
+| 組別 | 開關 | 輸出 | 量測 |
+|---|---|---|---|
+| **位元完全相同的工程改進** | 更快的文字編碼器串流、AdaLN 磁碟快取、五個支援 LoRA 的融合 Metal 核心、W8A8 下一個 block 預取、所有 W8A8 投影共用一個 int8 GEMM tile、只載入解碼器並使用參數快取的 VAE、DiT 緩衝快取 | 開與不開，mp4 與 WAV 都相同（md5），同一 seed | GEMM tile 在同一工作階段：94.3 → 91.5 秒（各 3 次）；其餘是兩步路徑上各跑一次的 A/B（[開關表](docs/performance.zh-TW.md#開關)） |
+| **近似，對照同一個模型評判** | W8A8 DiT 權重（int8 權重與 int8 激活，經 Hadamard 旋轉）、int8 影片 VAE 解碼器、較緊的 VAE 解碼 tile | 輸出會變，但在[設定的門檻](docs/performance.zh-TW.md#如何評判品質)內：W8A8 DiT 對反量化 DiT，狐狸的銳利度 1.00x、動態 1.01x；融合 int8 解碼器對 bf16 的原始影格 PSNR 為 51.9 dB | int8 解碼器是各跑一次的 A/B（[開關表](docs/performance.zh-TW.md#開關)）；W8A8 DiT 與 tile 沒有單獨計時 |
+| **需主動開啟的取樣改變** | 以 pDMD 2-NFE LoRA 取代 4 步 Turbo-v4 LoRA，兩次前向的第一次在 448x256 草稿畫布上，再加一步純音訊去噪（`--audio-extra-steps 1 --audio-extra-context none`） | 同一 seed 下是另一段影片（見上圖），以模型分數與肉眼評判：語音 DNSMOS OVRL 在 seed 44 為 2.84（原始設定 2.85），seed 43 為 3.10（原始設定 2.62），不加音訊步時為 2.36 / 2.33；SyncNet 量測的唇形同步不變 | 音訊步：+5.0 秒（一次）；兩步取樣沒有和其他組分開計時 |
+
+4.82x 在這三組之間怎麼分（例如原始 4 步指令加上位元相同的開關，對照原始指令）還沒量測，所以這裡不給比例。
 
 ![音訊品質：DNSMOS SIG 與 OVRL](docs/img/perf-audio.svg)
 
@@ -117,9 +205,7 @@
 開關、做法、品質檢查與每一項量測：[docs/audio-jobs.md](docs/audio-jobs.md)、[docs/p-image.md](docs/p-image.md)（英文），
 以及效能頁 [docs/performance.zh-TW.md](docs/performance.zh-TW.md)。
 
-> **不用雲端 GPU，不用 80GB 顯示記憶體。** 這個專案讓一台 **24GB 記憶體的 Apple M4 Pro MacBook Pro**，透過 MLX 串流載入，直接執行 MiniMax-H3 原始 BF16 DiT、原始 BF16 Text Encoder，並生成帶立體聲音訊的 1344×768 影片。
-
-## 在 24GB Apple M6 Mac mini 上跑通所有模式（`mac-m6` 分支）
+## 在 24GB Apple M6 Mac mini 上跑文字、關鍵影格與參考模式（`mac-m6` 分支）
 
 | 文字生成影片 + 音訊 | 首影格 → 影片 + 音訊（I2VA） | 首尾影格 → 影片 + 音訊（FL2VA） |
 |:---:|:---:|:---:|
@@ -133,12 +219,38 @@
 ![關鍵影格與生成影格](docs/img/m6-24gb-fox-fl2va-keyframes.jpg)
 <sub>從左到右：作為首影格輸入的關鍵影格、生成的第 0 個影格（PSNR 30.0 dB）、生成的第 123 個影格（PSNR 31.3 dB）、作為尾影格輸入的關鍵影格。</sub>
 
-這個分支讓關鍵影格（I2VA / FL2VA）能在 24GB 記憶體裡執行（原本跑不動），並新增參考圖、參考聲音、參考影片與影片續寫（Ref2VA），
-同一個 INT8 配方比下面的 M4 Pro 快 2.1 倍（650 秒對 1,378 秒）：
+上游本來就有關鍵影格模式（I2VA / FL2VA），也能載入 Ref2VA 權重。這個分支修正關鍵影格路徑，讓它能在 24GB 記憶體裡執行
+（原本跑不動），並新增 Ref2VA 的參考圖、參考聲音、參考影片與影片續寫的請求路徑（見最上面的已知問題）。在 M6 上，同一個 INT8
+配方要 650 秒，下面的 M4 Pro 要 1,378 秒（2.1 倍）：
 
 ![M6 上各模式的耗時與峰值記憶體](docs/img/m6-24gb-modes.svg)
 
 實測資料、參數與每項修正：[docs/apple-m6-24gb.md](docs/apple-m6-24gb.md)（英文）。
+
+## 常見問題
+
+**快只是因為步數少嗎？** 不只。一部分來自需主動開啟的兩步取樣；一部分來自工程改進，輸出位元完全相同（md5 相同），或在量測過的
+門檻內改變。見 [4.82x 從哪裡來](#482x-從哪裡來)；4.82x 在它們之間怎麼分還沒量測。兩步取樣的影片用 DNSMOS（語音品質）、
+SyncNet（唇形同步）、Whisper 語音辨識（說出的字）檢查，並以肉眼對照同一 seed 的原始設定影片，就像上面的並排比較。
+
+**為什麼用 dense attention，不用 SolAttn？** 上表的兩個 ComfyUI 移植用的是 SolAttn。這個 fork 到目前為止保留精確的 dense
+attention，這樣每個工程開關都能用 md5 對照不開它的輸出。int8 attention 核心會在下一版推出，sparse attention 正在評估；
+在用同樣方法量測之前，兩者在這裡都不給數字。
+
+**M1-M4 能跑嗎？** MLX 在所有 Apple Silicon Mac 上都能跑，所以快速路徑在 24GB 以上的 M1-M4 Mac 上應該可以，但我們還沒在那些
+機器上測過（上游的滿精度與 INT8 路線是在 24GB 的 M4 Pro 上量測的）。如果你試了，請[回報你的時間](https://github.com/akari-sora/minimax-h3-mac/issues/new?template=timing-report.yml)。
+
+**這是怎麼開發和驗證的？** 用 AI 程式代理開發，就像上游主要由 Argus agent 打造。檢查方法是固定的：4.82x 來自同一工作階段的
+對照（原始指令與快速路徑交錯執行，各 3 次）；每個稱為位元相同的開關都要過 md5 關卡（開與不開，mp4 與 WAV 相同）；
+音訊與唇形同步用 DNSMOS、SyncNet 與 Whisper 評分；每次推送前，由另一個沒有寫這次改動的驗證代理（verifier agent）檢查差異和
+其中的說法。只跑一次的數字（例如逐一開關的 A/B）都會註明。
+
+# 滿精度路徑（上游指南）
+
+這份 README 接下來是上游的指南，並持續更新：在 24GB 的 M4 Pro MacBook Pro 上用原始 BF16 DiT 與文字編碼器（一段 1344x768
+的影片約 48 分鐘），然後是校準 INT8 路線。快速路徑請看[快速上手](#快速上手快速路徑)。
+
+> **不用雲端 GPU，不用 80GB 顯示記憶體。** 這個專案讓一台 **24GB 記憶體的 Apple M4 Pro MacBook Pro**，透過 MLX 串流載入，直接執行 MiniMax-H3 原始 BF16 DiT、原始 BF16 Text Encoder，並生成帶立體聲音訊的 1344×768 影片。
 
 ## 已經實際跑通
 
@@ -230,7 +342,7 @@ Block 仍然嚴格依序執行。目前這一組計算並實體化（materialize
 ## 1. 安裝環境
 
 ```bash
-git clone https://github.com/Argus-AiTeam/minimax-h3-mac.git
+git clone -b mac-m6 https://github.com/akari-sora/minimax-h3-mac.git
 cd minimax-h3-mac
 
 python3.12 -m venv .venv
@@ -257,12 +369,8 @@ hf auth login
 mkdir -p models
 
 hf download MiniMaxAI/MiniMax-H3 \
-  --include "FL2VA/model_index.json" \
-            "FL2VA/tokenizer/**" \
-            "FL2VA/processor/**" \
-            "FL2VA/text_encoder/**" \
-            "FL2VA/video_vae/**" \
-            "FL2VA/audio_vae/**" \
+  --include "FL2VA/*" \
+  --exclude "FL2VA/transformer/*" \
   --local-dir models/MiniMax-H3
 ```
 

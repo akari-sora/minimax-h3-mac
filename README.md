@@ -12,9 +12,94 @@ same session</sub></p>
 
 > This is a fork of [Argus-AiTeam/minimax-h3-mac](https://github.com/Argus-AiTeam/minimax-h3-mac) (Apache-2.0).
 > The upstream project, built largely by the [Argus](https://github.com/lbx154/Argus) agent, runs MiniMax-H3 on Apple
-> Silicon with MLX weight streaming. This fork adds every mode on a 24 GB Apple M6 Mac mini, an opt-in two-step
-> fast path, voice lines, lip-sync to a recording and P-Image-OSS images (branch `mac-m6`). Everything below those
-> sections is the upstream guide, kept up to date.
+> Silicon with MLX weight streaming. This fork (branch `mac-m6`) runs text, keyframe and reference modes on a 24 GB
+> Apple M6 Mac mini (see the Ref2VA note below) and adds an opt-in two-step fast path, voice lines, lip-sync to a
+> recording and P-Image-OSS images. The [full-precision path](#the-full-precision-path-upstream-guide) further down is
+> the upstream guide, kept up to date.
+
+**Built on:** [MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) by MiniMax ·
+the MLX weight-streaming runtime of [Argus-AiTeam/minimax-h3-mac](https://github.com/Argus-AiTeam/minimax-h3-mac) ·
+the early MLX port by [PipeNetwork](https://github.com/PipeNetwork/minimax-h3-mlx) ·
+the calibrated INT8 DiT and MLX Turbo-v4 LoRA by [water1234](https://huggingface.co/water1234) ·
+the original Turbo LoRA by [larryvrh](https://huggingface.co/larryvrh/MiniMax-H3-Turbo-Lora) ·
+the pDMD 2-NFE LoRA by [pdmd2026](https://huggingface.co/pdmd2026/pdmd_2NFE_lora) ·
+the Ref2V Turbo LoRA by [Comfy-Org](https://huggingface.co/Comfy-Org/MiniMax-H3) ·
+the 768p Turbo by [LightX2V](https://huggingface.co/lightx2v/Minimax-h3-Turbo) ·
+[P-Image-OSS](https://huggingface.co/PrunaAI/P-Image-OSS) by Pruna AI. Licences and details: [NOTICE](NOTICE).
+
+## Quickstart: the fast path
+
+The fox clip above, on an Apple Silicon Mac with 24 GB of memory. You need Python 3.12 and [Homebrew](https://brew.sh)
+for ffmpeg. The weights are under the [MiniMax-H3 License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE):
+read it before downloading. `hf auth login` is optional; it lifts the rate limit on anonymous downloads. The three
+downloads come to about 117 GB, 67 GB of it the BF16 text encoder that the 4-bit one is built from; the two stores you
+build add to that.
+
+**Install**
+
+```bash
+git clone -b mac-m6 https://github.com/akari-sora/minimax-h3-mac.git
+cd minimax-h3-mac
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+brew install ffmpeg
+```
+
+**Weights** from their official sources at pinned revisions (this repository mirrors none), then the 4-bit text
+encoder and the W8A8 DiT store, built once on your Mac:
+
+```bash
+hf download MiniMaxAI/MiniMax-H3 --revision 12253298adb81e36757eabebb81d2ba1c0cc70cc \
+  --include "FL2VA/*" --exclude "FL2VA/transformer/*" --local-dir models/MiniMax-H3
+hf download water1234/MiniMax-H3-MLX-Argus-Calibrated-INT8 \
+  --revision 70505b09c80e298e684d798d8e0f946937dcfad4 \
+  --local-dir models/MiniMax-H3-MLX-Argus-Calibrated-INT8
+hf download pdmd2026/pdmd_2NFE_lora lora_model_0.safetensors \
+  --revision 3bc1bf125da77483a5d7819dae6b745b0404dadf --local-dir models/pdmd_2NFE_lora
+python scripts/quantize_text_encoder.py --source models/MiniMax-H3/FL2VA/text_encoder \
+  --output models/MiniMax-H3-MLX-TextEncoder-4bit --bits 4 --group-size 64 --num-layers 50
+python scripts/convert_int8_w8a8.py --transformer models/MiniMax-H3-MLX-Argus-Calibrated-INT8 \
+  --out models/H3-W8A8-hadamard
+```
+
+**Generate** `out/fox-fast.mp4` (864x480, 5.17 s, stereo audio):
+
+```bash
+mkdir -p out
+python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --seed 43 --output out/fox-fast.mp4 \
+  --checkpoint models/MiniMax-H3/FL2VA --transformer models/MiniMax-H3-MLX-Argus-Calibrated-INT8 \
+  --text-encoder models/MiniMax-H3-MLX-TextEncoder-4bit --w8a8-weights models/H3-W8A8-hadamard \
+  --turbo-lora models/pdmd_2NFE_lora/lora_model_0.safetensors --turbo-lora-scale 1.0 --turbo-lora-alpha 128 \
+  --profile quality --steps 3 --sigma-shift-video 12 --sigma-shift-audio 6 \
+  --draft-resolution 448x256 --draft-upsample bilinear --audio-extra-steps 1 --audio-extra-context none \
+  --resolution 864x480 --duration 5 --low-memory --stream-blocks --stream-block-group-size 1 --no-block-cache \
+  --memory-limit-gb 16 --memory-pressure-guard --dense-dequant-profile off --fc2-split-k 4 \
+  --video-vae-dtype bfloat16 --video-vae-cache-mb 256 --video-vae-fast-qk-norm --video-vae-rope-cache \
+  --video-vae-decode-overlap 32 --video-vae-tight-tiles --video-vae-w8a8 fused \
+  --video-vae-decoder-only --video-vae-param-cache cache/vae-params \
+  --text-encoder-fast-stream --adaln-disk-cache cache/adaln --lora-fused-qkv --sdpa-out-concat \
+  --lora-fused-swiglu --lora-fused-residual --adaln-affine-metal --w8a8-prefetch \
+  --dit-cache-mb 6144 --w8a8-tile 128/64/4/2 --w8a8-fc2-split-k 2 --audio-loudness-lufs -16 --require-muxed-mp4
+```
+
+<details>
+<summary>Which flags the 91.5 s needs, the first run, memory, ffmpeg</summary>
+
+- Every flag above was in the measured 91.5 s runs except `--w8a8-fc2-split-k 2`, which came later (the same mp4 and
+  WAV, timing within run-to-run variation). Those runs also passed `--forward-profile-json FILE`: the profiler was on
+  in both arms of the control. Drop a flag and it is no longer the measured command.
+- The command is the [preset](docs/performance.en.md#preset), which groups the flags by layer, plus
+  `--dit-cache-mb 6144`, `--video-vae-w8a8 fused` instead of `all`, `--w8a8-tile 128/64/4/2` and
+  `--w8a8-fc2-split-k 2`. What each switch does and saves: [the switches](docs/performance.en.md#the-switches).
+- The first run builds the AdaLN and VAE parameter caches in `cache/` and takes about 5 s longer. The cache key
+  depends on the preset, not on the prompt, so later runs are warm.
+- Peak memory is about 10 GB, most of it the 6 GB buffer cache of `--dit-cache-mb 6144`. Without that flag it is
+  6.1 GB and about 4 s slower (one run).
+- ffmpeg is taken from `PATH`; `--ffmpeg /path/to/ffmpeg` or `MINIMAX_H3_FFMPEG` picks another one.
+- The times are for 864x480 and 5 s. For a clip of your own, change the prompt and the seed.
+
+</details>
 
 > **Known issue (2026-12-21):** Ref2VA video made with the v0.1 Ref2V Turbo adapter (Comfy-Org, 4 steps) shifts the
 > subject sideways over the clip: reference pictures, voice or video, and extend. The cause is that adapter or its
@@ -24,11 +109,12 @@ same session</sub></p>
 
 ## New: 4.8x faster on a 24 GB Apple M6 (fast path, opt-in)
 
-![Fox: stock vs fast path, run one after the other](docs/img/m6-fox-stock-vs-fast.webp)
+![Fox, same prompt and seed: stock 4-step vs fast path, same session](docs/img/m6-fox-same-session.webp)
 
-<sub>AI-generated with MiniMax H3. Same prompt and seed. The two runs were made one after the other on the same
-machine, not at the same time. Each timer replays that run's measured wall clock at 40x speed (runs of the first
-claim, 2026-12-20).</sub>
+<sub>AI-generated with MiniMax H3. Same prompt and seed (43), runs of the same-session control (2026-12-21): the stock
+4-step command on the left, the fast path on the right. The runs were made one after the other on the same machine,
+not at the same time; each timer replays that run's measured wall clock at 40x speed. With sound:
+[stock mp4](examples/m6-24gb-fox-fast/fox-864x480-stock.mp4), [fast-path mp4](examples/m6-24gb-fox-fast/fox-864x480-fast.mp4).</sub>
 
 On a Mac mini with an Apple M6 and 24 GB, an 864x480, 5-second clip with stereo audio takes **91.5 s instead of
 441.3 s** for the fox prompt: **4.82x**. That is a same-session control (2026-12-21): the stock command and the fast
@@ -43,19 +129,27 @@ The first claim (2026-12-20), without those two flags, was 113.2 s against 443.1
 113.0 s against 443.9 s for a speech prompt (3.93x), n=3 interleaved; there a cold first run took about 118 s and an
 unprofiled check gave 3.75x.
 
+**Measured on** an Apple M6 Mac mini with 24 GB (the fast path, the modes and the new jobs) and an Apple M5 Ultra with
+256 GB (voice lines, lip-sync and images). Upstream measured its full-precision and INT8 routes on a 24 GB M4 Pro
+MacBook Pro. The fast path has not been measured on M1-M4 chips or other memory sizes yet; if you run it, please
+[send your times](https://github.com/akari-sora/minimax-h3-mac/issues/new?template=timing-report.yml).
+
 ![Wall clock: stock vs earlier fast path vs fast path](docs/img/perf-walltime.svg)
 
-What makes it fast. Every item is a command-line switch and off by default:
+### Where the 4.82x comes from
 
-- **Two-step pDMD sampling** instead of the 4-step Turbo-v4 LoRA. The first forward runs on a 448x256 draft canvas
-  and is upsampled. The DiT uses W8A8 weights (int8 weights and activations, Hadamard-rotated).
-- **One extra audio-only step** (`--audio-extra-steps 1 --audio-extra-context none`, about 5 s). It brings
-  two-step speech up to the stock level (on par at seed 44, above at seed 43): speech DNSMOS OVRL 2.84 against 2.85
-  for stock at seed 44 and 3.10 against 2.62 at seed 43, up from 2.36 / 2.33 without the step. Lip sync by SyncNet is
-  unchanged.
-- **Bit-identical speedups**, whose output is md5-identical: a faster text-encoder stream, an AdaLN disk cache, five
-  LoRA-aware fused Metal kernels, W8A8 next-block prefetch, and a decoder-only VAE load with a parameter cache.
-- **An int8 video VAE decoder** (`--video-vae-w8a8 all`): -8.1 s, PSNR 41.3 dB against bf16.
+In the same-session control the stock command took 441.3 s, the fast path 94.3 s with default GEMM tiles and 91.5 s
+with `--w8a8-tile 128/64/4/2` (n=3 each, interleaved). Every item below is a command-line switch and off by default.
+By what they do to the output, they fall into three groups:
+
+| Group | Switches | Output | Measured |
+|---|---|---|---|
+| **Bit-identical engineering** | a faster text-encoder stream, an AdaLN disk cache, five LoRA-aware fused Metal kernels, W8A8 next-block prefetch, one int8 GEMM tile for every W8A8 projection, a decoder-only VAE load with a parameter cache, a DiT buffer cache | the same mp4 and WAV (md5) with and without each switch, same seed | the GEMM tile in the same session: 94.3 to 91.5 s (n=3); the others in one-run A/Bs on the two-step path ([switch table](docs/performance.en.md#the-switches)) |
+| **Approximations, judged against the same model** | W8A8 DiT weights (int8 weights and activations, Hadamard-rotated), an int8 video VAE decoder, tighter VAE decode tiles | changed within [set limits](docs/performance.en.md#how-quality-was-judged): the W8A8 DiT gives sharpness 1.00x and motion 1.01x on the fox against the dequantised DiT; the fused int8 decoder a raw-frame PSNR of 51.9 dB against bf16 | the int8 decoder in one-run A/Bs ([switch table](docs/performance.en.md#the-switches)); the W8A8 DiT and the tiles not timed alone |
+| **Opt-in sampling change** | the pDMD 2-NFE LoRA instead of the 4-step Turbo-v4 LoRA, the first of its two forwards on a 448x256 draft canvas, plus one audio-only step (`--audio-extra-steps 1 --audio-extra-context none`) | a different clip from the same seed (above), judged by model scores and by eye: speech DNSMOS OVRL 2.84 against 2.85 for stock at seed 44 and 3.10 against 2.62 at seed 43 (2.36 / 2.33 without the audio step); lip sync by SyncNet unchanged | the audio step: +5.0 s (one run); the two-step sampling not timed apart from the other groups |
+
+How the 4.82x divides between the groups (for example, the stock 4-step command plus the bit-identical switches,
+against stock) has not been measured yet, so no share is given here.
 
 ![Audio quality: DNSMOS SIG and OVRL](docs/img/perf-audio.svg)
 
@@ -129,9 +223,7 @@ Weights (official links only; this repository mirrors none):
 Switches, recipes, quality gates and every measurement: [docs/audio-jobs.md](docs/audio-jobs.md),
 [docs/p-image.md](docs/p-image.md), and the performance page [docs/performance.en.md](docs/performance.en.md#voice-lines-recording-driven-clips-and-images).
 
-> **No cloud GPU and no 80 GB discrete VRAM required.** With MLX weight streaming, this project runs the original MiniMax-H3 BF16 DiT and BF16 text encoder on a **24 GB Apple M4 Pro MacBook Pro**, producing 1344×768 video with stereo audio entirely on-device.
-
-## Every mode on a 24 GB Apple M6 Mac mini (branch `mac-m6`)
+## Text, keyframe and reference modes on a 24 GB Apple M6 Mac mini (branch `mac-m6`)
 
 | Text → video + audio | First frame → video + audio (I2VA) | First + last frame → video + audio (FL2VA) |
 |:---:|:---:|:---:|
@@ -145,12 +237,45 @@ The keyframes of the two keyframe clips are the first and last frame of the text
 ![Keyframes and generated frames](docs/img/m6-24gb-fox-fl2va-keyframes.jpg)
 <sub>Left to right: keyframe given as first frame, generated frame 0 (PSNR 30.0 dB), generated frame 123 (PSNR 31.3 dB), keyframe given as last frame.</sub>
 
-This branch makes keyframes (I2VA / FL2VA) run in 24 GB, adds reference pictures, reference voice, reference video
-and continuing a clip (Ref2VA), and runs the same INT8 recipe 2.1x faster than the M4 Pro below (650 s against 1,378 s):
+Upstream already had the keyframe modes (I2VA / FL2VA) and could load the Ref2VA weights. This branch fixes the
+keyframe path so that it runs in 24 GB and adds the request path for Ref2VA's reference pictures, voice and video and
+for continuing a clip (see the known issue at the top). On the M6 the same INT8 recipe takes 650 s, against 1,378 s on
+the M4 Pro below (2.1x):
 
 ![Wall clock and peak memory of each mode on the M6](docs/img/m6-24gb-modes.svg)
 
 Measurements, flags and what each fix was: [docs/apple-m6-24gb.md](docs/apple-m6-24gb.md).
+
+## FAQ
+
+**Is it faster only because of fewer steps?** Not only. Part of the speed is the opt-in two-step sampling; part is
+engineering that keeps the output bit-identical (same md5) or changes it within measured limits. See
+[Where the 4.82x comes from](#where-the-482x-comes-from); how the 4.82x divides between them has not been measured
+yet. The two-step clips are checked with DNSMOS (speech quality), SyncNet (lip sync), Whisper speech recognition (the
+spoken words) and by eye against the stock clip of the same seed, as in the side-by-side above.
+
+**Why dense attention, not SolAttn?** SolAttn is what the two ComfyUI ports in the table above use. This fork has kept
+exact dense attention so far, so that every engineering switch can be checked by md5 against the output without it.
+An int8 attention kernel is in the next release, and sparse attention is being evaluated; neither gets a number here
+until it is measured the same way.
+
+**Does it run on M1-M4?** MLX runs on any Apple Silicon Mac, so the fast path should work on an M1-M4 Mac with 24 GB
+or more, but we have not tested it there (upstream measured its full-precision and INT8 routes on a 24 GB M4 Pro).
+If you try it, please [send your times](https://github.com/akari-sora/minimax-h3-mac/issues/new?template=timing-report.yml).
+
+**How is this developed and verified?** With AI coding agents, as upstream was built largely by the Argus agent. The
+checks are fixed: the 4.82x comes from a same-session control (stock and fast path interleaved, n=3 each);
+every switch called bit-identical passes an md5 gate (the same mp4 and WAV with and without it); audio and lip sync are
+scored with DNSMOS, SyncNet and Whisper; and before each push a separate verifier agent, not the one that wrote the
+change, checks the diff and its claims. Single-run figures, such as the per-switch A/B, are labelled as such.
+
+# The full-precision path (upstream guide)
+
+The rest of this README is the upstream guide, kept up to date: the original BF16 DiT and text encoder on a 24 GB M4
+Pro MacBook Pro (about 48 minutes for a 1344x768 clip), then the calibrated INT8 route. For the fast path, see the
+[Quickstart](#quickstart-the-fast-path).
+
+> **No cloud GPU and no 80 GB discrete VRAM required.** With MLX weight streaming, this project runs the original MiniMax-H3 BF16 DiT and BF16 text encoder on a **24 GB Apple M4 Pro MacBook Pro**, producing 1344×768 video with stereo audio entirely on-device.
 
 ## Proven end-to-end on a real MacBook
 
@@ -242,7 +367,7 @@ Blocks still execute in strict sequence. Once the current group has finished and
 ## 1. Install
 
 ```bash
-git clone https://github.com/Argus-AiTeam/minimax-h3-mac.git
+git clone -b mac-m6 https://github.com/akari-sora/minimax-h3-mac.git
 cd minimax-h3-mac
 
 python3.12 -m venv .venv
@@ -269,12 +394,8 @@ Review and accept the [MiniMax-H3 License](https://huggingface.co/MiniMaxAI/Mini
 mkdir -p models
 
 hf download MiniMaxAI/MiniMax-H3 \
-  --include "FL2VA/model_index.json" \
-            "FL2VA/tokenizer/**" \
-            "FL2VA/processor/**" \
-            "FL2VA/text_encoder/**" \
-            "FL2VA/video_vae/**" \
-            "FL2VA/audio_vae/**" \
+  --include "FL2VA/*" \
+  --exclude "FL2VA/transformer/*" \
   --local-dir models/MiniMax-H3
 ```
 
