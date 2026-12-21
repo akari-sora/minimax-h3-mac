@@ -124,6 +124,11 @@ after the lead-in cut, DNSMOS P.835 on the same audio, n = 2 seeds per line and 
 - The lead-in is found in 38 of 38 clips with `min_lead 0.12, max_resume 2.6, min_start 0.10` (10 of 38 with the
   thresholds tuned for another sampler, which miss leads of 0.14-0.35 s and pauses up to 2.45 s). With
   `max_lead 0.5`, three lines generated without a lead-in are not cut (a first sound longer than that is speech).
+- A click inside the pause after the lead-in does not end that pause (`max_click 0.03`: a sound of at most 30 ms
+  followed by at least 0.25 s of quiet). One 4-bit line at seed 3 has one: `嗯` at 0.50-0.88 s, a 30 ms click at
+  1.32 s, the line at 1.98 s. The cut moves from 1.28 s to 1.94 s, so the line no longer starts with the click and
+  0.63 s of quiet. Whisper (small) reads the whole line after either cut. Over 63 voice lines (BF16, 4-bit and W8A8
+  DiTs) it is the only cut that changes.
 - Voice reference, WeSpeaker ResNet34 cosine similarity to the reference recording (same seeds with and without it):
   BF16 0.79 / 0.80 with the voice, 0.60 / 0.44 without; 4-bit 0.76 / 0.78 with, 0.69 / 0.47 without; 4-bit at 3 NFE
   0.75 / 0.73 with. For scale: the same prompt at another seed 0.89, different speakers 0.06-0.35, the 4-bit and BF16
