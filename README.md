@@ -139,7 +139,7 @@ MacBook Pro. The fast path has not been measured on M1-M4 chips or other memory 
 
 ### Where the 4.82x comes from
 
-In the same-session control the stock command took 441.3 s, the fast path 94.3 s with default GEMM tiles and 91.5 s
+In the same-session control on the 24 GB M6, the stock command took 441.3 s, the fast path 94.3 s with default GEMM tiles and 91.5 s
 with `--w8a8-tile 128/64/4/2` (n=3 each, interleaved). Every item below is a command-line switch and off by default.
 By what they do to the output, they fall into three groups:
 
@@ -265,7 +265,7 @@ or more, but we have not tested it there (upstream measured its full-precision a
 If you try it, please [send your times](https://github.com/akari-sora/minimax-h3-mac/issues/new?template=timing-report.yml).
 
 **How is this developed and verified?** With AI coding agents, as upstream was built largely by the Argus agent. The
-checks are fixed: the 4.82x comes from a same-session control (stock and fast path interleaved, n=3 each);
+checks are fixed: the 4.82x (24 GB M6) comes from a same-session control (stock and fast path interleaved, n=3 each);
 every switch called bit-identical passes an md5 gate (the same mp4 and WAV with and without it); audio and lip sync are
 scored with DNSMOS, SyncNet and Whisper; and before each push a separate verifier agent, not the one that wrote the
 change, checks the diff and its claims. Single-run figures, such as the per-switch A/B, are labelled as such.

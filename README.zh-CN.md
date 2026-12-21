@@ -126,7 +126,7 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
 
 ### 4.82x 从哪里来
 
-同一会话的对照中，原版命令 441.3 秒，快速路径用默认 GEMM tile 为 94.3 秒，加上 `--w8a8-tile 128/64/4/2` 为 91.5 秒
+在 24GB M6 上同一会话的对照中，原版命令 441.3 秒，快速路径用默认 GEMM tile 为 94.3 秒，加上 `--w8a8-tile 128/64/4/2` 为 91.5 秒
 （各 3 次，交替运行）。下面每一项都是命令行开关，默认关闭。按它们对输出的影响，分成三组：
 
 | 组别 | 开关 | 输出 | 测量 |
@@ -238,7 +238,7 @@ attention，这样每个工程开关都能用 md5 对照不开它的输出。int
 **M1-M4 能跑吗？** MLX 在所有 Apple Silicon Mac 上都能运行，所以快速路径在 24GB 以上的 M1-M4 Mac 上应该可以，但我们还没在
 这些机器上测过（上游的满精度和 INT8 路线是在 24GB 的 M4 Pro 上测的）。如果你试了，请[提交你的耗时](https://github.com/akari-sora/minimax-h3-mac/issues/new?template=timing-report.yml)。
 
-**这是怎么开发和验证的？** 用 AI 编程代理开发，就像上游主要由 Argus Agent 完成。检查方法是固定的：4.82x 来自同一会话的
+**这是怎么开发和验证的？** 用 AI 编程代理开发，就像上游主要由 Argus Agent 完成。检查方法是固定的：4.82x（24GB M6）来自同一会话的
 对照（原版命令与快速路径交替运行，各 3 次）；每个称为逐位一致的开关都要过 md5 关卡（开与不开，mp4 和 WAV 相同）；
 音频和口型同步用 DNSMOS、SyncNet 和 Whisper 评分；每次推送前，由另一个没有写这次改动的验证代理（verifier agent）检查差异和
 其中的说法。只跑一次的数字（例如逐个开关的 A/B）都会注明。
