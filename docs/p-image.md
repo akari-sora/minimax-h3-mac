@@ -77,6 +77,7 @@ python -m minimax_h3_mlx.image_cli --prompt-file p.txt --width 2048 --height 204
 | `--image-vae-cache DIR` | the converted decoder stored once | bit-identical |
 | `--batch JOBS.json` | several pictures in one process, each component loaded once | each PNG byte-identical to its single run |
 | `--dit-resident-gb N` | keep up to N GB of streamed blocks (with their W8A8 projections) after their first forward | same values |
+| `--w8a8-prefetch` | read block i+1's W8A8 projections while block i runs (since the prefetch-overlap fix the read really overlaps) | bit-identical |
 | `--extra-ref-max-pixels 1048576` | pictures 2..N at up to 1 MP in the VAE (picture 1 keeps the canvas area) | changed, identical to the eye in the test below |
 | `--picture-encoder-dtype bfloat16` | edit-picture encoder in bfloat16 (as diffusers) | latent 1.3 % apart; not used (M6: 24.4 -> 20.4 s per 4 MP picture) |
 | `--steps N --sigma-shift 12` + a pDMD LoRA stacked on the P-Image LoRA | few-step sampling | different image (eye-checked, see below) |
@@ -162,6 +163,9 @@ byte-identical to its single run (gated: 1K T2I, 2K T2I, 2K edit, 2K T2I; three 
 Peak 23.7 GB, the same as one picture. A 1K picture inside a batch takes 3.7 s: warm, against PyTorch's 5.6 s per
 image on the same Mac.
 
+On the M6 (24 GB, blocks streamed, 16 GB limit) four 1K pictures (three T2I and one edit of the first) took 203.7 s in
+one batch against 215.9 s as four processes (43.9 / 43.7 / 43.8 / 84.5 s); every md5 equal, peak 9.7 GB.
+
 ### Merged store vs run-time LoRA
 
 | | M6 1024² | M5 Ultra 1024² | M5 Ultra 2048² |
@@ -177,8 +181,33 @@ image on the same Mac.
 | all loaded (group 50, 120 GB limit) | 1.696 | 19.3 s | 21.3 GB |
 
 Output bit-identical. The streamed route re-reads the 18 GB store every step and waits for each block.
-`--block-async-eval` on top (resident only): 2048² 1.709 -> 1.554 s per forward, 18.7 -> 17.4 s; 1024² 0.62 -> 0.52 s;
-output bit-identical.
+
+On the M6 (24 GB, 16 GB limit) the whole 20 GB store cannot stay loaded: every step reads each block's ~385 MB of
+W8A8 projections from the SSD (about 55 ms a block). `--w8a8-prefetch` queues block i+1's read while block i runs, but
+before the prefetch-overlap fix the read never overlapped: reads run in queue order, and each block's small norm tensors (loaded lazily,
+first needed after the prefetch read was queued) waited for the whole read at the block's first op, with the GPU idle
+(forward profiler: 56-61 ms at norm1 on blocks 0-48, 4 ms on block 49, which prefetches nothing). The fix reads those
+small tensors before queueing the prefetch. Interleaved on the M6, md5 equal on every run, peak 8.08 GB on both sides:
+
+| M6 | before the fix | with the fix |
+|---|---:|---:|
+| 1024², s / step | 4.94, 4.88 | 3.06, 2.90, 2.92, 2.91 |
+| 1024², total | 43.7, 43.1 s | 31.3, 27.4, 27.5, 27.4 s |
+| 2048², s / step | 11.91 | 8.84, 8.82, 8.91 |
+| 2048², total | 104.2 s | 79.8, 79.6, 80.4 s |
+
+`--dit-resident-gb 10` (md5 equal to off) keeps about half the store loaded, which saves those blocks' reads:
+
+| M6 | s / step | total | peak |
+|---|---:|---:|---:|
+| 1024², streamed, before the fix (n=2) | 4.94 | 43.6 s | 8.1 GB |
+| 1024², 10 GB resident, before the fix (n=2) | 3.63 | 33.2 s | 12.5 GB |
+| 2048², streamed / 10 GB resident, before the fix | 11.89 / 10.44 | 104.2 / 92.5 s | 8.1 / 13.5 GB |
+| 1024², 10 GB resident, with the fix | 2.49 | 24.0 s | 12.5 GB |
+
+With the read overlapping, resident blocks pay only while a block's work is shorter than its read (about 45 ms at
+1,061 rows, 180 ms at 4,135). The GEMM tile 128/64/4/2, faster in isolation (below), was slower in the pipeline once the read
+overlapped, so the engine keeps its default tiles: 2048² 9.66 / 9.57 against 8.84 / 8.82 / 8.91 s per step, 1024² 2.93 against 2.91.
 
 ### Few-step (pDMD 2-NFE LoRA stacked on the P-Image LoRA, M5 Ultra streamed, 2048²)
 
@@ -211,6 +240,22 @@ prompt came out in another style. Usable as a draft mode, not as a replacement.
 | 20,000 | 145.2 vs 181.2 ms | 1,117 vs 758 ms |
 
 So: one call on the M5 Ultra at every size; on the M6 one call below about 8,000 rows and one head per call above.
+
+`scripts/bench_w8a8_peak.py` and `scripts/ab_w8a8_tile.py` (int8 GEMM alone, interleaved, 7 rounds), per step:
+
+| | M5 Ultra | M6 |
+|---|---:|---:|
+| int8 GEMM peak (8192³, best tile) | 178 TOPS | 35.0 TOPS |
+| bf16 `mx.matmul` (8192³) | 96 TFLOPS | 11.4 TFLOPS |
+| 4 projections at 4,133 rows, default tiles | 1.09 s (151 TOPS) | 6.63 s (25 TOPS) |
+| the same with 128/64/4/2 | | 5.32 s (31 TOPS) |
+| 1,061 rows, default -> 128/64/4/2 | | 2.00 -> 1.42 s |
+| 15,476 rows, default -> 128/64/4/2 | | 21.74 -> 20.72 s |
+| activation kernels (rotation + quantization) at 4,133 rows | 0.08 s | 0.23 s |
+
+fc2 (K = 14,336) stays at 19-22 TOPS on the M6 at every tile; the other three reach 32-35 TOPS with 128/64/4/2.
+In the pipeline (forward profiler, 2048², before the fix) the four projections took 6.3 s of a 12.2 s step, attention
+2.2 s and the block-read stall 2.9 s.
 
 ### Image decoder (M5 Ultra, 2048² latent, decode only, n=3)
 

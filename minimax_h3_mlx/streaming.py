@@ -370,12 +370,6 @@ class QuantizedBlockProvider:
             slot_index = block_index - group_start
             updates_by_slot[slot_index] = list(self._resident[block_index][0])
             found_by_slot[slot_index] = {key for key, _ in self._resident[block_index][0]}
-            if self._w8a8_replaces(block_index, adaln_only):
-                # as on the first load: the four projections come from the kept W8A8 projections, not the checkpoint
-                from .w8a8 import LAYERS
-
-                drop = tuple(f"blocks.0.{path}." for path in LAYERS)
-                expected_by_slot[slot_index] = {k for k in expected_by_slot[slot_index] if not k.startswith(drop)}
             self.resident_hits += 1
         for block_index in range(group_start, group_end):
             slot_index = block_index - group_start
@@ -474,6 +468,16 @@ class QuantizedBlockProvider:
 
         if self.w8a8_store is None or not w8a8_prefetch_enabled() or not self.w8a8_store.has(block_index):
             return
+        # File reads run in the order they were queued: a lazily loaded tensor of the current group (its norms, its
+        # LoRA) first needed after this read was queued waits for the whole ~385 MB read, and the GPU waits with it
+        # (Apple M6, merged store: 55 ms at the first op of every streamed block, the read never overlapped). Read
+        # those small tensors now, so the prefetch overlaps the current block's work as intended. Same arrays.
+        pending = [a for slot in self.slots[: self.current_group_end - self.current_group_start]
+                   for _, a in tree_flatten(slot.parameters())]
+        if self.current_lora is not None:
+            lora = getattr(self.current_lora, "tensors", self.current_lora)
+            pending += [a for _, a in tree_flatten(lora) if isinstance(a, mx.array)]
+        mx.eval(pending)
         projections = self.w8a8_store.load(block_index, stream=mx.cpu)
         mx.async_eval([arr for proj in projections.values() for arr in (proj.codes, proj.scale)])
         self._w8a8_ahead = (block_index, projections)
