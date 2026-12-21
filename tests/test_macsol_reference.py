@@ -11,6 +11,10 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+# The reference is compared with dense attention to tight tolerances that hold on the CPU; on the GPU, Metal rounds
+# differently (about 4e-4 apart on an Apple M6), so the module runs on the CPU (tests/conftest.py).
+MLX_DEFAULT_DEVICE = "cpu"
+
 from minimax_h3_mlx.macsol_reference import (  # noqa: E402
     H3PackedLengths,
     MacSolReferenceConfig,
@@ -160,4 +164,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    mx.set_default_device(mx.cpu)
     raise SystemExit(main())

@@ -11,6 +11,11 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+# The Metal kernels are compared with a dense reference computed on the default device; the tolerances are set
+# for a CPU reference, and a GPU reference rounds differently (2e-4 to 6e-4 apart on an Apple M6), so the module's
+# default device is the CPU (tests/conftest.py).
+MLX_DEFAULT_DEVICE = "cpu"
+
 from minimax_h3_mlx.macsol_metal import (  # noqa: E402
     MACSOL_METAL_STATUS,
     MACSOL_METAL_V2_STATUS,
@@ -267,4 +272,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    mx.set_default_device(mx.cpu)
     raise SystemExit(main())

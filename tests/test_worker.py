@@ -20,7 +20,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-mx.set_default_device(mx.cpu)
+MLX_DEFAULT_DEVICE = "cpu"  # the CPU while this module's tests run (tests/conftest.py); a module-level switch would leak into later modules
 
 from minimax_h3_mlx import pipeline as pipeline_module  # noqa: E402
 from minimax_h3_mlx import worker as worker_module  # noqa: E402

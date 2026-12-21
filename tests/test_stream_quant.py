@@ -16,7 +16,7 @@ from mlx.utils import tree_flatten, tree_map
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
-mx.set_default_device(mx.cpu)
+MLX_DEFAULT_DEVICE = "cpu"  # the CPU while this module's tests run (tests/conftest.py); a module-level switch would leak into later modules
 
 from minimax_h3_mlx.adaln import ModulationCache  # noqa: E402
 from minimax_h3_mlx.dit import MiniMaxH3DiT  # noqa: E402

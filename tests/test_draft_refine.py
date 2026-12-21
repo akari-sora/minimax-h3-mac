@@ -19,7 +19,7 @@ import mlx.core as mx
 import mlx.nn as nn
 import numpy as np
 
-mx.set_default_device(mx.cpu)
+MLX_DEFAULT_DEVICE = "cpu"  # the CPU while this module's tests run (tests/conftest.py); a module-level switch would leak into later modules
 
 from minimax_h3_mlx.config import TAG_TEXT, DiTConfig, PipelineConfig
 from minimax_h3_mlx.dit import MiniMaxH3DiT
@@ -356,6 +356,7 @@ def test_cli_flags_default_off_and_reach_the_pipeline_arguments():
 
 
 if __name__ == "__main__":
+    mx.set_default_device(mx.cpu)
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):
             fn()

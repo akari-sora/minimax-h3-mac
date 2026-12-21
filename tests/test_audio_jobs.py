@@ -1,7 +1,7 @@
 """CPU tests for sound-only output, audio-only references and the locked recording (--drive-audio).
 
 No weights: a tiny real DiT, recording mocks for the encoders and VAEs. The stock path is compared
-against the baseline engine (``BASE_COMMIT``, exported next to the tests as ``minimax_h3_mlx_base``).
+against the baseline engine (``BASE_COMMIT``, exported next to the tests as ``minimax_h3_mlx_base_<commit>``).
 
     PYTHONPATH=<pytest> ./.venv/bin/python -m pytest -q tests/test_audio_jobs.py
 """
@@ -9,6 +9,7 @@ against the baseline engine (``BASE_COMMIT``, exported next to the tests as ``mi
 from __future__ import annotations
 
 import io
+import importlib
 import subprocess
 import sys
 import tarfile
@@ -21,7 +22,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-mx.set_default_device(mx.cpu)
+MLX_DEFAULT_DEVICE = "cpu"  # the CPU while this module's tests run (tests/conftest.py); a module-level switch would leak into later modules
 
 BASE_COMMIT = "96d3a81"
 
@@ -40,9 +41,11 @@ def base(tmp_path_factory):
         pytest.skip(f"baseline commit {BASE_COMMIT} is not in this checkout (shallow clone or source export)")
     with tarfile.open(fileobj=io.BytesIO(blob)) as tar:
         tar.extractall(out, filter="data")
-    (out / "minimax_h3_mlx").rename(out / "minimax_h3_mlx_base")
+    # a package name per baseline commit (test_audio_extra exports another baseline; see there)
+    name = f"minimax_h3_mlx_base_{BASE_COMMIT[:7]}"
+    (out / "minimax_h3_mlx").rename(out / name)
     sys.path.insert(0, str(out))
-    import minimax_h3_mlx_base.pipeline as base_pipeline  # noqa: E402
+    base_pipeline = importlib.import_module(f"{name}.pipeline")
 
     return SimpleNamespace(pipeline=base_pipeline)
 

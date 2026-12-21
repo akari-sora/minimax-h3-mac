@@ -11,6 +11,10 @@ import mlx.nn as nn
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+# These checks hold equivalent code paths to 1e-6 (or exact). On the CPU they agree; on the GPU, Metal kernels
+# round in a different order (1e-4 to 1.6e-3 apart on an Apple M6), so the module runs on the CPU (tests/conftest.py).
+MLX_DEFAULT_DEVICE = "cpu"
+
 from minimax_h3_mlx.adaln import ModulationCache, drop_adaln_weights, schedule_timesteps
 from minimax_h3_mlx.block_cache import BlockCacheConfig, BlockResidualCache
 from minimax_h3_mlx.config import MODALITY_NUM, TAG_AUDIO, TAG_TEXT, TAG_VIDEO, DiTConfig
@@ -2517,6 +2521,7 @@ def _flatten(tree, prefix=""):
 
 
 if __name__ == "__main__":
+    mx.set_default_device(mx.cpu)
     test_archived_hotpath_candidates_are_decollected_and_not_manually_invoked()
     test_schedule_timesteps()
     test_ffn_fc2_tiled_dense_dequant_candidate_exact_for_quantized_tiny_fc2()

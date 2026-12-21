@@ -1,13 +1,14 @@
 """CPU tests for ``--audio-extra-steps``: schedules, canvas per forward, K=0 identity, tiny DiT.
 
 No weights needed. The baseline engine (the commit just before ``--audio-extra-steps`` was added) is
-exported next to the tests as the package ``minimax_h3_mlx_base``, so K=0 is compared against the engine
+exported next to the tests as the package ``minimax_h3_mlx_base_<commit>``, so K=0 is compared against the engine
 without the feature. Those tests skip when that commit is not in the checkout (a shallow clone or a
 source export).
 """
 
 from __future__ import annotations
 
+import importlib
 import subprocess
 import sys
 import tarfile
@@ -22,7 +23,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-mx.set_default_device(mx.cpu)
+MLX_DEFAULT_DEVICE = "cpu"  # the CPU while this module's tests run (tests/conftest.py); a module-level switch would leak into later modules
 
 # "DiT with a Turbo LoRA: fused LoRA-aware kernels, W8A8 prefetch, bounded buffer cache (all off)", the parent
 # of the commit that added --audio-extra-steps.
@@ -40,11 +41,14 @@ def base(tmp_path_factory):
         pytest.skip(f"baseline commit {BASE_COMMIT[:7]} is not in this checkout (shallow clone or source export)")
     with tarfile.open(fileobj=io.BytesIO(blob)) as tar:
         tar.extractall(out, filter="data")
-    (out / "minimax_h3_mlx").rename(out / "minimax_h3_mlx_base")
+    # a package name per baseline commit: test_audio_jobs exports another baseline, and one shared name would make
+    # whichever module runs second import the first one's code from sys.modules
+    name = f"minimax_h3_mlx_base_{BASE_COMMIT[:7]}"
+    (out / "minimax_h3_mlx").rename(out / name)
     sys.path.insert(0, str(out))
-    import minimax_h3_mlx_base.pipeline as base_pipeline  # noqa: E402
-    import minimax_h3_mlx_base.dit as base_dit  # noqa: E402
-    import minimax_h3_mlx_base.packing as base_packing  # noqa: E402
+    base_pipeline = importlib.import_module(f"{name}.pipeline")
+    base_dit = importlib.import_module(f"{name}.dit")
+    base_packing = importlib.import_module(f"{name}.packing")
 
     return SimpleNamespace(pipeline=base_pipeline, dit=base_dit, packing=base_packing)
 

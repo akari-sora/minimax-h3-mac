@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 import mlx.core as mx
-mx.set_default_device(mx.cpu)
+MLX_DEFAULT_DEVICE = "cpu"  # the CPU while this module's tests run (tests/conftest.py); a module-level switch would leak into later modules
 from minimax_h3_mlx.video_vae import VideoVAE, VideoVAEConfig
 from minimax_h3_mlx.generate_cli import parse_args, main
 from minimax_h3_mlx.pipeline import MiniMaxH3Pipeline
@@ -118,6 +118,7 @@ def test_pipeline_decode_forward():
 
 
 if __name__=="__main__":
+    mx.set_default_device(mx.cpu)
     test_tile_counts_and_invalid_before_work()
     test_real_cpu_decode_and_encoder_isolation()
     test_cli_and_main_forward()
