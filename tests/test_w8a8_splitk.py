@@ -51,5 +51,9 @@ def main() -> int:
     return 0
 
 
+def test_split_k_same_bits_and_fc2_only():
+    assert main() == 0
+
+
 if __name__ == "__main__":
     raise SystemExit(main())
