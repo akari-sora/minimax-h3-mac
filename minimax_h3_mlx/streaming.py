@@ -445,6 +445,11 @@ class QuantizedBlockProvider:
             self._prefetch_w8a8(group_end)
         return self._slot_for_loaded_index(index).blocks[0]
 
+    def all_blocks_loaded(self) -> bool:
+        """True while one loaded group spans every block (nothing is rebound until the provider is dropped)."""
+        return (self.current_group_start == 0 and self.current_group_end == self.block_count
+                and self.current_group_load_kind == (False, False))
+
     def _take_w8a8(self, block_index: int) -> dict | None:
         ahead, self._w8a8_ahead = self._w8a8_ahead, None
         if ahead is not None and ahead[0] == block_index:

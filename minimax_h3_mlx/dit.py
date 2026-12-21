@@ -1134,6 +1134,18 @@ def _warn_fused_fallback(flag: str, why: str) -> None:
         print(f"warning: {flag} requested but not used here ({why}); running the MLX ops", file=sys.stderr, flush=True)
 
 
+# --block-async-eval: when every block of the streamed DiT is loaded at once (one group spanning all blocks, e.g.
+# --stream-block-group-size 50 on a Mac with the memory), no slot is rebound inside a step, so the per-block
+# mx.eval that protects rebinding is not needed: mx.async_eval lets the CPU encode block i+1 while the GPU runs
+# block i. Same ops, same output; off by default.
+_block_async_eval = False
+
+
+def set_block_async_eval(enabled: bool) -> None:
+    global _block_async_eval
+    _block_async_eval = bool(enabled)
+
+
 def set_sdpa_serial_heads(heads_per_group: int) -> None:
     global _sdpa_serial_heads
     heads_per_group = int(heads_per_group)
@@ -3356,8 +3368,11 @@ class MiniMaxH3DiT(nn.Module):
                 )
                 hidden = block(hidden, modulation, adaln_indices, rotary, mask, lora)
                 if block_provider is not None:
-                    # Materialize before the reusable slot is rebound to the next block.
-                    mx.eval(hidden)
+                    if _block_async_eval and getattr(block_provider, "all_blocks_loaded", lambda: False)():
+                        mx.async_eval(hidden)  # nothing is rebound: let the GPU run while the next block is encoded
+                    else:
+                        # Materialize before the reusable slot is rebound to the next block.
+                        mx.eval(hidden)
             return hidden
 
         block_count = block_provider.block_count if block_provider is not None else len(self.blocks)

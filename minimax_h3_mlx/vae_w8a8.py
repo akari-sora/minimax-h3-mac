@@ -214,6 +214,16 @@ class FusedProjection:
     def arrays(self):
         return [self.codes, self.scale, self.bias]
 
+    @classmethod
+    def from_arrays(cls, codes: mx.array, scale: mx.array, bias: mx.array) -> "FusedProjection":
+        """Rebuild from arrays an earlier conversion produced (an on-disk cache): same codes, no conversion."""
+        self = cls.__new__(cls)
+        n, k = codes.shape
+        self.codes, self.scale, self.bias = codes, scale, bias
+        self.hb = int(w8.hadamard_block(int(k)))
+        self.tile = w8.pick_tile(int(k), int(n))
+        return self
+
 
 class FusedBlock:
     """The four projections of one ViTBlock, prepared for :func:`fused_block_forward`."""
@@ -231,6 +241,21 @@ class FusedBlock:
         self.attn_eps = float(attn.eps)
         self.heads, self.dim_head, self.scale = attn.heads, attn.dim_head, attn.scale
         mx.eval([a for p in (self.qkv, self.out, self.w1, self.w2) for a in p.arrays()])
+
+    PROJECTIONS = ("qkv", "out", "w1", "w2")
+
+    @classmethod
+    def from_projections(cls, block, projections: dict) -> "FusedBlock":
+        """``block`` supplies the epsilons and head layout; ``projections`` the four FusedProjections."""
+        self = cls.__new__(cls)
+        attn = block.attn
+        for name in cls.PROJECTIONS:
+            setattr(self, name, projections[name])
+        self.norm1_eps = float(block.norm1.eps)
+        self.norm2_eps = float(block.norm2.eps)
+        self.attn_eps = float(attn.eps)
+        self.heads, self.dim_head, self.scale = attn.heads, attn.dim_head, attn.scale
+        return self
 
 
 def fused_block_forward(f: FusedBlock, x: mx.array, rotary) -> mx.array:

@@ -1,0 +1,203 @@
+{
+ "schema_version": 1,
+ "about": "Every input of the P-Image-OSS image path (minimax_h3_mlx.image_cli), pinned: source URL at a fixed revision, size and sha256 of each file, plus the files derived from them with their own sha256. scripts/fetch_p_image.py downloads, verifies and derives them. Weights are never stored in this repository.",
+ "license": {
+  "name": "MiniMax H3 Community License (P-Image-OSS weights); Apache-2.0 (Qwen3-VL-4B parts)",
+  "url": "https://huggingface.co/PrunaAI/P-Image-OSS/blob/main/LICENSE"
+ },
+ "targets": {
+  "PrunaAI/P-Image-OSS": "P-Image-OSS",
+  "PrunaAI/P-Image-OSS-Comfy": "P-Image-OSS-Comfy"
+ },
+ "files": [
+  {
+   "repo": "PrunaAI/P-Image-OSS",
+   "revision": "e6030847022639fea1ca0a52cf7f945ba5ae8d07",
+   "path": "LICENSE",
+   "size_bytes": 17604,
+   "sha256": "59b99642b95ea21630e311198ddbfffbfe05aadba0c2f5d884cbdf4efcc90f44",
+   "url": "https://huggingface.co/PrunaAI/P-Image-OSS/resolve/e6030847022639fea1ca0a52cf7f945ba5ae8d07/LICENSE"
+  },
+  {
+   "repo": "PrunaAI/P-Image-OSS",
+   "revision": "e6030847022639fea1ca0a52cf7f945ba5ae8d07",
+   "path": "LICENSE-APACHE",
+   "size_bytes": 11544,
+   "sha256": "bbedc3fda3305820b977265f01b8619d87570a6739de3a5582c3464840f1e57a",
+   "url": "https://huggingface.co/PrunaAI/P-Image-OSS/resolve/e6030847022639fea1ca0a52cf7f945ba5ae8d07/LICENSE-APACHE"
+  },
+  {
+   "repo": "PrunaAI/P-Image-OSS",
+   "revision": "e6030847022639fea1ca0a52cf7f945ba5ae8d07",
+   "path": "NOTICE",
+   "size_bytes": 699,
+   "sha256": "fee13d287f06102f160dcdc84a61a0dccc90c6b8c67228884873e30af89b91a9",
+   "url": "https://huggingface.co/PrunaAI/P-Image-OSS/resolve/e6030847022639fea1ca0a52cf7f945ba5ae8d07/NOTICE"
+  },
+  {
+   "repo": "PrunaAI/P-Image-OSS",
+   "revision": "e6030847022639fea1ca0a52cf7f945ba5ae8d07",
+   "path": "processor/chat_template.jinja",
+   "size_bytes": 5292,
+   "sha256": "3636d0f0bd6bef02654cdffdc447b79cb2cef8ab02cc75267345946291a489e4",
+   "url": "https://huggingface.co/PrunaAI/P-Image-OSS/resolve/e6030847022639fea1ca0a52cf7f945ba5ae8d07/processor/chat_template.jinja"
+  },
+  {
+   "repo": "PrunaAI/P-Image-OSS",
+   "revision": "e6030847022639fea1ca0a52cf7f945ba5ae8d07",
+   "path": "processor/processor_config.json",
+   "size_bytes": 1220,
+   "sha256": "bfbc24af59a3e73a9cd0653b8d4ae758dfaec4e3e6c15dfb1c6c8ee8d5683c85",
+   "url": "https://huggingface.co/PrunaAI/P-Image-OSS/resolve/e6030847022639fea1ca0a52cf7f945ba5ae8d07/processor/processor_config.json"
+  },
+  {
+   "repo": "PrunaAI/P-Image-OSS",
+   "revision": "e6030847022639fea1ca0a52cf7f945ba5ae8d07",
+   "path": "processor/tokenizer.json",
+   "size_bytes": 11422650,
+   "sha256": "be75606093db2094d7cd20f3c2f385c212750648bd6ea4fb2bf507a6a4c55506",
+   "url": "https://huggingface.co/PrunaAI/P-Image-OSS/resolve/e6030847022639fea1ca0a52cf7f945ba5ae8d07/processor/tokenizer.json"
+  },
+  {
+   "repo": "PrunaAI/P-Image-OSS",
+   "revision": "e6030847022639fea1ca0a52cf7f945ba5ae8d07",
+   "path": "processor/tokenizer_config.json",
+   "size_bytes": 734,
+   "sha256": "7ce86d685d3fb775073b9b1c0f576dd89b7943194c771dd2573cc10e5cae4a48",
+   "url": "https://huggingface.co/PrunaAI/P-Image-OSS/resolve/e6030847022639fea1ca0a52cf7f945ba5ae8d07/processor/tokenizer_config.json"
+  },
+  {
+   "repo": "PrunaAI/P-Image-OSS",
+   "revision": "e6030847022639fea1ca0a52cf7f945ba5ae8d07",
+   "path": "text_connector/config.json",
+   "size_bytes": 208,
+   "sha256": "049ee1fdd1075577e07430e89b8023940af070617569855a1934fd8f0288d356",
+   "url": "https://huggingface.co/PrunaAI/P-Image-OSS/resolve/e6030847022639fea1ca0a52cf7f945ba5ae8d07/text_connector/config.json"
+  },
+  {
+   "repo": "PrunaAI/P-Image-OSS",
+   "revision": "e6030847022639fea1ca0a52cf7f945ba5ae8d07",
+   "path": "text_connector/diffusion_pytorch_model.safetensors",
+   "size_bytes": 262308352,
+   "sha256": "4c4ad8cbf37db8a2da22cdd9905e566e259cf3477ea242f6aee1cf3fb695f070",
+   "url": "https://huggingface.co/PrunaAI/P-Image-OSS/resolve/e6030847022639fea1ca0a52cf7f945ba5ae8d07/text_connector/diffusion_pytorch_model.safetensors"
+  },
+  {
+   "repo": "PrunaAI/P-Image-OSS",
+   "revision": "e6030847022639fea1ca0a52cf7f945ba5ae8d07",
+   "path": "text_encoder/config.json",
+   "size_bytes": 1696,
+   "sha256": "fb960b026d9f0c2045f88388bf066936bbf3d814c20f7177b15bc639597f3b12",
+   "url": "https://huggingface.co/PrunaAI/P-Image-OSS/resolve/e6030847022639fea1ca0a52cf7f945ba5ae8d07/text_encoder/config.json"
+  },
+  {
+   "repo": "PrunaAI/P-Image-OSS",
+   "revision": "e6030847022639fea1ca0a52cf7f945ba5ae8d07",
+   "path": "text_encoder/generation_config.json",
+   "size_bytes": 242,
+   "sha256": "ed09b2ab1dc591582a43712420abff7e36efd7020132a02a2dd6957c817031e8",
+   "url": "https://huggingface.co/PrunaAI/P-Image-OSS/resolve/e6030847022639fea1ca0a52cf7f945ba5ae8d07/text_encoder/generation_config.json"
+  },
+  {
+   "repo": "PrunaAI/P-Image-OSS",
+   "revision": "e6030847022639fea1ca0a52cf7f945ba5ae8d07",
+   "path": "text_encoder/model-00001-of-00002.safetensors",
+   "size_bytes": 4990822120,
+   "sha256": "be8454bc80eb7b91da25273ab71e0f4a627cf1d5588e91da2e052297da8879cd",
+   "url": "https://huggingface.co/PrunaAI/P-Image-OSS/resolve/e6030847022639fea1ca0a52cf7f945ba5ae8d07/text_encoder/model-00001-of-00002.safetensors"
+  },
+  {
+   "repo": "PrunaAI/P-Image-OSS",
+   "revision": "e6030847022639fea1ca0a52cf7f945ba5ae8d07",
+   "path": "text_encoder/model-00002-of-00002.safetensors",
+   "size_bytes": 3884897208,
+   "sha256": "d3a4781fcec3eeaf8ba5adef647df3d21eed238dfc6be5e4aa96cf941cbe61b1",
+   "url": "https://huggingface.co/PrunaAI/P-Image-OSS/resolve/e6030847022639fea1ca0a52cf7f945ba5ae8d07/text_encoder/model-00002-of-00002.safetensors"
+  },
+  {
+   "repo": "PrunaAI/P-Image-OSS",
+   "revision": "e6030847022639fea1ca0a52cf7f945ba5ae8d07",
+   "path": "text_encoder/model.safetensors.index.json",
+   "size_bytes": 64778,
+   "sha256": "80b079b82833257f10da556e5d1a0351248ff6d11e4579debea9a0f489e77450",
+   "url": "https://huggingface.co/PrunaAI/P-Image-OSS/resolve/e6030847022639fea1ca0a52cf7f945ba5ae8d07/text_encoder/model.safetensors.index.json"
+  },
+  {
+   "repo": "PrunaAI/P-Image-OSS",
+   "revision": "e6030847022639fea1ca0a52cf7f945ba5ae8d07",
+   "path": "tokenizer/chat_template.jinja",
+   "size_bytes": 5292,
+   "sha256": "3636d0f0bd6bef02654cdffdc447b79cb2cef8ab02cc75267345946291a489e4",
+   "url": "https://huggingface.co/PrunaAI/P-Image-OSS/resolve/e6030847022639fea1ca0a52cf7f945ba5ae8d07/tokenizer/chat_template.jinja"
+  },
+  {
+   "repo": "PrunaAI/P-Image-OSS",
+   "revision": "e6030847022639fea1ca0a52cf7f945ba5ae8d07",
+   "path": "tokenizer/tokenizer.json",
+   "size_bytes": 11422650,
+   "sha256": "be75606093db2094d7cd20f3c2f385c212750648bd6ea4fb2bf507a6a4c55506",
+   "url": "https://huggingface.co/PrunaAI/P-Image-OSS/resolve/e6030847022639fea1ca0a52cf7f945ba5ae8d07/tokenizer/tokenizer.json"
+  },
+  {
+   "repo": "PrunaAI/P-Image-OSS",
+   "revision": "e6030847022639fea1ca0a52cf7f945ba5ae8d07",
+   "path": "tokenizer/tokenizer_config.json",
+   "size_bytes": 734,
+   "sha256": "7ce86d685d3fb775073b9b1c0f576dd89b7943194c771dd2573cc10e5cae4a48",
+   "url": "https://huggingface.co/PrunaAI/P-Image-OSS/resolve/e6030847022639fea1ca0a52cf7f945ba5ae8d07/tokenizer/tokenizer_config.json"
+  },
+  {
+   "repo": "PrunaAI/P-Image-OSS",
+   "revision": "e6030847022639fea1ca0a52cf7f945ba5ae8d07",
+   "path": "vae/config.json",
+   "size_bytes": 1971,
+   "sha256": "63d82611cd65279518d52b42b38eef80580cb7bac0c04b3afbba41b37d597ca7",
+   "url": "https://huggingface.co/PrunaAI/P-Image-OSS/resolve/e6030847022639fea1ca0a52cf7f945ba5ae8d07/vae/config.json"
+  },
+  {
+   "repo": "PrunaAI/P-Image-OSS",
+   "revision": "e6030847022639fea1ca0a52cf7f945ba5ae8d07",
+   "path": "vae/diffusion_pytorch_model.safetensors",
+   "size_bytes": 5559055392,
+   "sha256": "264964208bea153ca6366570b66d793c75b0fc64716fb6515a41b54e3dce6bf1",
+   "url": "https://huggingface.co/PrunaAI/P-Image-OSS/resolve/e6030847022639fea1ca0a52cf7f945ba5ae8d07/vae/diffusion_pytorch_model.safetensors"
+  },
+  {
+   "repo": "PrunaAI/P-Image-OSS-Comfy",
+   "revision": "177745a635feb2f0adf3db3693297cb63fea3dda",
+   "path": "loras/p-image-oss_lora_bf16.safetensors",
+   "size_bytes": 1956195360,
+   "sha256": "0e9013ae2873e3415dcb7bb59a9677293bdbdb6f663e138a79bb9bdced00ea61",
+   "url": "https://huggingface.co/PrunaAI/P-Image-OSS-Comfy/resolve/177745a635feb2f0adf3db3693297cb63fea3dda/loras/p-image-oss_lora_bf16.safetensors"
+  }
+ ],
+ "derived": [
+  {
+   "path": "P-Image-OSS-LoRA-PEFT/p-image-oss-lora-peft.safetensors",
+   "from": [
+    "P-Image-OSS-Comfy/loras/p-image-oss_lora_bf16.safetensors"
+   ],
+   "tool": "scripts/convert_p_image_lora.py --config <FL2VA DiT config.json>",
+   "size_bytes": 1383680389,
+   "sha256": "6a422fe6ed7fa188e1fa4b8024110e3d07d07189e6b1cb911a3f20ded594602e"
+  }
+ ],
+ "also_needed": "MiniMax-H3 FL2VA (model_index.json, video_vae, audio_vae config), its MLX INT8 DiT and, for speed, the W8A8 store: the engine's existing assets.",
+ "stores": [
+  {
+   "path": "P-Image-OSS-W8A8",
+   "optional": true,
+   "about": "W8A8 store with the P-Image-OSS LoRA merged (no run-time LoRA): 50 blocks + 2 token-refiner blocks, int8 codes and per-channel scales after a block-diagonal Hadamard rotation, from P-Image-OSS's own merged BF16 transformer",
+   "from": {
+    "repo": "PrunaAI/P-Image-OSS",
+    "revision": "e6030847022639fea1ca0a52cf7f945ba5ae8d07",
+    "path": "transformer"
+   },
+   "tool": "scripts/build_p_image_w8a8.py --device cpu (--source <dir> or --source-url https://huggingface.co/PrunaAI/P-Image-OSS/resolve/e6030847022639fea1ca0a52cf7f945ba5ae8d07/transformer)",
+   "files": 52,
+   "size_bytes": 20050998136,
+   "digest": "d673671ae7d3a1e288b95f83f17fe67b2dfcbe9984ba9614e709c60c85b4622e",
+   "digest_rule": "sha256 over the lines '<file> <sha256> <bytes>\\n' of every block/refiner entry of w8a8_manifest.json, sorted by file name; each file must also match its own sha256"
+  }
+ ]
+}
