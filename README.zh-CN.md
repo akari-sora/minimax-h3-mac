@@ -40,6 +40,7 @@ cd minimax-h3-mac
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+pip install -U huggingface_hub
 brew install ffmpeg
 ```
 
@@ -131,8 +132,8 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
 | 组别 | 开关 | 输出 | 测量 |
 |---|---|---|---|
 | **逐位一致的工程优化** | 更快的文本编码器流式加载、AdaLN 磁盘缓存、五个感知 LoRA 的融合 Metal 内核、W8A8 下一个 block 预取、所有 W8A8 投影共用一个 int8 GEMM tile、只加载 VAE 解码器并配合参数缓存、DiT 缓冲缓存 | 开与不开，mp4 和 WAV 都相同（md5），同一种子 | GEMM tile 在同一会话：94.3 → 91.5 秒（各 3 次）；其余是两步路径上各跑一次的 A/B（[开关表](docs/performance.zh-CN.md#各个开关)） |
-| **近似，对照同一个模型评判** | W8A8 DiT 权重（int8 权重与激活，经 Hadamard 旋转）、int8 视频 VAE 解码器、更紧的 VAE 解码 tile | 输出会变，但在[设定的阈值](docs/performance.zh-CN.md#质量如何评判)内：W8A8 DiT 对反量化 DiT，狐狸的锐度 1.00x、运动 1.01x；融合 int8 解码器对 bf16 的原始帧 PSNR 为 51.9 dB | int8 解码器是各跑一次的 A/B（[开关表](docs/performance.zh-CN.md#各个开关)）；W8A8 DiT 和 tile 没有单独计时 |
-| **需手动开启的采样改动** | 用 pDMD 2-NFE LoRA 代替 4 步 Turbo-v4 LoRA，两次前向的第一次在 448x256 草稿画布上，再加一步仅音频的去噪（`--audio-extra-steps 1 --audio-extra-context none`） | 同一种子下是另一段视频（见上图），用模型分数和肉眼评判：语音 DNSMOS OVRL 在种子 44 为 2.84（原版 2.85），种子 43 为 3.10（原版 2.62），不加音频步时为 2.36 / 2.33；SyncNet 测得的口型同步不变 | 音频步：+5.0 秒（一次）；两步采样没有和其他组分开计时 |
+| **近似，对照同一个模型评判** | W8A8 DiT 权重（int8 权重与激活，经 Hadamard 旋转）、int8 视频 VAE 解码器、更紧的 VAE 解码 tile | 输出会变，但在[设定的阈值](docs/performance.zh-CN.md#质量如何评判)内：W8A8 DiT 对反量化 DiT，狐狸的锐度 1.00x、运动 1.01x；融合 int8 解码器对 bf16 的原始帧 PSNR 为 51.9 dB；VAE 解码 tile 没有单独的数字 | int8 解码器是各跑一次的 A/B（[开关表](docs/performance.zh-CN.md#各个开关)）；W8A8 DiT 和 VAE 解码 tile 没有单独计时 |
+| **需手动开启的采样改动** | 用 pDMD 2-NFE LoRA 代替 4 步 Turbo-v4 LoRA，两次前向的第一次在 448x256 草稿画布上，再加一步仅音频的去噪（`--audio-extra-steps 1 --audio-extra-context none`） | 同一种子下是另一段视频（见上图），用模型分数（每个种子各一次）和肉眼评判：语音 DNSMOS OVRL 在种子 44 为 2.84（原版 2.85），种子 43 为 3.10（原版 2.62），不加音频步时为 2.36 / 2.33；SyncNet 偏移不变（-1 帧），口型同步没有变差 | 音频步：+5.0 秒（一次）；两步采样没有和其他组分开计时 |
 
 4.82x 在这三组之间怎么分（例如原版 4 步命令加上逐位一致的开关，对照原版命令）还没测，所以这里不给比例。
 

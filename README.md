@@ -43,6 +43,7 @@ cd minimax-h3-mac
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+pip install -U huggingface_hub
 brew install ffmpeg
 ```
 
@@ -145,8 +146,8 @@ By what they do to the output, they fall into three groups:
 | Group | Switches | Output | Measured |
 |---|---|---|---|
 | **Bit-identical engineering** | a faster text-encoder stream, an AdaLN disk cache, five LoRA-aware fused Metal kernels, W8A8 next-block prefetch, one int8 GEMM tile for every W8A8 projection, a decoder-only VAE load with a parameter cache, a DiT buffer cache | the same mp4 and WAV (md5) with and without each switch, same seed | the GEMM tile in the same session: 94.3 to 91.5 s (n=3); the others in one-run A/Bs on the two-step path ([switch table](docs/performance.en.md#the-switches)) |
-| **Approximations, judged against the same model** | W8A8 DiT weights (int8 weights and activations, Hadamard-rotated), an int8 video VAE decoder, tighter VAE decode tiles | changed within [set limits](docs/performance.en.md#how-quality-was-judged): the W8A8 DiT gives sharpness 1.00x and motion 1.01x on the fox against the dequantised DiT; the fused int8 decoder a raw-frame PSNR of 51.9 dB against bf16 | the int8 decoder in one-run A/Bs ([switch table](docs/performance.en.md#the-switches)); the W8A8 DiT and the tiles not timed alone |
-| **Opt-in sampling change** | the pDMD 2-NFE LoRA instead of the 4-step Turbo-v4 LoRA, the first of its two forwards on a 448x256 draft canvas, plus one audio-only step (`--audio-extra-steps 1 --audio-extra-context none`) | a different clip from the same seed (above), judged by model scores and by eye: speech DNSMOS OVRL 2.84 against 2.85 for stock at seed 44 and 3.10 against 2.62 at seed 43 (2.36 / 2.33 without the audio step); lip sync by SyncNet unchanged | the audio step: +5.0 s (one run); the two-step sampling not timed apart from the other groups |
+| **Approximations, judged against the same model** | W8A8 DiT weights (int8 weights and activations, Hadamard-rotated), an int8 video VAE decoder, tighter VAE decode tiles | changed within [set limits](docs/performance.en.md#how-quality-was-judged): the W8A8 DiT gives sharpness 1.00x and motion 1.01x on the fox against the dequantised DiT; the fused int8 decoder a raw-frame PSNR of 51.9 dB against bf16; no separate figure for the tiles | the int8 decoder in one-run A/Bs ([switch table](docs/performance.en.md#the-switches)); the W8A8 DiT and the VAE decode tiles not timed alone |
+| **Opt-in sampling change** | the pDMD 2-NFE LoRA instead of the 4-step Turbo-v4 LoRA, the first of its two forwards on a 448x256 draft canvas, plus one audio-only step (`--audio-extra-steps 1 --audio-extra-context none`) | a different clip from the same seed (above), judged by model scores (one run per seed) and by eye: speech DNSMOS OVRL 2.84 against 2.85 for stock at seed 44 and 3.10 against 2.62 at seed 43 (2.36 / 2.33 without the audio step); SyncNet offset unchanged (-1 frame), so lip sync is not worse | the audio step: +5.0 s (one run); the two-step sampling not timed apart from the other groups |
 
 How the 4.82x divides between the groups (for example, the stock 4-step command plus the bit-identical switches,
 against stock) has not been measured yet, so no share is given here.
