@@ -1,0 +1,42 @@
+[首页](../README.zh-CN.md) / [入门](../README.zh-CN.md#任务) / 安装 · [English](install.md) · [繁體中文](install.zh-TW.md) · 简体中文
+
+# 安装
+
+本页命令都在仓库根目录运行。
+
+在 24GB 内存的 Apple Silicon Mac 上生成 README 最上面那段狐狸视频。需要 Python 3.12，以及用来安装 ffmpeg 的
+[Homebrew](https://brew.sh)。权重受 [MiniMax-H3 许可](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)约束，
+下载前请先阅读。`hf auth login` 可以省略，登录后就不受匿名下载的速率限制。三个下载合计约 117 GB，其中 67 GB 是用来构建
+4-bit 版本的 BF16 文本编码器；你自己构建的两个权重另外占空间。
+
+**安装**
+
+```bash
+git clone -b mac-m6 https://github.com/akari-sora/minimax-h3-mac.git
+cd minimax-h3-mac
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+pip install -U huggingface_hub
+brew install ffmpeg
+```
+
+**权重**：从官方来源下载固定版本（本仓库不镜像任何权重），再在你的 Mac 上构建一次 4-bit 文本编码器和 W8A8 DiT 权重：
+
+```bash
+hf download MiniMaxAI/MiniMax-H3 --revision 12253298adb81e36757eabebb81d2ba1c0cc70cc \
+  --include "FL2VA/*" --exclude "FL2VA/transformer/*" --local-dir models/MiniMax-H3
+hf download water1234/MiniMax-H3-MLX-Argus-Calibrated-INT8 \
+  --revision 70505b09c80e298e684d798d8e0f946937dcfad4 \
+  --local-dir models/MiniMax-H3-MLX-Argus-Calibrated-INT8
+hf download pdmd2026/pdmd_2NFE_lora lora_model_0.safetensors \
+  --revision 3bc1bf125da77483a5d7819dae6b745b0404dadf --local-dir models/pdmd_2NFE_lora
+python scripts/quantize_text_encoder.py --source models/MiniMax-H3/FL2VA/text_encoder \
+  --output models/MiniMax-H3-MLX-TextEncoder-4bit --bits 4 --group-size 64 --num-layers 50
+python scripts/convert_int8_w8a8.py --transformer models/MiniMax-H3-MLX-Argus-Calibrated-INT8 \
+  --out models/H3-W8A8-hadamard
+```
+
+---
+
+← 上一步：[选择 Mac](start.zh-CN.md) · 下一步：[第一个视频](first-video.zh-CN.md) → · [排错](troubleshooting.zh-CN.md)

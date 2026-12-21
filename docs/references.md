@@ -1,0 +1,46 @@
+[Home](../README.md) / [Video modes](../README.md#tasks) / References and extend · English · [繁體中文](references.zh-TW.md) · [简体中文](references.zh-CN.md)
+
+# References and extending a clip (Ref2VA)
+
+Commands on this page run from the repository root.
+
+Reference mode (Ref2VA) runs MiniMax's own BF16 Ref2VA DiT (`Ref2VA/transformer` of MiniMaxAI/MiniMax-H3, 66 GB),
+streamed block by block, with reference pictures (`--ref-image`), a reference voice (`--ref-audio`) or a reference
+video, and it can continue a clip (`--context-video`). Its text encoder, VAEs, tokenizer and processor are the FL2VA
+ones, so `--checkpoint` stays the FL2VA folder. The default turbo adapter is Comfy-Org's Ref2V Turbo 4-step v0.1.
+
+> **Known issue: Ref2VA video can drift sideways with the default v0.1 adapter.** In a 480×864 test with the same
+> picture, prompt and seed, horizontal displacement was −182 px with Comfy-Org v0.1 and −0.2 px with LightX2V v1.0
+> 768p (one clip per adapter). Reference inputs, extensions and recording-driven video share this path. v0.1 stays
+> the default. v1.0 is optional and has limits of its own: in our checks it fell short on sharpness in some clips,
+> and in two separate 864×480 development runs (seeds 11 and 12) that asked for quiet room tone, Whisper detected
+> possible speech. To try it, follow the [v1.0 instructions](audio-jobs.md#ref2va-the-v10-768p-adapter) and check the picture and the soundtrack.
+> The published agent skill uses v0.1 too, and voice lines, which are sound only, use v0.1.
+
+## Minimal commands
+
+```bash
+python scripts/convert_comfy_lora_to_mlx.py \
+  --source loras/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors \
+  --config models/MiniMax-H3/Ref2VA/transformer/config.json \
+  --output-dir models/MiniMax-H3-Ref2V-Turbo-4step-v0.1-MLX --source-repo Comfy-Org/MiniMax-H3
+
+python scripts/generate.py "$PROMPT_WITH_<Picture 1>_AND_<Audio 1>" \
+  --checkpoint models/MiniMax-H3/FL2VA --transformer models/MiniMax-H3/Ref2VA/transformer \
+  --text-encoder models/MiniMax-H3-MLX-TextEncoder-4bit --vision-encoder models/MiniMax-H3/FL2VA/text_encoder \
+  --turbo-lora models/MiniMax-H3-Ref2V-Turbo-4step-v0.1-MLX --steps 5 \
+  --low-memory --stream-blocks --memory-pressure-guard --video-vae-dtype bfloat16 \
+  --ref-image person.jpg --ref-audio voice.wav --resolution 480x864 --duration 5 --output out.mp4
+
+# continue out.mp4: its last 22 frames and last second of sound are pinned at the head, then cut off again
+python scripts/generate.py "$PROMPT" ... --ref-image person.jpg --ref-image out_last_frame.png \
+  --context-video out.mp4 --context-frames 22 --context-audio-frames 24 --output next.mp4
+```
+
+On the 24 GB M6 at 480x864, 5 s, `--steps 5` (4 NFE): one picture took 560 s, a picture plus a reference voice 536 s
+and a continuation 769-771 s. Every run, the weights, reference videos and each fix: [docs/apple-m6-24gb.md](apple-m6-24gb.md#ref2va-reference-pictures-videos-and-audio-and-continuing-a-clip).
+Recording-driven clips use the same path: [Lip-sync](lip-sync.md).
+
+---
+
+← Prev: [Keyframes](keyframes.md) · Next: [Voice lines](voice.md) → · [Troubleshooting](troubleshooting.md)

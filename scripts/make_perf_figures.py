@@ -26,14 +26,14 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "docs" / "data" / "m6-fast-path.json"
 NEW_JOBS = ROOT / "docs" / "data" / "new-job-types.json"
 IMG = ROOT / "docs" / "img"
-DOCS = [
+DOCS = [  # pages --fill scans for {{...}} placeholders: the READMEs, the performance entry pages and the task pages
     "README.md",
     "README.zh-TW.md",
     "README.zh-CN.md",
     "docs/performance.en.md",
     "docs/performance.zh-TW.md",
     "docs/performance.zh-CN.md",
-]
+] + [f"docs/{page}{suffix}.md" for page in ("bench-method", "optimizations", "quality") for suffix in ("", ".zh-TW", ".zh-CN")]
 
 # Reference palette, light card on every theme: text inks, hairlines, categorical slots in fixed order.
 INK = "#191919"
@@ -263,7 +263,7 @@ def chart_walltime(data: dict) -> str:
     svg.text(
         24,
         height - 14,
-        "Fast path as the skill runs it = the first claim's preset + --dit-cache-mb 6144, --video-vae-w8a8 fused, --w8a8-tile. "
+        "Full fast settings = the first claim's preset + --dit-cache-mb 6144, --video-vae-w8a8 fused, --w8a8-tile. "
         "Data: docs/data/m6-fast-path.json.",
         "s",
     )

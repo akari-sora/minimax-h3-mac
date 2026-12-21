@@ -1,4 +1,8 @@
+[Home](../README.md) / [Images](../README.md#tasks) / P-Image-OSS: technical notes · English only
+
 # P-Image-OSS on Apple Silicon: text-to-image and picture editing
+
+Dates on this page are Taipei time (UTC+8).
 
 `python -m minimax_h3_mlx.image_cli` (or `scripts/generate_image.py`) runs
 [PrunaAI/P-Image-OSS](https://huggingface.co/PrunaAI/P-Image-OSS) with this engine: text to image, and editing

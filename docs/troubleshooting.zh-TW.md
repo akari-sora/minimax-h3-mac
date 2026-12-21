@@ -1,0 +1,43 @@
+[首頁](../README.zh-TW.md) / [說明](../README.zh-TW.md#任務) / 排錯 · [English](troubleshooting.md) · 繁體中文 · [简体中文](troubleshooting.zh-CN.md)
+
+# 排錯與常見問題
+
+## 常見問題
+
+**快只是因為步數少嗎？** 不只。一部分來自需主動開啟的兩步取樣；一部分來自工程改進，輸出位元完全相同（md5 相同），或在量測過的
+門檻內改變。見 [4.82x 從哪裡來](optimizations.zh-TW.md#482x-從哪裡來)；4.82x 在它們之間怎麼分還沒量測。兩步取樣的影片用 DNSMOS（語音品質）、
+SyncNet（唇形同步）、Whisper 語音辨識（說出的字）檢查，並以肉眼對照同一 seed 的原始設定影片，就像[測速與方法](bench-method.zh-TW.md#新增在-24gb-apple-m6-上快-48x快速路徑需主動開啟)裡的並排比較。
+
+**為什麼用 dense attention，不用 SolAttn？** [其他 Mac 移植表](bench-method.zh-TW.md#其他-mac-移植)裡的兩個 ComfyUI 移植用的是 SolAttn。這個 fork 到目前為止保留精確的 dense
+attention，這樣每個工程開關都能用 md5 對照不開它的輸出。這裡的實測均用 dense attention，未計入 int8 或 sparse attention 的實驗結果。
+
+**M1-M4 能跑嗎？** MLX 在所有 Apple Silicon Mac 上都能跑，所以快速路徑在 24GB 以上的 M1-M4 Mac 上應該可以，但我們還沒在那些
+機器上測過（上游的滿精度與 INT8 路線是在 24GB 的 M4 Pro 上量測的）。如果你試了，請[回報你的時間](https://github.com/akari-sora/minimax-h3-mac/issues/new?template=timing-report.yml)。
+
+**這是怎麼開發和驗證的？** 用 AI 程式代理開發，就像上游主要由 Argus agent 打造。檢查方法是固定的：4.82x（24GB M6）來自同一工作階段的
+對照（原始指令與快速路徑交錯執行，各 3 次）；每個稱為位元相同的開關都要過 md5 關卡（開與不開，mp4 與 WAV 相同）；
+音訊與唇形同步用 DNSMOS、SyncNet 與 Whisper 評分；每次推送前，由另一個沒有寫這次改動的驗證代理（verifier agent）檢查差異和
+其中的說法。只跑一次的數字（例如逐一開關的 A/B）都會註明。
+
+## 常見問題
+
+- **`hf download` 先說 "Ignoring `--include` since filenames have been explicitly set"，再出現 "File not found in
+  repository"**：一個 `--include` 後面接了好幾個模式，`hf` 1.x 把多出來的模式當成檔名。改用一個 `--include` 加一個
+  `--exclude`，像[安裝](install.zh-TW.md)裡那樣；加 `--dry-run` 可以先看會下載哪些檔案。
+- **`w8a8_manifest.json not found; run scripts/convert_int8_w8a8.py first`**：還沒建構 W8A8 權重檔。執行
+  [安裝](install.zh-TW.md)的最後一條指令。
+- **找不到 ffmpeg**：用 `brew install ffmpeg` 安裝，或用 `--ffmpeg /path/to/ffmpeg` 或 `MINIMAX_H3_FFMPEG` 指定。
+- **第一次執行比較慢**：用某個預設組合的第一次執行會在 `cache/` 建立 AdaLN 與 VAE 快取，多花約 5 秒。
+- **記憶體吃緊**：快速路徑在 24GB 的 M6 上峰值約 10 GB；不加 `--dit-cache-mb 6144` 是 6.1 GB，約慢 4 秒
+  （一次執行；[第一支影片](first-video.zh-TW.md)）。
+- **快速路徑的影片和原始設定不一樣**：這是正常的。兩步取樣器在同一個 seed 下會產生另一段影片（[最佳化](optimizations.zh-TW.md)）。
+- **參考模式的主角往旁邊漂**：這是預設 v0.1 轉接器的已知問題（[參考素材與延伸](references.zh-TW.md)）。
+
+## 回報
+
+- [回報錯誤](https://github.com/akari-sora/minimax-h3-mac/issues/new?template=bug-report.yml)：在哪一步失敗、你的 Mac、版本、縮短個人路徑後的指令，以及實際發生的狀況。
+- [回報你的時間](https://github.com/akari-sora/minimax-h3-mac/issues/new?template=timing-report.yml)：晶片、記憶體、指令與每次執行的時間。
+
+---
+
+← 上一步：[轉換工具](conversion.zh-TW.md) · 下一步：[致謝與授權](credits.zh-TW.md) →

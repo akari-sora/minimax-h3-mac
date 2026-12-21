@@ -388,7 +388,7 @@
   },
   "same_session": {
     "date": "2026-12-21",
-    "about": "Same-session control: the stock command and the fast path as the skill runs it, interleaved, n=3 each, fox prompt, seed 43, 864x480 5 s, M6 24 GB, profiler on in both arms as in production, /usr/bin/time real of the engine command. Every repeat of an arm gave the same mp4 and wav (md5).",
+    "about": "Same-session control: the stock command and the fast path with the full fast settings, interleaved, n=3 each, fox prompt, seed 43, 864x480 5 s, M6 24 GB, profiler on in both arms as in production, /usr/bin/time real of the engine command. Every repeat of an arm gave the same mp4 and wav (md5).",
     "fast_path_command": "the 2026-12-20 preset plus --dit-cache-mb 6144, --video-vae-w8a8 fused and --w8a8-tile 128/64/4/2, on an engine with the --w8a8-prefetch overlap fix",
     "rows": [
       {
@@ -422,7 +422,7 @@
       },
       {
         "id": "fast_tile",
-        "short": "Fast path as the skill runs it",
+        "short": "Fast path, full fast settings",
         "sub": "+ --w8a8-tile 128/64/4/2",
         "runs_s": [
           91.38,

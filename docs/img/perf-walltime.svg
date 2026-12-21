@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="900" height="624" viewBox="0 0 900 624" role="img" aria-labelledby="t d">
 <title id="t">MiniMax H3 wall clock on a 24 GB Apple M6: stock vs fast path</title>
-<desc id="d">2026-12-21 Stock: 441.3 s; 2026-12-21 Fast path, default GEMM tiles: 94.3 s; 2026-12-21 Fast path as the skill runs it: 91.5 s; 2026-12-20 fox Stock: 443.1 s; 2026-12-20 fox Earlier fast path: 144.3 s; 2026-12-20 fox Fast path: 113.2 s; 2026-12-20 speech Stock: 443.9 s; 2026-12-20 speech Earlier fast path: 144.8 s; 2026-12-20 speech Fast path: 113.0 s</desc>
+<desc id="d">2026-12-21 Stock: 441.3 s; 2026-12-21 Fast path, default GEMM tiles: 94.3 s; 2026-12-21 Fast path, full fast settings: 91.5 s; 2026-12-20 fox Stock: 443.1 s; 2026-12-20 fox Earlier fast path: 144.3 s; 2026-12-20 fox Fast path: 113.2 s; 2026-12-20 speech Stock: 443.9 s; 2026-12-20 speech Earlier fast path: 144.8 s; 2026-12-20 speech Fast path: 113.0 s</desc>
 <style>text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;fill:#191919}.s{fill:#666666;font-size:12px}.l{font-size:13px}.v{font-size:12px}.h{font-size:13px;font-weight:600}.in{font-size:12px;fill:#ffffff}.t{font-size:18px;font-weight:600}.g{font-size:12px;font-weight:600;fill:#666666}</style>
 <rect width="900" height="624" rx="10" fill="#ffffff"/>
 <text x="300.0" y="574.0" class="s" text-anchor="middle">0</text>
@@ -31,7 +31,7 @@
 <path d="M300.0,187.0h69.6a4.0,4.0 0 0 1 4.0,4.0v10.0a4.0,4.0 0 0 1 -4.0,4.0h-69.6z" fill="#257de0"/>
 <text x="381.6" y="200.0" class="v">94.3 s  (median of 3)</text>
 <text x="876.0" y="200.0" class="h" text-anchor="end">4.68x</text>
-<text x="24.0" y="235.0" class="l">Fast path as the skill runs it</text>
+<text x="24.0" y="235.0" class="l">Fast path, full fast settings</text>
 <text x="24.0" y="249.0" class="s">+ --w8a8-tile 128/64/4/2</text>
 <path d="M300.0,227.0h67.3a4.0,4.0 0 0 1 4.0,4.0v10.0a4.0,4.0 0 0 1 -4.0,4.0h-67.3z" fill="#257de0"/>
 <text x="379.3" y="240.0" class="v">91.5 s  (median of 3)</text>
@@ -68,5 +68,5 @@
 <path d="M300.0,527.0h84.2a4.0,4.0 0 0 1 4.0,4.0v10.0a4.0,4.0 0 0 1 -4.0,4.0h-84.2z" fill="#257de0"/>
 <text x="396.2" y="540.0" class="v">113.0 s  (median of 3)</text>
 <text x="876.0" y="540.0" class="h" text-anchor="end">3.93x</text>
-<text x="24.0" y="610.0" class="s">Fast path as the skill runs it = the first claim's preset + --dit-cache-mb 6144, --video-vae-w8a8 fused, --w8a8-tile. Data: docs/data/m6-fast-path.json.</text>
+<text x="24.0" y="610.0" class="s">Full fast settings = the first claim's preset + --dit-cache-mb 6144, --video-vae-w8a8 fused, --w8a8-tile. Data: docs/data/m6-fast-path.json.</text>
 </svg>

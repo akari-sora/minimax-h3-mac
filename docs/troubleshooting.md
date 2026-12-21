@@ -1,0 +1,52 @@
+[Home](../README.md) / [Help](../README.md#tasks) / Troubleshooting · English · [繁體中文](troubleshooting.zh-TW.md) · [简体中文](troubleshooting.zh-CN.md)
+
+# Troubleshooting and FAQ
+
+## FAQ
+
+**Is it faster only because of fewer steps?** Not only. Part of the speed is the opt-in two-step sampling; part is
+engineering that keeps the output bit-identical (same md5) or changes it within measured limits. See
+[Where the 4.82x comes from](optimizations.md#where-the-482x-comes-from); how the 4.82x divides between them has not been measured
+yet. The two-step clips are checked with DNSMOS (speech quality), SyncNet (lip sync), Whisper speech recognition (the
+spoken words) and by eye against the stock clip of the same seed, as in the [side-by-side](bench-method.md#new-48x-faster-on-a-24-gb-apple-m6-fast-path-opt-in).
+
+**Why dense attention, not SolAttn?** SolAttn is what the two ComfyUI ports in the [table of other ports](bench-method.md#other-mac-ports-of-minimax-h3) use. This fork has kept
+exact dense attention so far, so that every engineering switch can be checked by md5 against the output without it.
+The benchmarks here use dense attention throughout. Experiments with int8 and sparse attention are outside these results.
+
+**Does it run on M1-M4?** MLX runs on any Apple Silicon Mac, so the fast path should work on an M1-M4 Mac with 24 GB
+or more, but we have not tested it there (upstream measured its full-precision and INT8 routes on a 24 GB M4 Pro).
+If you try it, please [send your times](https://github.com/akari-sora/minimax-h3-mac/issues/new?template=timing-report.yml).
+
+**How is this developed and verified?** With AI coding agents, as upstream was built largely by the Argus agent. The
+checks are fixed: the 4.82x (24 GB M6) comes from a same-session control (stock and fast path interleaved, n=3 each);
+every switch called bit-identical passes an md5 gate (the same mp4 and WAV with and without it); audio and lip sync are
+scored with DNSMOS, SyncNet and Whisper; and before each push a separate verifier agent, not the one that wrote the
+change, checks the diff and its claims. Single-run figures, such as the per-switch A/B, are labelled as such.
+
+## Common problems
+
+- **`hf download` says "Ignoring `--include` since filenames have been explicitly set", then "File not found in
+  repository":** several patterns followed one `--include`, and `hf` 1.x read the extra patterns as file names. Use
+  one `--include` and one `--exclude`, as on [Install](install.md); `--dry-run` shows what would be downloaded.
+- **`w8a8_manifest.json not found; run scripts/convert_int8_w8a8.py first`:** the W8A8 store has not been built yet.
+  Run the last command on [Install](install.md).
+- **ffmpeg is not found:** install it with `brew install ffmpeg`, or point the engine at one with
+  `--ffmpeg /path/to/ffmpeg` or `MINIMAX_H3_FFMPEG`.
+- **The first run is slower:** the first run with a preset builds the AdaLN and VAE caches in `cache/`, about 5 s more.
+- **Memory is tight:** the fast path peaks at about 10 GB on the 24 GB M6; without `--dit-cache-mb 6144` it is
+  6.1 GB and about 4 s slower in one run ([First video](first-video.md)).
+- **The fast clip differs from the stock clip:** expected. The two-step sampler makes a different clip from the same
+  seed ([Optimizations](optimizations.md)).
+- **A reference-mode subject drifts sideways:** a known issue of the default v0.1 adapter
+  ([References and extend](references.md)).
+
+## Report
+
+- [Report a bug](https://github.com/akari-sora/minimax-h3-mac/issues/new?template=bug-report.yml): where it failed, your Mac, the versions, the command with personal paths
+  shortened, and what happened.
+- [Send your times](https://github.com/akari-sora/minimax-h3-mac/issues/new?template=timing-report.yml): chip, memory, the command and every run's time.
+
+---
+
+← Prev: [Conversion tools](conversion.md) · Next: [Credits and licence](credits.md) →

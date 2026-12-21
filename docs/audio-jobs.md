@@ -1,3 +1,5 @@
+[Home](../README.md) / [Voice and lip-sync](../README.md#tasks) / Voice lines and lip-sync: technical notes · English only
+
 # Voice lines and recording-driven clips
 
 Two kinds of job that the stock command line cannot express, and what makes them fast:
@@ -233,6 +235,10 @@ in all 106 frames checked). Drift persisted with v0.1 when we changed to BF16, v
 picture size, tried a 544x960 canvas or mirrored the picture. One clip per arm. Reference pictures, voice and video, extend
 and recording-driven clips all run this path; voice lines are sound only and keep v0.1.
 
+v0.1 stays the default. v1.0 is optional and has limits of its own: in our checks it fell short on sharpness in some
+clips, and in two separate 864x480 development runs (seeds 11 and 12) that asked for quiet room tone, Whisper
+detected possible speech with v1.0. If you try it, check the picture and the soundtrack.
+
 Start with a working Ref2VA setup. The fox quickstart downloads FL2VA only. The first command below supplies
 the config needed for conversion. Running a video also requires the Ref2VA weights.
 
@@ -259,8 +265,8 @@ The single comparison above does not establish quality across other prompts, see
 
 ## Known limitations
 
-- **Ref2VA video made with the v0.1 Ref2V Turbo adapter can shift the subject sideways.** Try the v1.0
-  768p adapter: [Ref2VA: the v1.0 768p adapter](#ref2va-the-v10-768p-adapter).
+- **Ref2VA video made with the default v0.1 Ref2V Turbo adapter can shift the subject sideways.** The v1.0 768p
+  adapter is an option with limits of its own: [Ref2VA: the v1.0 768p adapter](#ref2va-the-v10-768p-adapter).
 - **A voice line given much more time than its text needs fills the gap with invented speech.** A 47-character,
   three-speaker line at 15 s (the time its text needs is 11.6 s): an extra garbled phrase in 2 of 3 seeds with an
   English third voice, and garbled speech before the line in 3 of 3 with a Mandarin one; at 11.6 s, 0 of 3 (CER 0,

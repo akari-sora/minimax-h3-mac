@@ -1,4 +1,8 @@
+[Home](../README.md) / [Benchmarks](../README.md#tasks) / Fox benchmark on two Macs · English only
+
 # The fox benchmark on two Macs
+
+Dates on this page are Taipei time (UTC+8).
 
 How long does one local text-to-video request take, including stereo audio? Both Macs used the same
 [fox prompt](../examples/int8-turbo-768x448/prompt.txt), seed 43 and 864×480 canvas. A 5 s request produces
@@ -31,7 +35,7 @@ whole recipe. It does not isolate the kernels or establish equivalent quality.
 | [M5 Ultra data and flags](data/m5-ultra-fox.json) | 147.36, 149.84, 148.88 | 25.11, 25.10, 25.06 |
 
 - **M6**, 2026-12-21, macOS 27.3, MLX 0.32.0. Use the `same_session` rows `stock` and `fast_tile`.
-  The MP4 and WAV hashes matched across repeats of each command. See the [M6 controls](performance.en.md#same-session-control-2026-12-21).
+  The MP4 and WAV hashes matched across repeats of each command. See the [M6 controls](bench-method.md#same-session-control-2026-12-21).
 - **M5 Ultra**, 2026-12-22, macOS 27.2.1, MLX 0.32.0, Python 3.12.16. Public engine
   [`0eebdad`](https://github.com/akari-sora/minimax-h3-mac/tree/0eebdade747f8c5eb6a2576ecf93d210a689494d) with existing local weights.
   One warm-up per arm, then stock, fast, fast, stock, stock, fast. Within each arm all MP4 and WAV SHA-256
@@ -42,7 +46,7 @@ whole recipe. It does not isolate the kernels or establish equivalent quality.
 ## Reproduce the M5 Ultra commands
 
 Review the [model licence](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE) first.
-Follow the [fast-path quickstart](../README.md#quickstart-the-fast-path) through the one-time store builds.
+Follow the [fast-path quickstart](install.md) through the one-time store builds.
 For the stock arm, also download the native Turbo-v4 adapter. From the repository root run
 
 ```bash

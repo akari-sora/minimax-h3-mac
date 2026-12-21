@@ -1,0 +1,44 @@
+[Home](../README.md) / [Get started](../README.md#tasks) / Install · English · [繁體中文](install.zh-TW.md) · [简体中文](install.zh-CN.md)
+
+# Install
+
+Commands on this page run from the repository root.
+
+The fox clip at the top of the README, on an Apple Silicon Mac with 24 GB of memory. You need Python 3.12 and [Homebrew](https://brew.sh)
+for ffmpeg. The weights are under the [MiniMax-H3 License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE):
+read it before downloading. `hf auth login` is optional; it lifts the rate limit on anonymous downloads. The three
+downloads come to about 117 GB, 67 GB of it the BF16 text encoder that the 4-bit one is built from; the two stores you
+build add to that.
+
+**Install**
+
+```bash
+git clone -b mac-m6 https://github.com/akari-sora/minimax-h3-mac.git
+cd minimax-h3-mac
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+pip install -U huggingface_hub
+brew install ffmpeg
+```
+
+**Weights** from their official sources at pinned revisions (this repository mirrors none), then the 4-bit text
+encoder and the W8A8 DiT store, built once on your Mac:
+
+```bash
+hf download MiniMaxAI/MiniMax-H3 --revision 12253298adb81e36757eabebb81d2ba1c0cc70cc \
+  --include "FL2VA/*" --exclude "FL2VA/transformer/*" --local-dir models/MiniMax-H3
+hf download water1234/MiniMax-H3-MLX-Argus-Calibrated-INT8 \
+  --revision 70505b09c80e298e684d798d8e0f946937dcfad4 \
+  --local-dir models/MiniMax-H3-MLX-Argus-Calibrated-INT8
+hf download pdmd2026/pdmd_2NFE_lora lora_model_0.safetensors \
+  --revision 3bc1bf125da77483a5d7819dae6b745b0404dadf --local-dir models/pdmd_2NFE_lora
+python scripts/quantize_text_encoder.py --source models/MiniMax-H3/FL2VA/text_encoder \
+  --output models/MiniMax-H3-MLX-TextEncoder-4bit --bits 4 --group-size 64 --num-layers 50
+python scripts/convert_int8_w8a8.py --transformer models/MiniMax-H3-MLX-Argus-Calibrated-INT8 \
+  --out models/H3-W8A8-hadamard
+```
+
+---
+
+← Prev: [Choose a Mac](start.md) · Next: [First video](first-video.md) → · [Troubleshooting](troubleshooting.md)

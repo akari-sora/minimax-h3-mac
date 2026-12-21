@@ -1,0 +1,157 @@
+[Home](../README.md) / [Benchmarks](../README.md#tasks) / Optimizations · English · [繁體中文](optimizations.zh-TW.md) · [简体中文](optimizations.zh-CN.md)
+
+# Optimizations: where the speed comes from
+
+Commands on this page run from the repository root.
+
+### Where the 4.82x comes from
+
+In the same-session control on the 24 GB M6, the stock command took 441.3 s, the fast path 94.3 s with default GEMM tiles and 91.5 s
+with `--w8a8-tile 128/64/4/2` (n=3 each, interleaved). Every item below is a command-line switch and off by default.
+By what they do to the output, they fall into three groups:
+
+| Group | Switches | Output | Measured |
+|---|---|---|---|
+| **Bit-identical engineering** | a faster text-encoder stream, an AdaLN disk cache, five LoRA-aware fused Metal kernels, the scheduling of the W8A8 path (next-block prefetch, one int8 GEMM tile for every projection; the W8A8 weights themselves are in the next row), a decoder-only VAE load with a parameter cache, a DiT buffer cache | the same mp4 and WAV (md5) with and without each switch, same seed | the GEMM tile in the same session: 94.3 to 91.5 s (n=3); the others in one-run A/Bs on the two-step path ([switch table](optimizations.md#the-switches)) |
+| **Approximations, judged against the same model** | W8A8 DiT weights (int8 weights and activations, Hadamard-rotated), an int8 video VAE decoder, tighter VAE decode tiles | changed within [set limits](quality.md#how-quality-was-judged): the W8A8 DiT gives sharpness 1.00x and motion 1.01x on the fox against the dequantised DiT; the fused int8 decoder a raw-frame PSNR of 51.9 dB against bf16; no separate figure for the tiles | the int8 decoder in one-run A/Bs ([switch table](optimizations.md#the-switches)); the W8A8 DiT and the VAE decode tiles not timed alone |
+| **Opt-in sampling change** | the pDMD 2-NFE LoRA instead of the 4-step Turbo-v4 LoRA, the first of its two forwards on a 448x256 draft canvas, plus one audio-only step (`--audio-extra-steps 1 --audio-extra-context none`) | a different clip from the same seed (above), judged by model scores (one run per seed) and by eye: speech DNSMOS OVRL 2.84 against 2.85 for stock at seed 44 and 3.10 against 2.62 at seed 43 (2.36 / 2.33 without the audio step); SyncNet offset unchanged (-1 frame), so lip sync is not worse | the audio step: +5.0 s (one run); the two-step sampling not timed apart from the other groups |
+
+How the 4.82x divides between the groups (for example, the stock 4-step command plus the bit-identical switches,
+against stock) has not been measured yet, so no share is given here.
+
+![Audio quality: DNSMOS SIG and OVRL](img/perf-audio.svg)
+
+The full preset command, the weights (official links only), the per-switch A/B, the stage breakdown, the quality
+method and the limits are in **[docs/performance.en.md](performance.en.md)**. All of it was measured on one
+device with one seed for timing; the stock path is unchanged.
+
+## What the fast path is
+
+The fast path has three layers:
+
+1. **Two-step pDMD sampling.** The pDMD 2-NFE LoRA replaces the Turbo-v4 LoRA. It needs two DiT forwards instead of
+   four. The first forward runs on a small 448x256 canvas, which is then upsampled to full size. The DiT uses W8A8
+   weights (int8 weights and activations, Hadamard-rotated).
+2. **An extra audio-only step.** For about 5 s, it brings two-step speech up to the stock level (on par at seed 44,
+   above at seed 43).
+3. **Bit-identical speedups and an int8 VAE decoder.** The speedups produce md5-identical output. The int8 decoder
+   has a PSNR of 41.3 dB against the bf16 decoder.
+
+| Configuration | Fox | Speech | Peak memory |
+|---|---:|---:|---:|
+| Stock: Turbo-v4 LoRA, 4 NFE, INT8 DiT (earlier session) | 442.5 s | 443.2 s | 8.3 GB |
+| Earlier fast path: pDMD 2 NFE + W8A8 + 448x256 draft + tight VAE tiles | 144.3 s | 144.8 s | 8.2-8.4 GB |
+| Fast path: the row above + all switches + audio-only step (warm caches) | 113.30, 113.24, 113.22 s | 112.82, 113.02, 113.12 s | 6.1 GB |
+| Fast path, cold first run (builds the AdaLN and VAE parameter caches once) | about 118.3 s (3.74x) | about 118.3 s (3.75x) | 6.1 GB |
+| Stock, unprofiled check, n=1 | 429.17 s | | |
+| Fast path, unprofiled check, n=1 | 114.36 s (3.75x) | | |
+| Stock runs interleaved with the fast path (claim control) | 445.65, 443.10, 442.94 s | 448.13, 443.13, 443.90 s | 7.9-8.5 GB |
+
+The claim compares the fast path with stock runs interleaved with it in the same session: n = 3 per
+prompt, median shown in the summary. Per pair, the speedup ranged from 3.91x to 3.93x (fox) and 3.92x to 3.97x
+(speech); the slowest fast-path run against the fastest control still gives 3.909x and 3.917x. The other rows are single runs from earlier sessions on the same machine, with the same engine flags.
+Against the older 480 s stock 4-NFE run in [apple-m6-24gb.md](apple-m6-24gb.md) (earlier engine, seed 42) the fast
+path would be 4.24x; the [same-session control](bench-method.md#same-session-control-2026-12-21) is the fairer comparison.
+
+## Where the time goes
+
+![Stage times, earlier fast path vs fast path](img/perf-breakdown.svg)
+
+The two-step path is dominated by one full-canvas DiT forward (57 s) and the video VAE decode (28 s). In the
+fast path, the bit-identical switches removed most of the text encoder time (8.4 to 2.1 s) and the AdaLN cache
+build (3.0 s to 0 when warm). The fused kernels and prefetch took 16 s off the two DiT forwards, and the int8
+decoder took 9 s off the VAE decode. The audio-only step adds 4.9 s.
+
+## Preset
+
+Weights, all from their official sources (this repository mirrors none of them):
+
+| Asset | Source |
+|---|---|
+| MiniMax-H3 FL2VA checkpoint (VAEs, text encoder, tokenizer) | [MiniMaxAI/MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) |
+| INT8 DiT | [water1234/MiniMax-H3-MLX-Argus-Calibrated-INT8](https://huggingface.co/water1234/MiniMax-H3-MLX-Argus-Calibrated-INT8) |
+| 4-bit streamed text encoder | built locally with `scripts/quantize_text_encoder.py` ([INT8 route](int8.md#2-build-the-low-memory-mlx-4-bit-text-encoder)) |
+| pDMD 2-NFE LoRA | [pdmd2026/pdmd_2NFE_lora](https://huggingface.co/pdmd2026/pdmd_2NFE_lora), revision `3bc1bf125da7`, `lora_model_0.safetensors`, sha256 `3179e630c3fbd96b9ad7aec3a54fe23fa0ddc63e4afb64607f10cdb3d05c862a` |
+| W8A8 DiT store | built locally from the INT8 DiT with `scripts/convert_int8_w8a8.py` (below) |
+
+```bash
+hf download pdmd2026/pdmd_2NFE_lora lora_model_0.safetensors \
+  --revision 3bc1bf125da77483a5d7819dae6b745b0404dadf --local-dir models/pdmd_2NFE_lora
+
+# int8 weights for the four big projections of every block, rotated by a block-Hadamard matrix;
+# streams one block at a time (about 3 GB peak) and writes a manifest with every sha256
+python scripts/convert_int8_w8a8.py \
+  --transformer models/MiniMax-H3-MLX-Argus-Calibrated-INT8 --out models/H3-W8A8-hadamard
+```
+
+The full command, grouped by layer. The flags are those of the measured runs, without `--forward-profile-json` and the ffmpeg path; only the paths are shortened:
+
+```bash
+PROMPT="$(cat examples/int8-turbo-768x448/prompt.txt)"
+
+BASE=(--checkpoint models/MiniMax-H3/FL2VA
+      --transformer models/MiniMax-H3-MLX-Argus-Calibrated-INT8
+      --text-encoder models/MiniMax-H3-MLX-TextEncoder-4bit
+      --profile quality --low-memory --stream-blocks --stream-block-group-size 1 --no-block-cache
+      --memory-limit-gb 16 --memory-pressure-guard --dense-dequant-profile off
+      --video-vae-dtype bfloat16 --require-muxed-mp4
+      --resolution 864x480 --duration 5 --seed 43)
+
+# 1. two-step pDMD: draft on 448x256, W8A8 DiT, loudness, VAE decode settings
+PDMD=(--turbo-lora models/pdmd_2NFE_lora/lora_model_0.safetensors --turbo-lora-scale 1.0 --turbo-lora-alpha 128
+      --steps 3 --sigma-shift-video 12 --sigma-shift-audio 6
+      --draft-resolution 448x256 --draft-upsample bilinear
+      --w8a8-weights models/H3-W8A8-hadamard --fc2-split-k 4 --audio-loudness-lufs -16
+      --video-vae-cache-mb 256 --video-vae-fast-qk-norm --video-vae-rope-cache
+      --video-vae-decode-overlap 32 --video-vae-tight-tiles)
+
+# 2. one extra audio-only denoising forward, with no video rows
+AUDIO=(--audio-extra-steps 1 --audio-extra-context none)
+
+# 3. bit-identical speedups, then the int8 VAE decoder
+SAME=(--text-encoder-fast-stream --adaln-disk-cache cache/adaln
+      --lora-fused-qkv --sdpa-out-concat --lora-fused-swiglu --lora-fused-residual --adaln-affine-metal
+      --w8a8-prefetch --video-vae-decoder-only --video-vae-param-cache cache/vae-params)
+VAE8=(--video-vae-w8a8 all)
+
+python scripts/generate.py "$PROMPT" "${BASE[@]}" "${PDMD[@]}" "${AUDIO[@]}" "${SAME[@]}" "${VAE8[@]}" \
+  --output out/fox-fast.mp4
+```
+
+The two cache directories are filled on the first run, which takes about 5.1 s longer (about 118.3 s in all). The
+cache key depends on the preset, not on the prompt, so every later run with the same preset is warm, as in the
+timings above.
+`--forward-profile-json FILE` writes the stage profile used for the charts.
+
+**Faster preset.** Adding `--dit-cache-mb 6144` and replacing `--video-vae-w8a8 all` with `--video-vae-w8a8 fused` gives
+about 104 s on the fox prompt (104.14 s profiled, about 4.25x; 104.84 s and 106.49 s unprofiled, about 4.06x), with
+peak memory about 10 GB instead of 6.1 GB. This is n = 1 and not part of the n = 3 claim.
+
+## The switches
+
+![Per-switch A/B on the fox prompt](img/perf-switches.svg)
+
+Each of the first five rows is one switch alone against the earlier fast path (144.67 s, fox, one run each). All
+five together reach 110.64 s, 5.5 s more than the sum of their single effects. The decoder-only row is measured
+against all five together, and the two audio rows against the run before them, in a second session. The last two
+rows are measured against the fast path, one run each, in a third session.
+
+| Flag | What it does | Fox wall clock | Output |
+|---|---|---:|---|
+| `--text-encoder-fast-stream` | MLX lazy loading plus asynchronous read-ahead of the next text-encoder layers (same bytes, same graph) | -5.4 s (text encoder about 3 s including its load) | md5-identical |
+| `--adaln-disk-cache DIR` | stores the exact AdaLN modulation table on disk, keyed by DiT weights, LoRA and timestep table, and reloads it | -3.1 s warm (+3.4 s on the cold run that builds it) | md5-identical |
+| `--lora-fused-qkv --sdpa-out-concat --lora-fused-swiglu --lora-fused-residual --adaln-affine-metal` | five LoRA-aware fused Metal kernels: q/k/v LoRA adds + q/k RMSNorm + RoPE + SDPA layout in one pass; head outputs written straight into the out-projection layout; SwiGLU with its LoRA deltas; both gated residuals with the LoRA delta; AdaLN gather + affine | -6.8 s | md5-identical |
+| `--w8a8-prefetch` | loads the next block's converted W8A8 projections while the current block computes | -5.1 s | md5-identical |
+| `--video-vae-w8a8 all` | video VAE decoder projections as W8A8 Hadamard int8 matrix multiplies, converted from the loaded weights (no extra download) | -8.1 s; peak 8.3 to 6.5 GB | PSNR 41.3 dB vs the bf16 decoder |
+| `--video-vae-decoder-only --video-vae-param-cache DIR` | loads the video VAE without its encoder (never used by decode) and stores/reloads the decoder's loaded parameters (cast, channels-last) verbatim | -2.8 s | md5-identical |
+| `--audio-extra-steps 1 --audio-extra-context none` | one extra audio-only denoising forward with no video rows | +5.0 s | new audio ([Quality](quality.md#audio-quality-why-the-audio-only-step)) |
+| `--audio-extra-steps 1 --audio-extra-context draft` | the same forward, with the draft video rows as context | about +15 s | new audio ([Quality](quality.md#audio-quality-why-the-audio-only-step)) |
+| `--dit-cache-mb 6144` (faster preset) | keeps an MLX buffer cache of up to 6,144 MB during the DiT forwards, so intermediates are recycled instead of freshly allocated | -4.1 s; peak about 9.8 GB | md5-identical |
+| `--video-vae-w8a8 fused` instead of `all` (faster preset) | as `all`, plus the norms, bias, residual and Q/K norm + rotary fused around the int8 matrix multiplies | -3.1 s | raw-frame PSNR 51.9 dB vs bf16; WAV identical |
+| `--w8a8-tile 128/64/4/2` (full fast settings) | one int8 GEMM tile for every W8A8 projection of the DiT | -2.8 s (94.3 -> 91.5 s, same session, n=3) | md5-identical |
+
+"md5-identical" means the MP4 and WAV files have the same md5 as without the switch, at the same seed.
+
+---
+
+← Prev: [Benchmarks and method](bench-method.md) · Next: [Quality](quality.md) → · [Troubleshooting](troubleshooting.md)

@@ -1,0 +1,148 @@
+[首頁](../README.zh-TW.md) / [測速](../README.zh-TW.md#任務) / 最佳化 · [English](optimizations.md) · 繁體中文 · [简体中文](optimizations.zh-CN.md)
+
+# 最佳化：速度從哪裡來
+
+本頁指令都在儲存庫根目錄執行。
+
+### 4.82x 從哪裡來
+
+在 24GB M6 上同一工作階段的對照中，原始指令 441.3 秒，快速路徑用預設 GEMM tile 為 94.3 秒，加上 `--w8a8-tile 128/64/4/2` 為 91.5 秒
+（各 3 次，交錯執行）。下面每一項都是命令列開關，預設關閉。依它們對輸出的影響，分成三組：
+
+| 組別 | 開關 | 輸出 | 量測 |
+|---|---|---|---|
+| **位元完全相同的工程改進** | 更快的文字編碼器串流、AdaLN 磁碟快取、五個支援 LoRA 的融合 Metal 核心、W8A8 路徑的排程（下一個 block 預取、所有投影共用一個 int8 GEMM tile；W8A8 權重本身在下一列）、只載入解碼器並使用參數快取的 VAE、DiT 緩衝快取 | 開與不開，mp4 與 WAV 都相同（md5），同一 seed | GEMM tile 在同一工作階段：94.3 → 91.5 秒（各 3 次）；其餘是兩步路徑上各跑一次的 A/B（[開關表](optimizations.zh-TW.md#開關)） |
+| **近似，對照同一個模型評判** | W8A8 DiT 權重（int8 權重與 int8 激活，經 Hadamard 旋轉）、int8 影片 VAE 解碼器、較緊的 VAE 解碼 tile | 輸出會變，但在[設定的門檻](quality.zh-TW.md#如何評判品質)內：W8A8 DiT 對反量化 DiT，狐狸的銳利度 1.00x、動態 1.01x；融合 int8 解碼器對 bf16 的原始影格 PSNR 為 51.9 dB；VAE 解碼 tile 沒有單獨的數字 | int8 解碼器是各跑一次的 A/B（[開關表](optimizations.zh-TW.md#開關)）；W8A8 DiT 與 VAE 解碼 tile 沒有單獨計時 |
+| **需主動開啟的取樣改變** | 以 pDMD 2-NFE LoRA 取代 4 步 Turbo-v4 LoRA，兩次前向的第一次在 448x256 草稿畫布上，再加一步純音訊去噪（`--audio-extra-steps 1 --audio-extra-context none`） | 同一 seed 下是另一段影片（見上圖），以模型分數（每個 seed 各一次）與肉眼評判：語音 DNSMOS OVRL 在 seed 44 為 2.84（原始設定 2.85），seed 43 為 3.10（原始設定 2.62），不加音訊步時為 2.36 / 2.33；SyncNet 偏移不變（-1 格），唇形同步沒有變差 | 音訊步：+5.0 秒（一次）；兩步取樣沒有和其他組分開計時 |
+
+4.82x 在這三組之間怎麼分（例如原始 4 步指令加上位元相同的開關，對照原始指令）還沒量測，所以這裡不給比例。
+
+![音訊品質：DNSMOS SIG 與 OVRL](img/perf-audio.svg)
+
+完整的預設組合指令、權重（只附官方連結）、逐一開關的 A/B、各階段耗時、品質評判方法與限制，請見
+**[docs/performance.zh-TW.md](performance.zh-TW.md)**。全部數據都在一台裝置上量測，計時只用一個 seed；
+原始路徑不變。
+
+## 快速路徑是什麼
+
+快速路徑分三層：
+
+1. **兩步 pDMD 取樣。** 以 pDMD 2-NFE LoRA 取代 Turbo-v4 LoRA，DiT 前向從四次減為兩次。第一次前向在
+   448x256 的小畫布上執行，再上取樣到完整尺寸。DiT 使用 W8A8 權重（int8 權重與 int8 激活，經 Hadamard 旋轉）。
+2. **額外一步純音訊去噪。** 約 5 秒的代價，讓兩步取樣的語音達到原始設定的水準（seed 44 時持平，seed 43 時更高）。
+3. **位元完全相同的加速，以及 int8 VAE 解碼器。** 這些加速的輸出 md5 相同。int8 解碼器相對 bf16 解碼器的
+   PSNR 為 41.3 dB。
+
+| 設定 | 狐狸 | 語音 | 峰值記憶體 |
+|---|---:|---:|---:|
+| 原始設定：Turbo-v4 LoRA、4 NFE、INT8 DiT（較早的工作階段） | 442.5 s | 443.2 s | 8.3 GB |
+| 先前的快速路徑：pDMD 2 NFE + W8A8 + 448x256 草稿 + 緊湊 VAE 分塊 | 144.3 s | 144.8 s | 8.2-8.4 GB |
+| 快速路徑：上一列 + 全部開關 + 純音訊去噪步（快取已暖） | 113.30, 113.24, 113.22 s | 112.82, 113.02, 113.12 s | 6.1 GB |
+| 快速路徑，冷啟動的第一次執行（一次性建立 AdaLN 與 VAE 參數快取） | 約 118.3 s（3.74x） | 約 118.3 s（3.75x） | 6.1 GB |
+| 原始設定，不開剖析的檢查，n=1 | 429.17 s | | |
+| 快速路徑，不開剖析的檢查，n=1 | 114.36 s（3.75x） | | |
+| 與快速路徑交錯執行的原始設定（對照組） | 445.65, 443.10, 442.94 s | 448.13, 443.13, 443.90 s | 7.9-8.5 GB |
+
+加速倍數比較的是快速路徑與在同一工作階段中交錯執行的原始設定：每個提示詞 n = 3，摘要中列出中位數。
+逐對比較的倍數為 3.91x 到 3.93x（狐狸）與 3.92x 到 3.97x（語音）；最慢的快速路徑對上最快的對照組，仍有 3.909x 與 3.917x。
+其餘各列是同一台機器上先前工作階段的單次執行，引擎參數相同。若對比 [apple-m6-24gb.md](apple-m6-24gb.md)（英文） 中較舊的
+480 s 原始 4-NFE 執行（較早的引擎、seed 42），快速路徑是 4.24x；[同一工作階段的對照](bench-method.zh-TW.md#同一工作階段的對照2026-12-21)才是較公平的比較。
+
+## 時間花在哪裡
+
+![各階段耗時：先前的快速路徑與快速路徑](img/perf-breakdown.svg)
+
+兩步路徑的耗時主要來自一次全畫布 DiT 前向（57 s）與影片 VAE 解碼（28 s）。在快速路徑中，位元完全相同的開關
+省掉了大部分文字編碼器時間（8.4 降到 2.1 s）與 AdaLN 快取建構（3.0 s，快取已暖時降到 0）。融合核心與預取讓兩次
+DiT 前向少了 16 s，int8 解碼器讓 VAE 解碼少了 9 s。純音訊去噪步增加 4.9 s。
+
+## 預設組合
+
+權重一律取自官方來源（本儲存庫不鏡像任何權重）：
+
+| 資產 | 來源 |
+|---|---|
+| MiniMax-H3 FL2VA checkpoint（VAE、文字編碼器、tokenizer） | [MiniMaxAI/MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) |
+| INT8 DiT | [water1234/MiniMax-H3-MLX-Argus-Calibrated-INT8](https://huggingface.co/water1234/MiniMax-H3-MLX-Argus-Calibrated-INT8) |
+| 4-bit 串流文字編碼器 | 以 `scripts/quantize_text_encoder.py` 在本機建構（[INT8 路線](int8.zh-TW.md#2-建構低記憶體-mlx-4-bit-text-encoder)） |
+| pDMD 2-NFE LoRA | [pdmd2026/pdmd_2NFE_lora](https://huggingface.co/pdmd2026/pdmd_2NFE_lora)，revision `3bc1bf125da7`，`lora_model_0.safetensors`，sha256 `3179e630c3fbd96b9ad7aec3a54fe23fa0ddc63e4afb64607f10cdb3d05c862a` |
+| W8A8 DiT 權重檔 | 以 `scripts/convert_int8_w8a8.py` 從 INT8 DiT 在本機建構（見下方） |
+
+```bash
+hf download pdmd2026/pdmd_2NFE_lora lora_model_0.safetensors \
+  --revision 3bc1bf125da77483a5d7819dae6b745b0404dadf --local-dir models/pdmd_2NFE_lora
+
+# 每個 block 的四個大型投影轉成 int8 權重，並以 block-Hadamard 矩陣旋轉；
+# 一次串流一個 block（峰值約 3 GB），並寫出記錄每個 sha256 的 manifest
+python scripts/convert_int8_w8a8.py \
+  --transformer models/MiniMax-H3-MLX-Argus-Calibrated-INT8 --out models/H3-W8A8-hadamard
+```
+
+完整指令依層分組。參數與實測執行相同，但省略了 `--forward-profile-json` 與 ffmpeg 路徑，也縮短了路徑：
+
+```bash
+PROMPT="$(cat examples/int8-turbo-768x448/prompt.txt)"
+
+BASE=(--checkpoint models/MiniMax-H3/FL2VA
+      --transformer models/MiniMax-H3-MLX-Argus-Calibrated-INT8
+      --text-encoder models/MiniMax-H3-MLX-TextEncoder-4bit
+      --profile quality --low-memory --stream-blocks --stream-block-group-size 1 --no-block-cache
+      --memory-limit-gb 16 --memory-pressure-guard --dense-dequant-profile off
+      --video-vae-dtype bfloat16 --require-muxed-mp4
+      --resolution 864x480 --duration 5 --seed 43)
+
+# 1. 兩步 pDMD：在 448x256 上打草稿、W8A8 DiT、響度、VAE 解碼設定
+PDMD=(--turbo-lora models/pdmd_2NFE_lora/lora_model_0.safetensors --turbo-lora-scale 1.0 --turbo-lora-alpha 128
+      --steps 3 --sigma-shift-video 12 --sigma-shift-audio 6
+      --draft-resolution 448x256 --draft-upsample bilinear
+      --w8a8-weights models/H3-W8A8-hadamard --fc2-split-k 4 --audio-loudness-lufs -16
+      --video-vae-cache-mb 256 --video-vae-fast-qk-norm --video-vae-rope-cache
+      --video-vae-decode-overlap 32 --video-vae-tight-tiles)
+
+# 2. 額外一次純音訊去噪前向，不含影片列
+AUDIO=(--audio-extra-steps 1 --audio-extra-context none)
+
+# 3. 位元完全相同的加速，再加上 int8 VAE 解碼器
+SAME=(--text-encoder-fast-stream --adaln-disk-cache cache/adaln
+      --lora-fused-qkv --sdpa-out-concat --lora-fused-swiglu --lora-fused-residual --adaln-affine-metal
+      --w8a8-prefetch --video-vae-decoder-only --video-vae-param-cache cache/vae-params)
+VAE8=(--video-vae-w8a8 all)
+
+python scripts/generate.py "$PROMPT" "${BASE[@]}" "${PDMD[@]}" "${AUDIO[@]}" "${SAME[@]}" "${VAE8[@]}" \
+  --output out/fox-fast.mp4
+```
+
+兩個快取資料夾在第一次執行時建立，那次約多花 5.1 秒（總計約 118.3 秒）。快取鍵取決於預設組合而非提示詞，
+所以同一預設組合之後的每次執行都是快取已暖的狀態，就像上面的耗時。
+`--forward-profile-json FILE` 會寫出圖表所用的階段剖析資料。
+
+**更快的預設組合。** 再加上 `--dit-cache-mb 6144`，並把 `--video-vae-w8a8 all` 換成 `--video-vae-w8a8 fused`，狐狸提示詞約
+104 秒（開剖析 104.14 s，約 4.25x；不開剖析 104.84 s 與 106.49 s，約 4.06x），峰值記憶體約 10 GB，而非 6.1 GB。
+這是 n = 1，不屬於 n = 3 的加速倍數。
+
+## 開關
+
+![狐狸提示詞上逐一開關的 A/B](img/perf-switches.svg)
+
+前五列各自是單一開關對比先前的快速路徑（144.67 s，狐狸，各執行一次）。五個一起開啟時降到 110.64 s，比各自效果
+的總和再多省 5.5 s。只載入解碼器那一列是對比五個一起開啟的結果，兩列音訊則對比它前一次執行，都在第二個工作階段量測。最後兩列對比快速路徑，各執行一次，在第三個工作階段量測。
+
+| 參數 | 作用 | 狐狸總耗時 | 輸出 |
+|---|---|---:|---|
+| `--text-encoder-fast-stream` | MLX 延遲載入，加上非同步預讀後續的文字編碼器層（相同位元組、相同計算圖） | -5.4 s（文字編碼器含載入約 3 s） | md5 相同 |
+| `--adaln-disk-cache DIR` | 將精確的 AdaLN 調變表存到磁碟，以 DiT 權重、LoRA 與 timestep 表為鍵，並重新載入 | 快取已暖 -3.1 s（建立快取的冷啟動那次 +3.4 s） | md5 相同 |
+| `--lora-fused-qkv --sdpa-out-concat --lora-fused-swiglu --lora-fused-residual --adaln-affine-metal` | 五個支援 LoRA 的融合 Metal 核心：q/k/v LoRA 加法 + q/k RMSNorm + RoPE + SDPA 版面配置一次完成；各 head 輸出直接寫入輸出投影的版面配置；SwiGLU 連同其 LoRA delta；兩個門控殘差連同 LoRA delta；AdaLN gather + affine | -6.8 s | md5 相同 |
+| `--w8a8-prefetch` | 在目前 block 計算時，預先載入下一個 block 轉換好的 W8A8 投影 | -5.1 s | md5 相同 |
+| `--video-vae-w8a8 all` | 影片 VAE 解碼器的投影改用 W8A8 Hadamard int8 矩陣乘法，由已載入的權重轉換（不需額外下載） | -8.1 s；峰值 8.3 降到 6.5 GB | 相對 bf16 解碼器 PSNR 41.3 dB |
+| `--video-vae-decoder-only --video-vae-param-cache DIR` | 載入影片 VAE 時不載入編碼器（解碼用不到），並原樣儲存／重新載入解碼器已載入的參數（已轉型、channels-last） | -2.8 s | md5 相同 |
+| `--audio-extra-steps 1 --audio-extra-context none` | 額外一次純音訊去噪前向，不含影片列 | +5.0 s | 新的音訊（[品質](quality.zh-TW.md#音訊品質為什麼要純音訊去噪步)） |
+| `--audio-extra-steps 1 --audio-extra-context draft` | 同一次前向，但以草稿影片列作為上下文 | 約 +15 s | 新的音訊（[品質](quality.zh-TW.md#音訊品質為什麼要純音訊去噪步)） |
+| `--dit-cache-mb 6144`（更快的預設組合） | 在 DiT 前向期間保留最多 6,144 MB 的 MLX 緩衝快取，中間結果重複利用而不重新配置 | -4.1 s；峰值約 9.8 GB | md5 相同 |
+| 以 `--video-vae-w8a8 fused` 取代 `all`（更快的預設組合） | 同 `all`，再把 norm、bias、殘差與 Q/K norm + rotary 融合在 int8 矩陣乘法前後 | -3.1 s | 原始影格 PSNR 51.9 dB（相對 bf16）；WAV 相同 |
+| `--w8a8-tile 128/64/4/2`（完整快速設定） | DiT 的每個 W8A8 投影都用同一個 int8 GEMM tile | -2.8 s（94.3 -> 91.5 s，同一工作階段，n=3） | md5 相同 |
+
+「md5 相同」指在相同 seed 下，MP4 與 WAV 檔案的 md5 與不開該開關時相同。
+
+---
+
+← 上一步：[測速與方法](bench-method.zh-TW.md) · 下一步：[品質](quality.zh-TW.md) → · [排錯](troubleshooting.zh-TW.md)

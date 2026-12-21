@@ -1,0 +1,63 @@
+name: Bug report
+description: Install or generation failed, crashed or gave a wrong result.
+title: "[bug] <what failed>"
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Before you send it, check [Troubleshooting](https://github.com/akari-sora/minimax-h3-mac/blob/mac-m6/docs/troubleshooting.md).
+        Please remove anything personal from paths and logs (user names, home folders, tokens). Do not attach model
+        weights. If you attach generated media, say that it is AI-generated with MiniMax H3.
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Where did it fail?
+      options:
+        - Install (clone, venv, pip, ffmpeg)
+        - Weight download (hf download)
+        - Building the 4-bit text encoder or the W8A8 store
+        - Generating a video (generate.py)
+        - Voice line or lip-sync
+        - Image or image edit
+        - Agent skill (h3-colab-skill, mac-mlx)
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Mac, chip and memory
+      description: From "About This Mac"; add the GPU core count if you know it.
+      placeholder: Mac mini, Apple M4 Pro, 24 GB
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: macOS, Python, MLX and engine versions
+      description: "`sw_vers -productVersion`, `python -V`, `python -c \"import mlx.core as mx; print(mx.__version__)\"`, `git rev-parse --short HEAD`"
+      placeholder: macOS 26.1, Python 3.12.8, MLX 0.32.0, engine 1a2b3c4
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The exact command you ran, with personal paths shortened (for example `~/models/...`).
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: The error message or the last 30 lines of output, and what you expected instead.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes (optional)
+      description: Free disk and memory at the time, an external disk for the weights, anything else that may matter.

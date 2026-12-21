@@ -1,0 +1,43 @@
+[首页](../README.zh-CN.md) / [帮助](../README.zh-CN.md#任务) / 排错 · [English](troubleshooting.md) · [繁體中文](troubleshooting.zh-TW.md) · 简体中文
+
+# 排错与常见问题
+
+## 常见问题
+
+**快只是因为步数少吗？** 不只。一部分来自需手动开启的两步采样；一部分来自工程优化，输出逐位一致（md5 相同），或在测过的
+阈值内改变。见 [4.82x 从哪里来](optimizations.zh-CN.md#482x-从哪里来)；4.82x 在它们之间怎么分还没测。两步采样的视频用 DNSMOS（语音质量）、
+SyncNet（口型同步）、Whisper 语音识别（说出的字）检查，并用肉眼对照同一种子的原版视频，就像[测速与方法](bench-method.zh-CN.md#新增24gb-apple-m6-上快-48x快速路径需手动开启)里的并排对比。
+
+**为什么用 dense attention，不用 SolAttn？** [其他 Mac 移植表](bench-method.zh-CN.md#其他-mac-移植)里的两个 ComfyUI 移植用的是 SolAttn。这个 fork 目前为止保留精确的 dense
+attention，这样每个工程开关都能用 md5 对照不开它的输出。这里的实测均用 dense attention，未计入 int8 或 sparse attention 的实验结果。
+
+**M1-M4 能跑吗？** MLX 在所有 Apple Silicon Mac 上都能运行，所以快速路径在 24GB 以上的 M1-M4 Mac 上应该可以，但我们还没在
+这些机器上测过（上游的满精度和 INT8 路线是在 24GB 的 M4 Pro 上测的）。如果你试了，请[提交你的耗时](https://github.com/akari-sora/minimax-h3-mac/issues/new?template=timing-report.yml)。
+
+**这是怎么开发和验证的？** 用 AI 编程代理开发，就像上游主要由 Argus Agent 完成。检查方法是固定的：4.82x（24GB M6）来自同一会话的
+对照（原版命令与快速路径交替运行，各 3 次）；每个称为逐位一致的开关都要过 md5 关卡（开与不开，mp4 和 WAV 相同）；
+音频和口型同步用 DNSMOS、SyncNet 和 Whisper 评分；每次推送前，由另一个没有写这次改动的验证代理（verifier agent）检查差异和
+其中的说法。只跑一次的数字（例如逐个开关的 A/B）都会注明。
+
+## 常见问题
+
+- **`hf download` 先提示 "Ignoring `--include` since filenames have been explicitly set"，再出现 "File not found in
+  repository"**：一个 `--include` 后面接了好几个模式，`hf` 1.x 把多出来的模式当成文件名。改用一个 `--include` 加一个
+  `--exclude`，像[安装](install.zh-CN.md)里那样；加 `--dry-run` 可以先看会下载哪些文件。
+- **`w8a8_manifest.json not found; run scripts/convert_int8_w8a8.py first`**：还没构建 W8A8 权重。运行
+  [安装](install.zh-CN.md)的最后一条命令。
+- **找不到 ffmpeg**：用 `brew install ffmpeg` 安装，或用 `--ffmpeg /path/to/ffmpeg` 或 `MINIMAX_H3_FFMPEG` 指定。
+- **第一次运行比较慢**：用某个预设的第一次运行会在 `cache/` 建立 AdaLN 和 VAE 缓存，多花约 5 秒。
+- **内存紧张**：快速路径在 24GB 的 M6 上峰值约 10 GB；不加 `--dit-cache-mb 6144` 是 6.1 GB，约慢 4 秒
+  （一次运行；[第一个视频](first-video.zh-CN.md)）。
+- **快速路径的视频和原版不一样**：这是正常的。两步采样器在同一个种子下会生成另一段视频（[优化](optimizations.zh-CN.md)）。
+- **参考模式的主体往一侧漂移**：这是默认 v0.1 适配器的已知问题（[参考素材与续写](references.zh-CN.md)）。
+
+## 反馈
+
+- [报告错误](https://github.com/akari-sora/minimax-h3-mac/issues/new?template=bug-report.yml)：在哪一步失败、你的 Mac、版本、缩短个人路径后的命令，以及实际发生的情况。
+- [提交你的耗时](https://github.com/akari-sora/minimax-h3-mac/issues/new?template=timing-report.yml)：芯片、内存、命令和每次运行的时间。
+
+---
+
+← 上一步：[转换工具](conversion.zh-CN.md) · 下一步：[致谢与许可](credits.zh-CN.md) →
