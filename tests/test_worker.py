@@ -105,11 +105,18 @@ class FakePipe:
         return pipeline_module.GenerationResult(video=None, audio=audio, sample_rate=32000)
 
 
+_PLAIN_FROM_PRETRAINED = FakePipe.__dict__["from_pretrained"]
+
+
 @pytest.fixture
 def fake(monkeypatch):
     import minimax_h3_mlx.media as media
 
     FakePipe.built = 0
+    # Worker replaces from_pretrained on the pipeline class with a wrapper that caches its pipe. Start each test from
+    # the plain method and put it back afterwards (monkeypatch), or the next test's Worker wraps this test's wrapper
+    # and gets its cached pipe (in reversed order FakePipe.built stayed 0)
+    monkeypatch.setattr(FakePipe, "from_pretrained", _PLAIN_FROM_PRETRAINED)
     monkeypatch.setattr(pipeline_module, "MiniMaxH3Pipeline", FakePipe)
     saved = {}
     monkeypatch.setattr(media, "save_wav", lambda path, audio, rate: saved.__setitem__(str(path), float(audio[0, 0])))
