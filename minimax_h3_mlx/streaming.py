@@ -54,6 +54,25 @@ def dit_buffer_cache_mb() -> float:
     return _DIT_BUFFER_CACHE_MB
 
 
+# --dit-resident-gb: keep each block's loaded tensors (and its W8A8 projections) after its first forward,
+# up to this many GB, so later forwards reuse them instead of reading the checkpoint again. A few forwards
+# over a short sequence (a voice line on a 32x32 canvas) are dominated by those re-reads. The tensors are
+# the ones a fresh load returns, so the values are unchanged. The provider is dropped with the DiT, so
+# nothing stays after the denoising loop. 0 = off (default).
+_DIT_RESIDENT_GB = 0.0
+
+
+def set_dit_resident_gb(limit_gb: float) -> None:
+    global _DIT_RESIDENT_GB
+    if float(limit_gb) < 0:
+        raise ValueError(f"--dit-resident-gb must be >= 0, got {limit_gb}")
+    _DIT_RESIDENT_GB = float(limit_gb)
+
+
+def dit_resident_gb() -> float:
+    return _DIT_RESIDENT_GB
+
+
 class _BlockSlot(nn.Module):
     """One reusable block under the same `blocks.0` path as a checkpoint."""
 
@@ -153,6 +172,11 @@ class QuantizedBlockProvider:
         self.w8a8_blocks_loaded = 0
         self.w8a8_prefetch_hits = 0
         self._w8a8_ahead: tuple[int, dict] | None = None
+        # --dit-resident-gb: block index -> (its (target key, tensor) updates, its W8A8 projections or None)
+        self._resident_budget = int(dit_resident_gb() * 1e9)
+        self._resident: dict[int, tuple[list[tuple[str, mx.array]], dict | None]] = {}
+        self._resident_bytes = 0
+        self.resident_hits = 0
 
     def set_block_load_mode(self, mode: str) -> None:
         """Validate legacy callers while keeping only the reference mx.load path active."""
@@ -339,7 +363,16 @@ class QuantizedBlockProvider:
             clear_cache()
         key_routes: dict[str, tuple[int, str]] = {}
         by_shard: dict[str, list[str]] = {}
+        # a forward's load (no AdaLN) of a block kept by --dit-resident-gb reuses its tensors
+        keep = self._resident_budget > 0 and not include_adaln and not adaln_only
+        reused = {i for i in range(group_start, group_end) if keep and i in self._resident}
+        for block_index in reused:
+            updates_by_slot[block_index - group_start] = list(self._resident[block_index][0])
+            found_by_slot[block_index - group_start] = {key for key, _ in self._resident[block_index][0]}
+            self.resident_hits += 1
         for block_index in range(group_start, group_end):
+            if block_index in reused:
+                continue
             slot_index = block_index - group_start
             source_prefix = f"blocks.{block_index}."
             target_prefix = "blocks.0."
@@ -382,11 +415,20 @@ class QuantizedBlockProvider:
             slot = self.slots[offset]
             slot.update(tree_unflatten(updates_by_slot[offset]))
             self._prepare_block_slot(slot.blocks[0])
+            projections = None
             if self.w8a8_store is not None and not adaln_only and self.w8a8_store.has(block_index):
                 from .w8a8 import attach_block
 
-                attach_block(slot.blocks[0], self._take_w8a8(block_index))
+                projections = (self._resident[block_index][1] if block_index in reused
+                               else self._take_w8a8(block_index))
+                attach_block(slot.blocks[0], projections)
                 self.w8a8_blocks_loaded += 1
+            if keep and block_index not in reused:
+                size = sum(t.nbytes for _, t in updates_by_slot[offset]) + sum(
+                    a.nbytes for proj in (projections or {}).values() for a in (proj.codes, proj.scale))
+                if self._resident_bytes + size <= self._resident_budget:
+                    self._resident[block_index] = (list(updates_by_slot[offset]), projections)
+                    self._resident_bytes += size
             if self.linear_capture is not None and not adaln_only and self.linear_capture.wants(block_index):
                 from .w8a8 import attach_capture
 
@@ -398,7 +440,7 @@ class QuantizedBlockProvider:
         self.group_load_count += 1
         self.current_index = index
         self._set_current_lora(index, adaln_only=adaln_only)
-        if not adaln_only and group_end < self.block_count:
+        if not adaln_only and group_end < self.block_count and group_end not in self._resident:
             # not past the last block: nothing stays resident after the DiT (the VAE decode needs the memory)
             self._prefetch_w8a8(group_end)
         return self._slot_for_loaded_index(index).blocks[0]

@@ -620,6 +620,14 @@ def build_parser() -> argparse.ArgumentParser:
         "extra resident memory)",
     )
     parser.add_argument(
+        "--dit-resident-gb",
+        type=float,
+        default=0.0,
+        help="streamed blocks: keep each block's loaded weights after its first forward, up to this many GB, so "
+        "later forwards reuse them instead of reading the checkpoint again (same output; 0 = off). For short "
+        "sequences over few forwards, e.g. voice lines, on a Mac with the memory for it",
+    )
+    parser.add_argument(
         "--w8a8-prefetch",
         action="store_true",
         help="with --w8a8-weights and streamed blocks: load the next block's converted projections while the "
@@ -780,9 +788,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         swiglu=args.lora_fused_swiglu, residual=args.lora_fused_residual, adaln=args.adaln_affine_metal,
         qkv=args.lora_fused_qkv, sdpa_out_concat=args.sdpa_out_concat,
     )
-    from minimax_h3_mlx.streaming import set_dit_buffer_cache_mb
+    from minimax_h3_mlx.streaming import set_dit_buffer_cache_mb, set_dit_resident_gb
 
     set_dit_buffer_cache_mb(args.dit_cache_mb)
+    set_dit_resident_gb(args.dit_resident_gb)
     if args.w8a8_weights:
         if not (args.stream_blocks or args.low_memory):
             raise SystemExit("--w8a8-weights needs --stream-blocks or --low-memory")

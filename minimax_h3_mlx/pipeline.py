@@ -1595,6 +1595,11 @@ class MiniMaxH3Pipeline:
         if self._low_memory:
             video_rows = mx.array(np.array(video_rows[n_cond_v:]), dtype=mx.float32)
             audio_rows = mx.array(np.array(audio_rows[n_cond_a:]), dtype=mx.float32)
+            provider = self._block_provider
+            if verbose and provider is not None and getattr(provider, "_resident_budget", 0):
+                print(f"  dit resident: {len(provider._resident)}/{provider.block_count} blocks kept, "
+                      f"{provider._resident_bytes / 1e9:.1f} GB, {provider.resident_hits} reused loads", flush=True)
+            provider = None
             self._cache = None
             self._cache_timesteps = None
             self._block_provider = None
