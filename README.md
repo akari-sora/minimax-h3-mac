@@ -222,6 +222,9 @@ pip install -r requirements.txt
 brew install ffmpeg
 ```
 
+`requirements.txt` matches `pyproject.toml`: MLX, mlx-vlm, numpy, Pillow, safetensors, huggingface_hub, transformers and
+opencc-python-reimplemented 0.1.7 (Apache-2.0, turns Traditional Chinese voice-line text into Simplified Chinese).
+
 Install and authenticate the Hugging Face CLI:
 
 ```bash
