@@ -49,6 +49,19 @@
 **[docs/performance.zh-CN.md](docs/performance.zh-CN.md)**。全部结果都在一台设备上测得，计时只用一个种子；
 原版路径保持不变。
 
+### 其他 Mac 移植
+
+另外两个项目也公开了同样画面大小在 Apple Silicon 上的时间，两者都值得一看：它们提供 ComfyUI 工作流、更大内存的
+档位，以及本 fork 没有的质量模式。每一行都是该项目自己公开的数字，取自其 README（2026-12-21）；我们没有重新运行。
+
+| 项目 | 数字出处 | 芯片与内存 | 片段 | 采样 | 耗时 |
+|---|---|---|---|---|---|
+| [MacOS-H3-Speedrun](https://github.com/EvolvingLMMs-Lab/MacOS-H3-Speedrun)（EvolvingLMMs-Lab；ComfyUI、MLX、SolAttn） | 其 README | Apple M3 Ultra 测试机（512 GB）；其 README 注明 24 GB 工作流尚未在实体 24 GB Mac 上验证 | 864x480，约 5 秒 | Turbo4，4 步 | 239.27 秒（24 GB 工作流）、216.60 秒（32 GB，常驻）、208.98 秒（48/64 GB，BF16-pruned） |
+| [ComfyUI-MiniMax-H3-MLX-SolAttn](https://github.com/yshenaw/ComfyUI-MiniMax-H3-MLX-SolAttn)（yshenaw；ComfyUI、MLX、SolAttn） | 其 README | Apple M3 Ultra 测试机；其 README 注明 24 GB 预设尚未在实体 24 GB Mac 上运行过 | 864x480，124 帧 | Turbo4，4 步 | 239.27 秒（24 GB 预设；与上一行是同一个数字） |
+| 本 fork | 本仓库 | Apple M6 Mac mini，24 GB | 864x480，124 帧（5.17 秒） | pDMD 2 步（第一步在 448x256 草稿上）＋1 次只算声音 | 91.5 秒（快速路径）；同一会话中原版 4 步 Turbo 命令 441.3 秒 |
+
+芯片和步数都不同，不能直接当作速度倍数比较。
+
 ## 新增：配音、对口型和图片（需手动开启）
 
 原样命令行无法表达的三类任务。每个开关默认关闭，不用这些开关的命令运行的仍是原来的代码（原版视频的 md5 不变）。时间是

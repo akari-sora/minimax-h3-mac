@@ -56,6 +56,20 @@ The full preset command, the weights (official links only), the per-switch A/B, 
 method and the limits are in **[docs/performance.en.md](docs/performance.en.md)**. All of it was measured on one
 device with one seed for timing; the stock path is unchanged.
 
+### Other Mac ports of MiniMax-H3
+
+Two other projects publish times for the same clip size on Apple Silicon, and both are worth a look: they cover
+ComfyUI workflows, larger memory tiers and quality modes that this fork does not. Each row gives that project's own
+published figure, read from its README on 2026-12-21; we have not re-run them.
+
+| Project | Whose number | Chip and memory | Clip | Sampling | Wall time |
+|---|---|---|---|---|---|
+| [MacOS-H3-Speedrun](https://github.com/EvolvingLMMs-Lab/MacOS-H3-Speedrun) (EvolvingLMMs-Lab; ComfyUI, MLX, SolAttn) | its README | Apple M3 Ultra test machine (512 GB); its 24 GB workflow is not yet verified on a physical 24 GB Mac, as its README says | 864x480, about 5 s | Turbo4, 4 steps | 239.27 s (24 GB workflow), 216.60 s (32 GB, resident), 208.98 s (48/64 GB, BF16-pruned) |
+| [ComfyUI-MiniMax-H3-MLX-SolAttn](https://github.com/yshenaw/ComfyUI-MiniMax-H3-MLX-SolAttn) (yshenaw; ComfyUI, MLX, SolAttn) | its README | Apple M3 Ultra test host; its 24 GB preset "has not been run on a physical 24 GB Mac" | 864x480, 124 frames | Turbo4, 4 steps | 239.27 s (24 GB preset; the same figure as the row above) |
+| This fork | this repository | Apple M6 Mac mini, 24 GB | 864x480, 124 frames (5.17 s) | pDMD, 2 steps (the first on a 448x256 draft) + 1 audio-only step | 91.5 s (fast path); the stock 4-step Turbo command 441.3 s in the same session |
+
+Different chips and step counts; not a like-for-like speed ratio.
+
 ## New: voice lines, lip-sync to a recording, and images (opt-in)
 
 Three kinds of job the stock command line cannot express. Every switch is off by default, and a command that uses
