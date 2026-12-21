@@ -385,5 +385,64 @@
     "speedup_unprofiled": 4.06,
     "peak_gb": 9.8,
     "note": "n=1, not part of the n=3 claim"
+  },
+  "same_session": {
+    "date": "2026-12-21",
+    "about": "Same-session control: the stock command and the fast path as the skill runs it, interleaved, n=3 each, fox prompt, seed 43, 864x480 5 s, M6 24 GB, profiler on in both arms as in production, /usr/bin/time real of the engine command. Every repeat of an arm gave the same mp4 and wav (md5).",
+    "fast_path_command": "the 2026-12-20 preset plus --dit-cache-mb 6144, --video-vae-w8a8 fused and --w8a8-tile 128/64/4/2, on an engine with the --w8a8-prefetch overlap fix",
+    "rows": [
+      {
+        "id": "stock",
+        "short": "Stock",
+        "sub": "Turbo-v4 LoRA, 4 steps",
+        "runs_s": [
+          441.29,
+          441.37,
+          440.22
+        ],
+        "md5": {
+          "mp4": "bbe70b79",
+          "wav": "4539884a"
+        },
+        "note": "same output as the 2026-12-20 control"
+      },
+      {
+        "id": "fast",
+        "short": "Fast path, default GEMM tiles",
+        "sub": "preset + buffer cache + fused decoder",
+        "runs_s": [
+          94.13,
+          95.06,
+          94.34
+        ],
+        "md5": {
+          "mp4": "259629a7",
+          "wav": "4255ecff"
+        }
+      },
+      {
+        "id": "fast_tile",
+        "short": "Fast path as the skill runs it",
+        "sub": "+ --w8a8-tile 128/64/4/2",
+        "runs_s": [
+          91.38,
+          91.46,
+          91.65
+        ],
+        "md5": {
+          "mp4": "259629a7",
+          "wav": "4255ecff"
+        },
+        "include": true,
+        "headline_tile": true
+      }
+    ],
+    "peak_note": "--dit-cache-mb 6144 raises the peak to about 9.8 GB (measured 2026-12-20, n=1); without it 6.1 GB"
+  },
+  "history_after_prefetch_fix": {
+    "note": "Before the same-session control: the skill's fast-path command, fox, M6, interleaved, before / after the --w8a8-prefetch overlap fix, md5 equal",
+    "before_median_s": 102.2,
+    "after_median_s": 95.8,
+    "n": "3 / 4"
   }
 }

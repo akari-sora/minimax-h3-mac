@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="560" viewBox="0 0 900 560" role="img" aria-labelledby="t d">
+<title id="t">Voice line on two Macs: stock command to recipe</title>
+<desc id="d">Stock command (BF16 DiT, picture decoded): M6 64.5 s, M5 Ultra 32.4 s; --audio-only: M6 63.2 s, M5 Ultra 37.5 s; + AdaLN disk cache, fast text stream: M6 50.2 s, M5 Ultra 22.8 s; 4-bit DiT instead of BF16: M6 20.3 s, M5 Ultra 11.8 s; + 4-bit blocks resident: M6 18.1 s, M5 Ultra 9.1 s; + no forward profiler: M6 16.5 s, M5 Ultra 6.7 s; + fused kernels, one SDPA call (recipe): M6 15.45 s, M5 Ultra 6.1 s</desc>
+<style>text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;fill:#191919}.s{fill:#666666;font-size:12px}.l{font-size:13px}.v{font-size:12px}.h{font-size:13px;font-weight:600}.in{font-size:12px;fill:#ffffff}.t{font-size:18px;font-weight:600}.g{font-size:12px;font-weight:600;fill:#666666}</style>
+<rect width="900" height="560" rx="10" fill="#ffffff"/>
+<text x="300.0" y="510.0" class="s" text-anchor="middle">0</text>
+<line x1="365.7" y1="144.0" x2="365.7" y2="494.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="365.7" y="510.0" class="s" text-anchor="middle">10</text>
+<line x1="431.4" y1="144.0" x2="431.4" y2="494.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="431.4" y="510.0" class="s" text-anchor="middle">20</text>
+<line x1="497.1" y1="144.0" x2="497.1" y2="494.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="497.1" y="510.0" class="s" text-anchor="middle">30</text>
+<line x1="562.9" y1="144.0" x2="562.9" y2="494.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="562.9" y="510.0" class="s" text-anchor="middle">40</text>
+<line x1="628.6" y1="144.0" x2="628.6" y2="494.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="628.6" y="510.0" class="s" text-anchor="middle">50</text>
+<line x1="694.3" y1="144.0" x2="694.3" y2="494.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="694.3" y="510.0" class="s" text-anchor="middle">60</text>
+<line x1="760.0" y1="144.0" x2="760.0" y2="494.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="760.0" y="510.0" class="s" text-anchor="middle">70</text>
+<line x1="300.0" y1="144.0" x2="300.0" y2="494.0" stroke="#c2c2c2" stroke-width="1"/>
+<text x="24.0" y="34.0" class="t">A 5.1 s voice line: 4.2x faster on the M6, 5.3x on the M5 Ultra</text>
+<text x="24.0" y="56.0" class="s">Engine wall clock, warm, median of 3 unless n is given. Each row adds one change to the row above, except the 4-bit row,</text>
+<text x="24.0" y="74.0" class="s">which replaces the BF16 DiT. Voice lines run on a 32x32 canvas and decode only the sound.</text>
+<rect x="24.0" y="102.0" width="12" height="12" rx="3" fill="#257de0"/>
+<text x="42.0" y="112.0" class="s">Apple M6, 24 GB</text>
+<rect x="158.6" y="102.0" width="12" height="12" rx="3" fill="#f47230"/>
+<text x="176.6" y="112.0" class="s">Apple M5 Ultra, 256 GB</text>
+<text x="300.0" y="136.0" class="h">Seconds</text>
+<text x="24.0" y="171.0" class="l">Stock command (BF16 DiT, picture decoded)</text>
+<path d="M300.0,156.0h419.9a4.0,4.0 0 0 1 4.0,4.0v6.0a4.0,4.0 0 0 1 -4.0,4.0h-419.9z" fill="#257de0"/>
+<text x="729.9" y="167.0" class="v">64.5 s (n=2)</text>
+<path d="M300.0,173.0h208.9a4.0,4.0 0 0 1 4.0,4.0v6.0a4.0,4.0 0 0 1 -4.0,4.0h-208.9z" fill="#f47230"/>
+<text x="518.9" y="184.0" class="v">32.4 s</text>
+<text x="24.0" y="221.0" class="l">--audio-only</text>
+<path d="M300.0,206.0h411.3a4.0,4.0 0 0 1 4.0,4.0v6.0a4.0,4.0 0 0 1 -4.0,4.0h-411.3z" fill="#257de0"/>
+<text x="721.3" y="217.0" class="v">63.2 s (n=1)</text>
+<path d="M300.0,223.0h242.4a4.0,4.0 0 0 1 4.0,4.0v6.0a4.0,4.0 0 0 1 -4.0,4.0h-242.4z" fill="#f47230"/>
+<text x="552.4" y="234.0" class="v">37.5 s (n=1)</text>
+<text x="24.0" y="271.0" class="l">+ AdaLN disk cache, fast text stream</text>
+<path d="M300.0,256.0h325.9a4.0,4.0 0 0 1 4.0,4.0v6.0a4.0,4.0 0 0 1 -4.0,4.0h-325.9z" fill="#257de0"/>
+<text x="635.9" y="267.0" class="v">50.2 s (n=1)</text>
+<path d="M300.0,273.0h145.8a4.0,4.0 0 0 1 4.0,4.0v6.0a4.0,4.0 0 0 1 -4.0,4.0h-145.8z" fill="#f47230"/>
+<text x="455.8" y="284.0" class="v">22.8 s</text>
+<text x="24.0" y="321.0" class="l">4-bit DiT instead of BF16</text>
+<path d="M300.0,306.0h129.4a4.0,4.0 0 0 1 4.0,4.0v6.0a4.0,4.0 0 0 1 -4.0,4.0h-129.4z" fill="#257de0"/>
+<text x="439.4" y="317.0" class="v">20.3 s (n=2)</text>
+<path d="M300.0,323.0h73.5a4.0,4.0 0 0 1 4.0,4.0v6.0a4.0,4.0 0 0 1 -4.0,4.0h-73.5z" fill="#f47230"/>
+<text x="383.5" y="334.0" class="v">11.8 s</text>
+<text x="24.0" y="371.0" class="l">+ 4-bit blocks resident</text>
+<path d="M300.0,356.0h114.9a4.0,4.0 0 0 1 4.0,4.0v6.0a4.0,4.0 0 0 1 -4.0,4.0h-114.9z" fill="#257de0"/>
+<text x="424.9" y="367.0" class="v">18.1 s</text>
+<path d="M300.0,373.0h55.8a4.0,4.0 0 0 1 4.0,4.0v6.0a4.0,4.0 0 0 1 -4.0,4.0h-55.8z" fill="#f47230"/>
+<text x="365.8" y="384.0" class="v">9.1 s</text>
+<text x="24.0" y="421.0" class="l">+ no forward profiler</text>
+<path d="M300.0,406.0h104.4a4.0,4.0 0 0 1 4.0,4.0v6.0a4.0,4.0 0 0 1 -4.0,4.0h-104.4z" fill="#257de0"/>
+<text x="414.4" y="417.0" class="v">16.5 s</text>
+<path d="M300.0,423.0h40.0a4.0,4.0 0 0 1 4.0,4.0v6.0a4.0,4.0 0 0 1 -4.0,4.0h-40.0z" fill="#f47230"/>
+<text x="350.0" y="434.0" class="v">6.7 s</text>
+<text x="24.0" y="471.0" class="l">+ fused kernels, one SDPA call (recipe)</text>
+<path d="M300.0,456.0h97.5a4.0,4.0 0 0 1 4.0,4.0v6.0a4.0,4.0 0 0 1 -4.0,4.0h-97.5z" fill="#257de0"/>
+<text x="407.5" y="467.0" class="v">15.45 s</text>
+<path d="M300.0,473.0h36.1a4.0,4.0 0 0 1 4.0,4.0v6.0a4.0,4.0 0 0 1 -4.0,4.0h-36.1z" fill="#f47230"/>
+<text x="346.1" y="484.0" class="v">6.1 s</text>
+<text x="24.0" y="546.0" class="s">Data: docs/data/new-job-types.json; method and quality: docs/audio-jobs.md.</text>
+</svg>

@@ -24,6 +24,7 @@ from xml.sax.saxutils import escape
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "docs" / "data" / "m6-fast-path.json"
+NEW_JOBS = ROOT / "docs" / "data" / "new-job-types.json"
 IMG = ROOT / "docs" / "img"
 DOCS = [
     "README.md",
@@ -52,6 +53,7 @@ W = 900
 def load() -> dict:
     data = json.loads(DATA.read_text(encoding="utf-8"))
     data["by_id"] = {c["id"]: c for c in data["configs"]}
+    data["new_jobs"] = json.loads(NEW_JOBS.read_text(encoding="utf-8"))
     return data
 
 
@@ -191,59 +193,69 @@ def nice_max(v: float, step: float) -> float:
 
 def chart_walltime(data: dict) -> str:
     by = data["by_id"]
+    ss = data["same_session"]
+    cur = [r for r in ss["rows"] if r.get("include", True)]
+    head = [r for r in cur if r.get("headline") or r.get("headline_tile")][-1]
+    cur_stock = med(cur[0]["runs_s"])
     order = ["stock", "earlier", "final"]
-    prompts = [("fox", "Fox prompt (no speech)"), ("speech", "Speech prompt")]
+    groups = [(None, f"Fox prompt, same-session control ({ss['date']})")]
+    groups += [("fox", "Fox prompt, first claim (2026-12-20)"), ("speech", "Speech prompt, first claim (2026-12-20)")]
     row_h, bar_h = 40, 18
     x0, x1 = 300.0, 690.0
     vmax = 500.0
     top = 112.0
     group_gap = 30
-    height = int(top + len(prompts) * (group_gap + row_h * len(order)) + 60)
-    stock_f = med(by["final"]["controls_s"]["fox"])
-    fin_f = med(by["final"]["runs_s"]["fox"])
-    desc_parts = []
-    for p, _ in prompts:
+    n_rows = len(cur) + 2 * len(order)
+    height = int(top + 3 * group_gap + row_h * n_rows + 18 + 44)
+    desc_parts = [f"{ss['date']} {r['short']}: {fmt_s(med(r['runs_s']))}" for r in cur]
+    for p in ("fox", "speech"):
         for cid in order:
             c = by[cid]
-            desc_parts.append(f"{p} {c['label']}: {fmt_s(med(c['runs_s'][p]))}")
+            runs = by["final"]["controls_s"][p] if cid == "stock" else c["runs_s"][p]
+            desc_parts.append(f"2026-12-20 {p} {c['short']}: {fmt_s(med(runs))}")
     svg = Svg("MiniMax H3 wall clock on a 24 GB Apple M6: stock vs fast path", "; ".join(desc_parts), height)
     header(
         svg,
-        f"{stock_f / fin_f:.1f}x faster on a 24 GB Apple M6 (fox prompt)",
+        f"{cur_stock / med(head['runs_s']):.1f}x faster on a 24 GB Apple M6 (fox prompt, same-session control)",
         [
-            "864x480, 5 s video + stereo audio, seed 43. End-to-end wall clock, lower is better. Median of the runs listed.",
+            "864x480, 5 s video + stereo audio, seed 43. End-to-end wall clock, lower is better. Median of the runs listed;",
+            "within each group the stock runs were interleaved with the fast-path runs.",
         ],
     )
     svg.text(x0, top - 16, "Seconds", "h")
     svg.text(W - 24, top - 16, "vs stock", "h", "end")
-    y = top
+    y = top + 18
     plot_top = top - 8
-    rows_y = []
-    for p, plabel in prompts:
-        svg.text(24, y + 12, plabel, "g")
-        y += group_gap - 6
-        stock = med(by["final"]["controls_s"][p])
-        for cid in order:
-            c = by[cid]
-            runs = by["final"]["controls_s"][p] if cid == "stock" else c["runs_s"][p]
-            m = med(runs)
-            yc = y + row_h / 2
-            rows_y.append(yc)
-            svg.text(24, yc - 1, c["short"])
-            svg.text(24, yc + 13, c["sub"], "s")
-            w = (x1 - x0) * m / vmax
-            fill = NEUTRAL if cid == "stock" else SLOT[0]
-            svg.bar(x0, yc - bar_h / 2, w, bar_h, fill)
-            note = f"median of {len(runs)}" if len(runs) > 1 else "1 run"
-            pv = provisional(by["final"] if cid == "stock" else c, p)
-            if pv:
-                note = pv
-            svg.text(x0 + w + 8, yc + 4, f"{fmt_s(m)}  ({note})", "v")
-            svg.text(W - 24, yc + 4, "1.00x" if cid == "stock" else f"{stock / m:.2f}x", "h", "end")
-            y += row_h
+
+    def row(label, sub, runs, stock, is_stock):
+        nonlocal y
+        m = med(runs)
+        yc = y + row_h / 2
+        svg.text(24, yc - 1, label)
+        svg.text(24, yc + 13, sub, "s")
+        w = (x1 - x0) * m / vmax
+        svg.bar(x0, yc - bar_h / 2, w, bar_h, NEUTRAL if is_stock else SLOT[0])
+        note = f"median of {len(runs)}" if len(runs) > 1 else "1 run"
+        svg.text(x0 + w + 8, yc + 4, f"{fmt_s(m)}  ({note})", "v")
+        svg.text(W - 24, yc + 4, "1.00x" if is_stock else f"{stock / m:.2f}x", "h", "end")
+        y += row_h
+
+    for key, glabel in groups:
+        if key is None:
+            svg.text(24, y + 12 - 18, glabel, "g")
+            y += group_gap - 24
+            for r in cur:
+                row(r["short"], r["sub"], r["runs_s"], cur_stock, r["id"] == "stock")
+        else:
+            svg.text(24, y + 12, glabel, "g")
+            y += group_gap - 6
+            stock = med(by["final"]["controls_s"][key])
+            for cid in order:
+                c = by[cid]
+                runs = by["final"]["controls_s"][key] if cid == "stock" else c["runs_s"][key]
+                row(c["short"], c["sub"], runs, stock, cid == "stock")
         y += 6
     plot_bottom = y - 4
-    # axis drawn under the bars: insert grid first
     grid = Svg("", "", 10)
     grid.parts = []
     grid.axis(x0, x1, plot_top, plot_bottom, 0, vmax, 100, lambda v: f"{v:,.0f}")
@@ -251,8 +263,8 @@ def chart_walltime(data: dict) -> str:
     svg.text(
         24,
         height - 14,
-        "Stock = the runs interleaved with the fast path (an earlier stock run: "
-        + f"{by['stock']['runs_s']['fox'][0]:.1f} s fox, {by['stock']['runs_s']['speech'][0]:.1f} s speech). Data: docs/data/m6-fast-path.json.",
+        "Fast path as the skill runs it = the first claim's preset + --dit-cache-mb 6144, --video-vae-w8a8 fused, --w8a8-tile. "
+        "Data: docs/data/m6-fast-path.json.",
         "s",
     )
     return svg.done()
@@ -451,11 +463,103 @@ def chart_audio(data: dict) -> str:
     return svg.done()
 
 
+MACHINE_FILL = {"m6": SLOT[0], "ultra": SLOT[1]}
+
+
+def as_given(v: float) -> str:
+    """The value with the decimals it was measured to (15.45 stays 15.45, 388.0 shows as 388.0)."""
+    t = f"{v:.2f}"
+    return t[:-1] if t.endswith("0") else t
+MACHINE_LABEL = {"m6": "Apple M6, 24 GB", "ultra": "Apple M5 Ultra, 256 GB"}
+
+
+def grouped_rows(svg: Svg, rows: list, top: float, x0: float, x1: float, vmax: float, step: float,
+                 row_h: float = 50, bar_h: float = 14) -> float:
+    """Two horizontal bars per row (M6, M5 Ultra), value labels at the ends; returns the bottom y."""
+    plot_bottom = top + row_h * len(rows) - 6
+    grid = Svg("", "", 10)
+    grid.parts = []
+    grid.axis(x0, x1, top - 6, plot_bottom, 0, vmax, step, lambda v: f"{v:,.0f}")
+    svg.parts[5:5] = grid.parts
+    scale = (x1 - x0) / vmax
+    for i, r in enumerate(rows):
+        y = top + row_h * i + 6
+        label = r["label"]
+        svg.text(24, y + bar_h + 1, label)
+        if r.get("route"):
+            svg.text(24, y + bar_h + 17, r["route"], "s")
+        for j, m in enumerate(("m6", "ultra")):
+            yb = y + j * (bar_h + 3)
+            if m in r:
+                v = r[m]
+                svg.bar(x0, yb, v * scale, bar_h, MACHINE_FILL[m])
+                n = r.get(f"{m}_n")
+                note = f" (n={n})" if n else ""
+                svg.text(x0 + v * scale + 6, yb + bar_h - 3, f"{as_given(v)} s{note}", "v")
+            elif f"{m}_lo" in r:
+                lo, hi = r[f"{m}_lo"], r[f"{m}_hi"]
+                svg.bar(x0, yb, lo * scale, bar_h, MACHINE_FILL[m], round_end=False)
+                svg.add(f'<rect x="{x0 + lo * scale + 2:.1f}" y="{yb:.1f}" width="{max((hi - lo) * scale - 2, 1):.1f}" '
+                        f'height="{bar_h}" fill="{MACHINE_FILL[m]}" fill-opacity="0.35"/>')
+                svg.text(x0 + hi * scale + 6, yb + bar_h - 3, f"{as_given(lo)}-{as_given(hi)} s ({r.get(m + '_note', '')})", "v")
+            else:
+                svg.text(x0 + 6, yb + bar_h - 3, "does not fit", "s")
+    return plot_bottom
+
+
+def chart_voice(data: dict) -> str:
+    vl = data["new_jobs"]["voice_line"]
+    rows = vl["rows"]
+    top = 150.0
+    height = int(top + 50 * len(rows) + 60)
+    desc = "; ".join(f"{r['label']}: M6 {r['m6']} s, M5 Ultra {r['ultra']} s" for r in rows)
+    svg = Svg("Voice line on two Macs: stock command to recipe", desc, height)
+    first, last = rows[0], rows[-1]
+    header(
+        svg,
+        f"A 5.1 s voice line: {first['m6'] / last['m6']:.1f}x faster on the M6, {first['ultra'] / last['ultra']:.1f}x on the M5 Ultra",
+        [
+            "Engine wall clock, warm, median of 3 unless n is given. Each row adds one change to the row above, except the 4-bit row,",
+            "which replaces the BF16 DiT. Voice lines run on a 32x32 canvas and decode only the sound.",
+        ],
+    )
+    x = 24.0
+    for m in ("m6", "ultra"):
+        x = svg.swatch(x, 112, MACHINE_FILL[m], MACHINE_LABEL[m])
+    svg.text(300, top - 14, "Seconds", "h")
+    grouped_rows(svg, [{"label": r["label"], "m6": r["m6"], "ultra": r["ultra"], "m6_n": r.get("m6_n"),
+                        "ultra_n": r.get("ultra_n")} for r in rows], top, 300.0, 760.0, 70.0, 10)
+    svg.text(24, height - 14, "Data: docs/data/new-job-types.json; method and quality: docs/audio-jobs.md.", "s")
+    return svg.done()
+
+
+def chart_jobs(data: dict) -> str:
+    rows = data["new_jobs"]["jobs"]["rows"]
+    top = 130.0
+    height = int(top + 50 * len(rows) + 60)
+    desc = "; ".join(f"{r['label']}: M6 {r.get('m6')} s, M5 Ultra {r.get('ultra', str(r.get('ultra_lo')) + '-' + str(r.get('ultra_hi')))} s" for r in rows)
+    svg = Svg("New job types on two Macs", desc, height)
+    header(
+        svg,
+        "Voice lines, recording-driven clips and images on two Macs",
+        ["Engine wall clock of the route named under each job, warm, median of 3 unless n is given (lower is better)."],
+    )
+    x = 24.0
+    for m in ("m6", "ultra"):
+        x = svg.swatch(x, 92, MACHINE_FILL[m], MACHINE_LABEL[m])
+    svg.text(330, top - 14, "Seconds", "h")
+    grouped_rows(svg, rows, top, 330.0, 790.0, 400.0, 100)
+    svg.text(24, height - 14, "Data: docs/data/new-job-types.json; details: docs/audio-jobs.md and docs/p-image.md.", "s")
+    return svg.done()
+
+
 CHARTS = {
     "perf-walltime.svg": chart_walltime,
     "perf-breakdown.svg": chart_breakdown,
     "perf-switches.svg": chart_switches,
     "perf-audio.svg": chart_audio,
+    "perf-voice.svg": chart_voice,
+    "perf-jobs.svg": chart_jobs,
 }
 
 

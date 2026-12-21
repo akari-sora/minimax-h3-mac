@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="440" viewBox="0 0 900 440" role="img" aria-labelledby="t d">
+<title id="t">New job types on two Macs</title>
+<desc id="d">Voice line, 5.1 s: M6 15.45 s, M5 Ultra 6.1 s; Clip driven by a 5.15 s recording, 480x864: M6 276.8 s, M5 Ultra 53.7-56.7 s; Picture + voice reference clip, 480x864: M6 388.0 s, M5 Ultra 124.7 s; Image 1024x1024: M6 27.4 s, M5 Ultra 6.1 s; Image 2048x2048: M6 79.8 s, M5 Ultra 17.4 s</desc>
+<style>text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;fill:#191919}.s{fill:#666666;font-size:12px}.l{font-size:13px}.v{font-size:12px}.h{font-size:13px;font-weight:600}.in{font-size:12px;fill:#ffffff}.t{font-size:18px;font-weight:600}.g{font-size:12px;font-weight:600;fill:#666666}</style>
+<rect width="900" height="440" rx="10" fill="#ffffff"/>
+<text x="330.0" y="390.0" class="s" text-anchor="middle">0</text>
+<line x1="445.0" y1="124.0" x2="445.0" y2="374.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="445.0" y="390.0" class="s" text-anchor="middle">100</text>
+<line x1="560.0" y1="124.0" x2="560.0" y2="374.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="560.0" y="390.0" class="s" text-anchor="middle">200</text>
+<line x1="675.0" y1="124.0" x2="675.0" y2="374.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="675.0" y="390.0" class="s" text-anchor="middle">300</text>
+<line x1="790.0" y1="124.0" x2="790.0" y2="374.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="790.0" y="390.0" class="s" text-anchor="middle">400</text>
+<line x1="330.0" y1="124.0" x2="330.0" y2="374.0" stroke="#c2c2c2" stroke-width="1"/>
+<text x="24.0" y="34.0" class="t">Voice lines, recording-driven clips and images on two Macs</text>
+<text x="24.0" y="56.0" class="s">Engine wall clock of the route named under each job, warm, median of 3 unless n is given (lower is better).</text>
+<rect x="24.0" y="82.0" width="12" height="12" rx="3" fill="#257de0"/>
+<text x="42.0" y="92.0" class="s">Apple M6, 24 GB</text>
+<rect x="158.6" y="82.0" width="12" height="12" rx="3" fill="#f47230"/>
+<text x="176.6" y="92.0" class="s">Apple M5 Ultra, 256 GB</text>
+<text x="330.0" y="116.0" class="h">Seconds</text>
+<text x="24.0" y="151.0" class="l">Voice line, 5.1 s</text>
+<text x="24.0" y="167.0" class="s">4-bit Ref2VA DiT, blocks resident (recipe)</text>
+<path d="M330.0,136.0h13.8a4.0,4.0 0 0 1 4.0,4.0v6.0a4.0,4.0 0 0 1 -4.0,4.0h-13.8z" fill="#257de0"/>
+<text x="353.8" y="147.0" class="v">15.45 s</text>
+<path d="M330.0,153.0h3.5a3.5074999999999994,3.5074999999999994 0 0 1 3.5074999999999994,3.5074999999999994v7.0a3.5074999999999994,3.5074999999999994 0 0 1 -3.5074999999999994,3.5074999999999994h-3.5z" fill="#f47230"/>
+<text x="343.0" y="164.0" class="v">6.1 s</text>
+<text x="24.0" y="201.0" class="l">Clip driven by a 5.15 s recording, 480x864</text>
+<text x="24.0" y="217.0" class="s">W8A8 Ref2VA DiT, int8 video VAE decode</text>
+<path d="M330.0,186.0h314.3a4.0,4.0 0 0 1 4.0,4.0v6.0a4.0,4.0 0 0 1 -4.0,4.0h-314.3z" fill="#257de0"/>
+<text x="654.3" y="197.0" class="v">276.8 s (n=1)</text>
+<rect x="330.0" y="203.0" width="61.8" height="14.0" fill="#f47230"/>
+<rect x="393.8" y="203.0" width="1.4" height="14" fill="#f47230" fill-opacity="0.35"/>
+<text x="401.2" y="214.0" class="v">53.7-56.7 s (4 clips)</text>
+<text x="24.0" y="251.0" class="l">Picture + voice reference clip, 480x864</text>
+<text x="24.0" y="267.0" class="s">W8A8 Ref2VA DiT, streamed</text>
+<path d="M330.0,236.0h442.2a4.0,4.0 0 0 1 4.0,4.0v6.0a4.0,4.0 0 0 1 -4.0,4.0h-442.2z" fill="#257de0"/>
+<text x="782.2" y="247.0" class="v">388.0 s (n=1)</text>
+<path d="M330.0,253.0h139.4a4.0,4.0 0 0 1 4.0,4.0v6.0a4.0,4.0 0 0 1 -4.0,4.0h-139.4z" fill="#f47230"/>
+<text x="479.4" y="264.0" class="v">124.7 s (n=1)</text>
+<text x="24.0" y="301.0" class="l">Image 1024x1024</text>
+<text x="24.0" y="317.0" class="s">P-Image-OSS, merged W8A8 store</text>
+<path d="M330.0,286.0h27.5a4.0,4.0 0 0 1 4.0,4.0v6.0a4.0,4.0 0 0 1 -4.0,4.0h-27.5z" fill="#257de0"/>
+<text x="367.5" y="297.0" class="v">27.4 s</text>
+<path d="M330.0,303.0h3.5a3.5074999999999994,3.5074999999999994 0 0 1 3.5074999999999994,3.5074999999999994v7.0a3.5074999999999994,3.5074999999999994 0 0 1 -3.5074999999999994,3.5074999999999994h-3.5z" fill="#f47230"/>
+<text x="343.0" y="314.0" class="v">6.1 s</text>
+<text x="24.0" y="351.0" class="l">Image 2048x2048</text>
+<text x="24.0" y="367.0" class="s">P-Image-OSS, merged W8A8 store</text>
+<path d="M330.0,336.0h87.8a4.0,4.0 0 0 1 4.0,4.0v6.0a4.0,4.0 0 0 1 -4.0,4.0h-87.8z" fill="#257de0"/>
+<text x="427.8" y="347.0" class="v">79.8 s</text>
+<path d="M330.0,353.0h16.0a4.0,4.0 0 0 1 4.0,4.0v6.0a4.0,4.0 0 0 1 -4.0,4.0h-16.0z" fill="#f47230"/>
+<text x="356.0" y="364.0" class="v">17.4 s</text>
+<text x="24.0" y="426.0" class="s">Data: docs/data/new-job-types.json; details: docs/audio-jobs.md and docs/p-image.md.</text>
+</svg>

@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "updated": "2026-12-21",
+  "about": "Measured engine times of the voice-line, recording-driven and image jobs on two Macs. scripts/make_perf_figures.py draws docs/img/perf-voice.svg and docs/img/perf-jobs.svg from this file. Sources: docs/audio-jobs.md and docs/p-image.md, which give the method, n and the full tables.",
+  "machines": {
+    "m6": "Mac mini, Apple M6, 24 GB (DiT blocks streamed)",
+    "ultra": "Apple M5 Ultra, 256 GB (blocks resident where they fit)"
+  },
+  "timing_method": "Wall clock of the generate.py / image_cli process from /usr/bin/time -l, warm page cache and warm caches, engine only (a job runner adds its own process start and checks). Medians of 3 unless n is given.",
+  "voice_line": {
+    "job": "5.1 s voice line (17 characters), seed 2, 4 NFE, 32x32 canvas, sound only",
+    "rows": [
+      {"label": "Stock command (BF16 DiT, picture decoded)", "m6": 64.5, "m6_n": 2, "m6_runs": [64.3, 64.7], "ultra": 32.4},
+      {"label": "--audio-only", "m6": 63.2, "m6_n": 1, "ultra": 37.5, "ultra_n": 1},
+      {"label": "+ AdaLN disk cache, fast text stream", "m6": 50.2, "m6_n": 1, "ultra": 22.8},
+      {"label": "4-bit DiT instead of BF16", "m6": 20.3, "m6_n": 2, "ultra": 11.8},
+      {"label": "+ 4-bit blocks resident", "m6": 18.1, "ultra": 9.1},
+      {"label": "+ no forward profiler", "m6": 16.5, "ultra": 6.7},
+      {"label": "+ fused kernels, one SDPA call (recipe)", "m6": 15.45, "ultra": 6.1}
+    ]
+  },
+  "jobs": {
+    "rows": [
+      {"label": "Voice line, 5.1 s", "route": "4-bit Ref2VA DiT, blocks resident (recipe)", "m6": 15.45, "ultra": 6.1},
+      {"label": "Clip driven by a 5.15 s recording, 480x864", "route": "W8A8 Ref2VA DiT, int8 video VAE decode", "m6": 276.8, "m6_n": 1, "ultra_lo": 53.7, "ultra_hi": 56.7, "ultra_note": "4 clips"},
+      {"label": "Picture + voice reference clip, 480x864", "route": "W8A8 Ref2VA DiT, streamed", "m6": 388.0, "m6_n": 1, "ultra": 124.7, "ultra_n": 1},
+      {"label": "Image 1024x1024", "route": "P-Image-OSS, merged W8A8 store", "m6": 27.4, "ultra": 6.1},
+      {"label": "Image 2048x2048", "route": "P-Image-OSS, merged W8A8 store", "m6": 79.8, "ultra": 17.4}
+    ],
+    "stock_for_reference": {
+      "voice_line": {"m6": 64.5, "ultra": 32.4},
+      "drive_bf16_plain": {"m6": 511.5, "ultra": 150.3},
+      "drive_bf16_fast_vae": {"m6": 404.9, "ultra": 62.8},
+      "picture_voice_bf16": {"m6": 479.0, "ultra": 136.2},
+      "image_pytorch_mps_per_image": {"ultra_1k": "5.6-5.9 s + 17.7 s load per process", "ultra_2k": "22.3-22.4 s + 17.7 s load per process"}
+    },
+    "peaks_gb": {"voice_line_m6": 12.7, "image_t2i_m6": 8.1, "image_2k_edit_m6": 9.6, "image_ultra_resident": "21-30"}
+  }
+}
