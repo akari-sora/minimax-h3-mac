@@ -18,6 +18,7 @@ import shlex
 import stat
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +31,7 @@ GOLDEN = json.loads((ROOT / "tests" / "data" / "generate_cli_golden.json").read_
 FOX = json.loads((ROOT / "docs" / "data" / "m5-ultra-fox.json").read_text())
 F_FLAGS: list[str] = FOX["arms"]["F"]["flags"]
 P = "A fox runs through a forest."
+PROJECT_VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
 NEW_KEYS = {"preset": None, "models_dir": None, "print_argv": False, "print_argv_json": False}
 
 
@@ -231,7 +233,7 @@ def test_print_argv_prints_the_command_and_round_trips():
         assert len(lines) == 1 and lines[0].startswith("minimax-h3-generate --checkpoint ")
         argv = shlex.split(lines[0])[1:]
         assert argv[-3:] == [P, "--seed", "7"]
-        assert "0.1.0" in err and "seed 7" in err and "disk (estimate)" in err
+        assert err.startswith(f"minimax-h3-generate {PROJECT_VERSION}") and "seed 7" in err and "disk (estimate)" in err
         assert "missing --checkpoint models/MiniMax-H3/FL2VA" in err and "hf download MiniMaxAI/MiniMax-H3" in err
         rerun = namespace(g.parse_args(argv, env={}))
         first = namespace(g.parse_args([P, "--preset", "fast-24gb", "--seed", "7"], env={}))
@@ -243,7 +245,7 @@ def test_print_argv_prints_the_command_and_round_trips():
         report = json.loads(out)
         assert code == 0 and err == ""
         assert report["argv"] == F_FLAGS + [P] and report["preset"] == "fast-24gb" and report["seed"] == 43
-        assert report["version"] == "0.1.0" and report["canvas"] == "864x480" and report["frames"] == 124
+        assert report["version"] == PROJECT_VERSION and report["canvas"] == "864x480" and report["frames"] == 124
         assert report["disk"]["estimate"] is True and report["disk"]["to_download_or_build_bytes"] > 100e9
         assert {item["flag"] for item in report["missing"]} >= {"--checkpoint", "--transformer", "--turbo-lora"}
 
