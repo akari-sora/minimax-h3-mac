@@ -13,7 +13,8 @@ def test_decoder_stage_opt_in_preserves_block_result():
     cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "ViTDecoder3d")
     method = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == "__call__")
     branch = next(n for n in method.body if isinstance(n, ast.If) and isinstance(n.test, ast.BoolOp))
-    fn = ast.FunctionDef(name="run", args=ast.arguments(posonlyargs=[], args=[ast.arg(arg=x) for x in ("self", "tokens", "rotary", "profiler", "mx")], kwonlyargs=[], kw_defaults=[], defaults=[]), body=[branch, ast.Return(value=ast.Name(id="tokens", ctx=ast.Load()))], decorator_list=[])
+    # the branch reads ``w8a8_active``, computed just before it in __call__; pass it in as an argument
+    fn = ast.FunctionDef(name="run", args=ast.arguments(posonlyargs=[], args=[ast.arg(arg=x) for x in ("self", "tokens", "rotary", "profiler", "mx", "w8a8_active")], kwonlyargs=[], kw_defaults=[], defaults=[]), body=[branch, ast.Return(value=ast.Name(id="tokens", ctx=ast.Load()))], decorator_list=[])
     module = ast.fix_missing_locations(ast.Module(body=[fn], type_ignores=[]))
     scope = {}; exec(compile(module, "<decoder branch>", "exec"), scope)
 
@@ -46,10 +47,14 @@ def test_decoder_stage_opt_in_preserves_block_result():
         spec.loader.exec_module(module)
         decoder = SimpleNamespace(transformer_blocks=[Block(), Block()])
         rotary = (Value(7), Value(8))
-        off = scope["run"](decoder, Value(1), rotary, None, mx)
+        off = scope["run"](decoder, Value(1), rotary, None, mx, False)
         assert len(evals) == 2 and not syncs
         evals.clear(); profiler = module.ForwardPassProfiler(); profiler.video_vae_stage_profile = True
-        on = scope["run"](decoder, Value(1), rotary, profiler, mx)
+        # under W8A8 the stage diagnostic is skipped: plain blocks, no events
+        w8a8 = scope["run"](decoder, Value(1), rotary, profiler, mx, True)
+        assert w8a8.x == off.x and len(evals) == 2 and not profiler.events and not syncs
+        evals.clear()
+        on = scope["run"](decoder, Value(1), rotary, profiler, mx, False)
         assert on.x == off.x
         assert evals[0] == (1, 7, 8)
         assert len(profiler.events) == 13 and len(syncs) == 26

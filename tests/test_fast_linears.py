@@ -82,6 +82,17 @@ class _FakeLoRA:
 
 
 def test_fc2_split_k_off_is_identical_and_on_is_close_with_and_without_lora():
+    # The 1e-2 bound is for the GPU kernels the switch runs on (split vs one call: about 0.6 % here). Other test
+    # modules set the CPU as the default device when pytest imports them, and on the CPU MLX's own bf16
+    # quantized matmul is already about 2.5 % from a float32 reference without any split, so pin the GPU.
+    if not mx.is_available(mx.gpu):
+        import pytest
+        pytest.skip("fc2 split-K is a GPU path; no GPU device available")
+    with mx.stream(mx.gpu):
+        _fc2_split_k_case()
+
+
+def _fc2_split_k_case():
     cfg, block = _quantized_block()
     x = mx.random.normal((1, 37, cfg.hidden_size)).astype(mx.bfloat16)
     previous = dit_module._fc2_split_k
