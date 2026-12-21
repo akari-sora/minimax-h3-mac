@@ -2,20 +2,22 @@
 
 [English](README.md) | 繁體中文 | [简体中文](README.zh-CN.md)
 
+在 Apple Silicon Mac 本機生成影片和立體聲。 [v0.2.0 發行說明](https://github.com/akari-sora/minimax-h3-mac/releases/tag/v0.2.0)
+
 <p align="center">
-  <a href="https://github.com/akari-sora/minimax-h3-mac/raw/refs/heads/mac-m6/examples/m6-24gb-fox-fast/fox-864x480-fast.mp4"><img src="docs/img/m6-fox-fast-teaser.webp" width="100%" alt="秋天森林裡的銀白色狐狸，24 GB Apple M6 以快速路徑生成"></a>
+  <a href="https://cdn.jsdelivr.net/gh/akari-sora/minimax-h3-mac@v0.1.0/examples/m6-24gb-fox-fast/fox-864x480-fast.mp4"><img src="docs/img/m6-fox-fast-teaser.webp" width="100%" alt="秋天森林裡的銀白色狐狸，24 GB Apple M6 以快速路徑生成"></a>
 </p>
 
 <p align="center"><sub>由 MiniMax H3 AI 生成 · 無聲預覽 · 864×480 · 5.17 秒<br>
-<a href="https://github.com/akari-sora/minimax-h3-mac/raw/refs/heads/mac-m6/examples/m6-24gb-fox-fast/fox-864x480-fast.mp4">下載立體聲 MP4</a> · <a href="examples/m6-24gb-fox-fast/fox-864x480-fast.mp4">影片檔案頁</a> ·
+<a href="https://cdn.jsdelivr.net/gh/akari-sora/minimax-h3-mac@v0.1.0/examples/m6-24gb-fox-fast/fox-864x480-fast.mp4"><strong>播放有聲影片</strong></a> · <a href="https://github.com/akari-sora/minimax-h3-mac/raw/refs/heads/mac-m6/examples/m6-24gb-fox-fast/fox-864x480-fast.mp4">下載立體聲 MP4</a> · <a href="examples/m6-24gb-fox-fast/fox-864x480-fast.mp4">影片檔案頁</a> ·
 <a href="examples/m6-24gb-fox-fast/SHA256SUMS">SHA-256</a></sub></p>
 
 ## 速度
 
 | Mac | 原始 4 步指令 | 快速路徑（需主動開啟） | 原始／快速 |
 |---|---:|---:|---:|
-| Apple M6 Mac mini，24 GB | 441.3 秒 | 91.5 秒 | 4.82x |
-| Apple M5 Ultra，256 GB | 148.88 秒 | 25.10 秒 | 5.93x |
+| Apple M6 Mac mini，24 GB | 441.3 秒 | 91.5 秒 | 4.82× |
+| Apple M5 Ultra，256 GB | 148.88 秒 | 25.10 秒 | 5.93× |
 
 狐狸影片使用 seed 43，864×480，含 5.17 秒立體聲。每台 Mac 在快取已暖、開啟效能分析的情況下，每種設定交錯跑三次取中位數。
 快速設定使用 INT8、W8A8 權重與兩步 pDMD。即使種子相同，兩種設定也會生成不同的影片。M1–M4 晶片和記憶體未滿 24 GB
@@ -56,6 +58,7 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --pre
 
 | 我想要 | 頁面 |
 |---|---|
+| 使用 ComfyUI | [六個工作流](https://github.com/akari-sora/minimax-h3-mac/blob/comfyui-mac/README.zh-TW.md) · GPL-3.0 · [引擎版本](https://github.com/akari-sora/minimax-h3-mac/blob/comfyui-mac/pin.json) |
 | 做出第一支影片 | [選擇 Mac](docs/start.zh-TW.md) → [安裝](docs/install.zh-TW.md) → [第一支影片](docs/first-video.zh-TW.md) |
 | 看數據 | [測速與方法](docs/bench-method.zh-TW.md) · [最佳化](docs/optimizations.zh-TW.md) · [品質](docs/quality.zh-TW.md) |
 | 用關鍵影格、參考素材 | [關鍵影格](docs/keyframes.zh-TW.md) · [參考素材與延伸](docs/references.zh-TW.md) |

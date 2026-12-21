@@ -229,8 +229,14 @@ def test_readmes_are_entry_pages():
 def test_fox_download_and_single_command():
     clip = "examples/m6-24gb-fox-fast/fox-864x480-fast.mp4"
     download = "https://github.com/akari-sora/minimax-h3-mac/raw/refs/heads/mac-m6/" + clip
+    player = "https://cdn.jsdelivr.net/gh/akari-sora/minimax-h3-mac@v0.1.0/" + clip
     for lang, home in README.items():
         hero = home.read_text(encoding="utf-8").split("## ", 1)[0]
+        assert f'href="{player}"><img' in hero, home
+        assert hero.count(f'href="{player}"') == 2, home
+        pack = "https://github.com/akari-sora/minimax-h3-mac/"
+        guide = "tree/comfyui-mac" if lang == "en" else f"blob/comfyui-mac/README.{lang}.md"
+        assert pack + guide in home.read_text(encoding="utf-8"), home
         assert f'href="{download}"' in hero, home
         assert f'href="{clip}"' in hero and "SHA256SUMS" in hero, home
         for path in (home, page("first-video", lang)):

@@ -2,20 +2,22 @@
 
 English | [繁體中文](README.zh-TW.md) | [简体中文](README.zh-CN.md)
 
+Generate video with stereo sound locally on Apple Silicon. [v0.2.0 release](https://github.com/akari-sora/minimax-h3-mac/releases/tag/v0.2.0)
+
 <p align="center">
-  <a href="https://github.com/akari-sora/minimax-h3-mac/raw/refs/heads/mac-m6/examples/m6-24gb-fox-fast/fox-864x480-fast.mp4"><img src="docs/img/m6-fox-fast-teaser.webp" width="100%" alt="A silver-white fox in an autumn forest, made with the fast path on a 24 GB Apple M6"></a>
+  <a href="https://cdn.jsdelivr.net/gh/akari-sora/minimax-h3-mac@v0.1.0/examples/m6-24gb-fox-fast/fox-864x480-fast.mp4"><img src="docs/img/m6-fox-fast-teaser.webp" width="100%" alt="A silver-white fox in an autumn forest, made with the fast path on a 24 GB Apple M6"></a>
 </p>
 
 <p align="center"><sub>AI-generated with MiniMax H3 · Silent preview · 864×480 · 5.17 s<br>
-<a href="https://github.com/akari-sora/minimax-h3-mac/raw/refs/heads/mac-m6/examples/m6-24gb-fox-fast/fox-864x480-fast.mp4">Download the stereo MP4</a> · <a href="examples/m6-24gb-fox-fast/fox-864x480-fast.mp4">File page</a> ·
+<a href="https://cdn.jsdelivr.net/gh/akari-sora/minimax-h3-mac@v0.1.0/examples/m6-24gb-fox-fast/fox-864x480-fast.mp4"><strong>Play with sound</strong></a> · <a href="https://github.com/akari-sora/minimax-h3-mac/raw/refs/heads/mac-m6/examples/m6-24gb-fox-fast/fox-864x480-fast.mp4">Download the stereo MP4</a> · <a href="examples/m6-24gb-fox-fast/fox-864x480-fast.mp4">File page</a> ·
 <a href="examples/m6-24gb-fox-fast/SHA256SUMS">SHA-256</a></sub></p>
 
 ## Speed
 
 | Mac | Stock 4-step command | Fast path (opt-in) | Stock / fast |
 |---|---:|---:|---:|
-| Apple M6 Mac mini, 24 GB | 441.3 s | 91.5 s | 4.82x |
-| Apple M5 Ultra, 256 GB | 148.88 s | 25.10 s | 5.93x |
+| Apple M6 Mac mini, 24 GB | 441.3 s | 91.5 s | 4.82× |
+| Apple M5 Ultra, 256 GB | 148.88 s | 25.10 s | 5.93× |
 
 The fox clip is 864×480 with 5.17 s of stereo audio (seed 43). Each row gives the median of three interleaved
 runs per configuration on that Mac. Caches were warm and profiling was on. The two-step pDMD recipe uses INT8
@@ -58,6 +60,7 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --pre
 
 | I want to | Pages |
 |---|---|
+| Use ComfyUI | [Six workflows](https://github.com/akari-sora/minimax-h3-mac/tree/comfyui-mac) · GPL-3.0 · [engine pin](https://github.com/akari-sora/minimax-h3-mac/blob/comfyui-mac/pin.json) |
 | Make my first video | [Choose a Mac](docs/start.md) → [Install](docs/install.md) → [First video](docs/first-video.md) |
 | See the numbers | [Benchmarks and method](docs/bench-method.md) · [Optimizations](docs/optimizations.md) · [Quality](docs/quality.md) |
 | Animate keyframes, use references | [Keyframes](docs/keyframes.md) · [References and extend](docs/references.md) |
