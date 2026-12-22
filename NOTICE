@@ -38,6 +38,10 @@ This pack contains none of the following. They are fetched at install or setup t
       used for: MLX Turbo-v4 LoRA; revision 9771f9c6
       HF tag: apache-2.0; base model MiniMaxAI/MiniMax-H3
       licence files: none
+  https://huggingface.co/pdmd2026/pdmd_2NFE_lora
+      used for: pDMD 2-NFE LoRA of the two-step fast path; revision 3bc1bf12
+      HF tag: apache-2.0; base model MiniMaxAI/MiniMax-H3
+      licence files: none
   https://huggingface.co/Comfy-Org/MiniMax-H3
       used for: Ref2V Turbo 4-step v0.1 LoRA; revision 4b53a351
       HF tag: other (minimax-h3-community-license-agreement; links the MiniMax-H3 LICENSE)

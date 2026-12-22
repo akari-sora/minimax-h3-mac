@@ -13,7 +13,7 @@ from pathlib import Path
 OUT = Path(__file__).resolve().parent.parent / "example_workflows"
 
 NOTE = ("MiniMax-H3 on this Mac (MLX). First run: queue the H3 Mac Check node; it prints the one command that "
-        "installs the engine and models (about 185 GB). Prompt guide: references/prompt-guide.md in the skill.")
+        "installs the engine and models (about 200 GB of downloads). Prompt guide: references/prompt-guide.md in the skill.")
 
 # Upstream's fox prompt with seed 43: the clip the engine README times on the fast path (864x480, 5 s).
 FOX = ("A luminous silver-white fox runs gracefully through an ancient enchanted autumn forest at blue hour, glowing "

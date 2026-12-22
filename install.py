@@ -1,5 +1,5 @@
 """ComfyUI-Manager runs this after cloning the pack: fetch the pinned H3 skill (about 2 MB) and check every file.
-The engine and the models (about 185 GB) are not installed here: run the command the H3 Mac Check node prints.
+The engine and the models (about 200 GB of downloads) are not installed here: run the command the H3 Mac Check node prints.
 
     python install.py [--force]
 """
@@ -21,7 +21,7 @@ def main():
         print("[H3 Mac] the nodes retry on first use")
         return
     print(f"[H3 Mac] {skill.status(root)[1]}")
-    print(f"[H3 Mac] engine and models: {skill.setup_command(root)}   (about 185 GB the first time)")
+    print(f"[H3 Mac] engine and models: {skill.setup_command(root)}   (about 200 GB of downloads the first time)")
 
 
 if __name__ == "__main__":
