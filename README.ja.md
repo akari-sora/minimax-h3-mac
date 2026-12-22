@@ -144,7 +144,7 @@ node inputs ──► output/h3mac/<kind>-<time>-<random>/
 | 画像、1024x1024 | 27.4 秒 | 6.1 秒 |
 | 画像、2048x2048 | 79.8 秒 | 17.4 秒 |
 
-[キツネの計測](https://github.com/akari-sora/minimax-h3-mac/blob/mac-m6/docs/fox-benchmark.md)（英語）は、コマンドごとに 3 回、ウォームキャッシュで実行した中央値です。2 ステップの設定は別の動画を生成します。ダッシュは、その Mac の数値がここにないことを示します。
+[キツネの計測](https://github.com/akari-sora/minimax-h3-mac/blob/mac-m6/docs/fox-benchmark.md)（英語）は、コマンドごとに 1 回ウォームアップしたあと 3 回実行した中央値です。24 GB の M6 は毎回ディスクから重みを読みます。2 ステップの設定は別の動画を生成します。ダッシュは、その Mac の数値がここにないことを示します。
 
 ## 既知の問題
 

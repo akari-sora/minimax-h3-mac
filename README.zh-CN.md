@@ -132,7 +132,7 @@ setup 会替换版本不符的 `$H3MAC_HOME/minimax-h3-mac` 目录（默认为 `
 | 生图 1024x1024 | 27.4 秒 | 6.1 秒 |
 | 生图 2048x2048 | 79.8 秒 | 17.4 秒 |
 
-[狐狸视频的数据](https://github.com/akari-sora/minimax-h3-mac/blob/mac-m6/docs/fox-benchmark.md)取自暖缓存下每种命令各三次的中位数。两步设置会生成不同视频。破折号表示这里没有那台 Mac 的数字。
+[狐狸视频的数据](https://github.com/akari-sora/minimax-h3-mac/blob/mac-m6/docs/fox-benchmark.md)是每种命令先预热一次、再各跑三次的中位数；24 GB 的 M6 每次都从硬盘读权重。两步设置会生成不同视频。破折号表示这里没有那台 Mac 的数字。
 
 ## 已知问题
 

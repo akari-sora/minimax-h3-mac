@@ -145,7 +145,7 @@ skill's own guides. A node run adds the skill's own work and the weight loading 
 | Image, 1024x1024 | 27.4 s | 6.1 s |
 | Image, 2048x2048 | 79.8 s | 17.4 s |
 
-The [fox timings](https://github.com/akari-sora/minimax-h3-mac/blob/mac-m6/docs/fox-benchmark.md) are warm-cache medians of three runs per command. The two-step recipe produces a different clip. A dash: no figure for that Mac here.
+The [fox timings](https://github.com/akari-sora/minimax-h3-mac/blob/mac-m6/docs/fox-benchmark.md) are medians of three runs per command, after one warm-up each; the 24 GB M6 reads the weights from disk in every run. The two-step recipe produces a different clip. A dash: no figure for that Mac here.
 
 ## Known issue
 
