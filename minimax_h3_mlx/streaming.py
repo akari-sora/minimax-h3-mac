@@ -151,6 +151,9 @@ class QuantizedBlockProvider:
         self.current_group_end: int | None = None
         self.current_group_load_kind: tuple[bool, bool] | None = None
         self.current_lora = None
+        # optional ``hook(index)`` run before each block load (``--warm-video-vae`` uses it to
+        # time a page-cache read); never touches the blocks, their order or their math
+        self.load_hook = None
         self.turbo_lora = None
         self.refiner_loras = None
         self.final_lora = None
@@ -316,6 +319,8 @@ class QuantizedBlockProvider:
     ) -> TransformerBlock:
         if not 0 <= index < self.block_count:
             raise IndexError(f"block index {index} outside 0..{self.block_count - 1}")
+        if self.load_hook is not None:
+            self.load_hook(index)
         load_kind = (bool(include_adaln), bool(adaln_only))
         if (
             self.current_group_start is not None

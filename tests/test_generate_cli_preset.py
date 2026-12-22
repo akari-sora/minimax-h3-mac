@@ -42,7 +42,8 @@ PROJECT_VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"
 NEW_KEYS = {"preset": None, "models_dir": None, "print_argv": False, "print_argv_json": False,
             # the exact fast-path switches (default off)
             "sdpa_serial_heads_min_rows": 0, "video_vae_no_block_eval": False, "w8a8_fused_residual": False,
-            "w8a8_fused_swiglu_quant": False, "w8a8_fused_adaln_quant": False}
+            "w8a8_fused_swiglu_quant": False, "w8a8_fused_adaln_quant": False,
+            "audio_fast_activation": False, "stream_mux": False, "warm_video_vae": None}
 
 
 @pytest.fixture(autouse=True)
@@ -167,14 +168,42 @@ def test_m5_ultra_adds_one_sdpa_call_and_your_flag_wins(monkeypatch):
     monkeypatch.setattr(cli_presets, "host_chip", lambda: "Apple M5 Ultra")
     args, resolved = resolve([P, "--preset", "fast-24gb"])
     assert resolved.argv == F_FLAGS + EXACT + ULTRA + [P]
-    assert (resolved.chip, resolved.chip_flags) == ("Apple M5 Ultra", ["--sdpa-serial-heads"])
+    assert (resolved.chip, resolved.chip_flags) == ("Apple M5 Ultra", ULTRA)
     assert args.sdpa_serial_heads == 0
     args, resolved = resolve([P, "--preset", "fast-24gb", "--sdpa-serial-heads", "1"])
     assert args.sdpa_serial_heads == 1 and resolved.argv.count("--sdpa-serial-heads") == 1
     assert resolved.replaced == ["--sdpa-serial-heads"] and resolved.chip_flags == []
     with tempfile.TemporaryDirectory() as tmp:
         code, _, err = run_main([P, "--preset", "fast-24gb", "--print-argv"], Path(tmp))
-        assert code == 0 and "Apple M5 Ultra: the preset adds --sdpa-serial-heads (same output)" in err
+        assert code == 0 and "Apple M5 Ultra: the preset adds --sdpa-serial-heads 0 (same output)" in err
+
+
+@pytest.mark.parametrize("chip,extra", [("Apple M6", []), ("Apple M5 Ultra", ["--sdpa-serial-heads", "1"])])
+def test_the_off_forms_give_arm_f_back(monkeypatch, chip, extra):
+    """Every switch the preset adds to arm F has an off form, so arm F needs no hand-edited command."""
+
+    monkeypatch.setattr(cli_presets, "host_chip", lambda: chip)
+    args, resolved = resolve([P, "--preset", "fast-24gb", *shlex.split(cli_presets.ARM_F_OFF), *extra])
+    arm_f = namespace(g.parse_args([P] + F_FLAGS, env={}))
+    got = namespace(args)
+    for key in ("preset", "models_dir"):
+        got.pop(key), arm_f.pop(key)
+    assert got == arm_f
+    assert resolved.chip_flags == [] and len(resolved.replaced) == 5 + (1 if extra else 0)
+    for text in ("--sdpa-serial-heads-min-rows 0", "--no- form", "--sdpa-serial-heads 1"):
+        assert text in cli_presets.PRESET_HELP, text
+
+
+@pytest.mark.parametrize("flag", ["--video-vae-no-block-eval", "--w8a8-fused-residual", "--w8a8-fused-swiglu-quant",
+                                  "--w8a8-fused-adaln-quant", "--audio-fast-activation", "--stream-mux"])
+def test_every_new_on_off_switch_has_an_off_form_that_print_argv_shows(flag):
+    dest = flag[2:].replace("-", "_")
+    on = g.parse_args([P, "-c", "ck", flag], env={})
+    off = g.parse_args([P, "-c", "ck", flag, "--no-" + flag[2:]], env={})
+    assert getattr(on, dest) is True and getattr(off, dest) is False
+    args, resolved = resolve([P, "--preset", "fast-24gb", "--no-" + flag[2:]])
+    assert getattr(args, dest) is False and "--no-" + flag[2:] in resolved.argv
+    assert flag not in resolved.argv
 
 
 def test_split_k_zero_gives_the_m6_session_flags():

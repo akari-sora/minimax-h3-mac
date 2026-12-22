@@ -14,7 +14,8 @@ profiler on in both arms of the comparison); add it to time a run the same way.
 On top of arm F the preset passes the exact switches (``EXACT_FLAGS``: fused W8A8 epilogues, the ViT decoder without
 per-block evaluation, one SDPA call below 8,000 rows) and, per chip, ``CHIP_FLAGS``: on the M5 Ultra one SDPA call
 over all heads. Each changes only the schedule: the mp4 and WAV are arm F's, byte for byte. A chip gets a flag only
-after a run on that chip showed the gain; on the Apple M6 one head per SDPA call stays the fastest.
+after a run on that chip showed the gain; on the Apple M6 one head per SDPA call stays the fastest. Arm F's own
+flags: ``ARM_F_OFF`` turns every one of them off again (plus ``--sdpa-serial-heads 1`` on an M5 Ultra).
 
 A preset is added only for a measured command. Low-memory, quality and automatic presets wait for their
 own measurements.
@@ -102,6 +103,10 @@ EXACT_FLAGS: tuple[tuple[str, str | None], ...] = (
     ("--w8a8-fused-adaln-quant", None),
 )
 
+# Your own flags that undo EXACT_FLAGS, so ``--preset fast-24gb`` plus these runs arm F's flags.
+ARM_F_OFF = ("--sdpa-serial-heads-min-rows 0 --no-video-vae-no-block-eval --no-w8a8-fused-residual "
+             "--no-w8a8-fused-swiglu-quant --no-w8a8-fused-adaln-quant")
+
 # Exact switches that pay off on one chip only, keyed by ``sysctl -n machdep.cpu.brand_string``.
 CHIP_FLAGS: dict[str, tuple[tuple[str, str | None], ...]] = {
     # one SDPA call over all heads at the refine size; the M6 is faster with one head per call
@@ -119,7 +124,8 @@ PRESET_HELP = (
     "cache are refused. It includes --w8a8-fc2-split-k 2; the Apple M6 91.5 s runs came before that flag (same mp4 "
     "and WAV): --w8a8-fc2-split-k 0 gives their flags, and they also passed --forward-profile-json FILE. It also "
     "passes the exact switches (--w8a8-fused-*, --video-vae-no-block-eval, --sdpa-serial-heads-min-rows 8000) and, "
-    "on an M5 Ultra, --sdpa-serial-heads 0; the mp4 and WAV stay the same."
+    "on an M5 Ultra, --sdpa-serial-heads 0; the mp4 and WAV stay the same. For the published flags without them add "
+    "--sdpa-serial-heads-min-rows 0 and the --no- form of the other four (and --sdpa-serial-heads 1 on an M5 Ultra)."
 )
 
 # Pinned sources, the same as the download commands in docs/install.md.

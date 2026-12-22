@@ -170,6 +170,10 @@ class SnakeBeta(nn.Module):
         beta = mx.exp(self.beta).reshape(1, 1, -1)
         return x + mx.reciprocal(beta + 1e-9) * mx.square(mx.sin(alpha * x))
 
+    def channel_terms(self) -> tuple[mx.array, mx.array]:
+        """``(exp(alpha), 1 / (exp(beta) + 1e-9))`` per channel, computed with the same MLX ops."""
+        return mx.exp(self.alpha), mx.reciprocal(mx.exp(self.beta) + 1e-9)
+
 
 class LowPassFilter1d(nn.Module):
     """Depthwise Kaiser-sinc low-pass filter with a stride: the anti-aliased downsampler."""
@@ -233,7 +237,23 @@ class Activation1d(nn.Module):
         self.downsample = DownSample1d(ratio, kernel_size)
 
     def __call__(self, x: mx.array) -> mx.array:
+        from . import audio_activation_metal as fast
+
+        if fast.enabled() and fast.applies(x) and isinstance(self.act, SnakeBeta):
+            return self.fast(x)
+        return self.stock(x)
+
+    def stock(self, x: mx.array) -> mx.array:
         return self.downsample(self.act(self.upsample(x)))
+
+    def fast(self, x: mx.array) -> mx.array:
+        """The same activation through the bit-identical Metal kernels (``--audio-fast-activation``)."""
+        from . import audio_activation_metal as fast
+
+        alpha, rinv = self.act.channel_terms()
+        u = fast.up_snake(x, self.upsample._filter, self.upsample.ratio, alpha, rinv)
+        lowpass = self.downsample.lowpass
+        return fast.down(u, lowpass._filter, lowpass.stride)
 
 
 class ResidualUnit(nn.Module):

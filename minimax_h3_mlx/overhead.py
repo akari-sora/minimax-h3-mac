@@ -17,6 +17,14 @@ as ``--w8a8-weights``. Each switch is independent so an on-device A/B can bisect
   resulting parameters once (bit for bit) and load them directly on later runs.
 * ``audio_first`` (``--decode-audio-first``): decode audio before video, while a plain-Python thread
   warms the page cache with the video VAE file, so the audio GPU work hides the VAE file read.
+* ``audio_fast_activation`` (``--audio-fast-activation``): the audio decoder's 127 alias-free SnakeBeta
+  activations run through two Metal kernels that reproduce MLX's depthwise resampling arithmetic
+  bit for bit (sequential fma per tap, see ``audio_activation_metal``) instead of an unfold plus a
+  one-column GEMM per channel. A once-per-process bitwise self-check against the stock path guards it.
+* ``video_vae_prewarm`` (``--warm-video-vae [FRACTION]``): when the last DiT forward has loaded
+  that fraction of its blocks (default 0.8), a plain-Python thread starts reading the video VAE
+  file(s) into the page cache, so the decode-time VAE load reads memory instead of the SSD. Pure
+  file I/O: no MLX memory, no effect on any value.
 """
 
 from __future__ import annotations
@@ -33,6 +41,8 @@ class OverheadOptions:
     video_vae_decoder_only: bool = False
     video_vae_param_cache_dir: Path | None = None
     audio_first: bool = False
+    audio_fast_activation: bool = False
+    video_vae_prewarm: float | None = None
 
 
 _OPTIONS = OverheadOptions()

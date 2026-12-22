@@ -149,8 +149,12 @@ rows are measured against the fast path, one run each, in a third session.
 | `--dit-cache-mb 6144` (faster preset) | keeps an MLX buffer cache of up to 6,144 MB during the DiT forwards, so intermediates are recycled instead of freshly allocated | -4.1 s; peak about 9.8 GB | md5-identical |
 | `--video-vae-w8a8 fused` instead of `all` (faster preset) | as `all`, plus the norms, bias, residual and Q/K norm + rotary fused around the int8 matrix multiplies | -3.1 s | raw-frame PSNR 51.9 dB vs bf16; WAV identical |
 | `--w8a8-tile 128/64/4/2` (full fast settings) | one int8 GEMM tile for every W8A8 projection of the DiT | -2.8 s (94.3 -> 91.5 s, same session, n=3) | md5-identical |
+| `--sdpa-serial-heads-min-rows 8000 --video-vae-no-block-eval --w8a8-fused-residual --w8a8-fused-swiglu-quant --w8a8-fused-adaln-quant` (preset, every chip) | one SDPA call below 8,000 rows; the ViT video decoder evaluated once per tile instead of once per block; the out / fc2 W8A8 GEMM writes the gated residual; LoRA SwiGLU and AdaLN fused into the next projection's int8 quantization | M5 Ultra: -1.16 s (23.33 -> 22.18 s, same session, n=3); M6 not yet measured | md5-identical |
+| `--sdpa-serial-heads 0` (preset on the M5 Ultra only) | one SDPA call over all heads instead of one head per call | M5 Ultra: a further -1.91 s (22.18 -> 20.26 s, same session, n=3); peak 10.1 -> 9.4 GB | md5-identical |
 
 "md5-identical" means the MP4 and WAV files have the same md5 as without the switch, at the same seed.
+
+The last two rows are on the M5 Ultra, profiler off, one warm-up then three rotating rounds ([data](data/m5-ultra-exact-switches.json)).
 
 ---
 

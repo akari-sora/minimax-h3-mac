@@ -15,6 +15,7 @@ the 13B of `adaln_proj` is then dropped — see :mod:`minimax_h3_mlx.adaln`.
 from __future__ import annotations
 
 import gc
+import math
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -160,6 +161,24 @@ def _start_page_cache_warm(files: list[Path], chunk_mb: int = 64):
     return thread
 
 
+def _apply_audio_fast_activation() -> None:
+    """Sync the audio activation kernels with ``--audio-fast-activation`` before an audio decode.
+
+    The first switch-on in a process runs the bitwise self-check (~0.1 s, mostly the kernels' Metal
+    compile, which the first decode would pay anyway); a failed check reports once and keeps the
+    stock path, so the output never depends on the kernels being right for this GPU.
+    """
+    from . import audio_activation_metal as fast
+    from .overhead import overhead_options
+
+    wanted = overhead_options().audio_fast_activation
+    if wanted == fast.enabled():
+        return
+    on, detail = fast.set_enabled(wanted)
+    if wanted and not on:
+        print(f"  audio fast activation off: self-check failed ({detail})", flush=True)
+
+
 def detach_bfloat16(array: mx.array) -> mx.array:
     """Materialize a small BF16 result independently of its phase-owned model graph."""
     host = np.array(array.astype(mx.float16), copy=True)
@@ -218,6 +237,8 @@ class MiniMaxH3Pipeline:
         self._dump_video_latent: Path | None = None
         self._audio_loudness_lufs: float | None = None
         self._audio_true_peak_db = -1.0
+        self._prewarm_pending = False
+        self._prewarm_thread = None
 
     @classmethod
     def from_pretrained(
@@ -483,6 +504,45 @@ class MiniMaxH3Pipeline:
             kept[name] = loader()
             self._kept = kept
         return kept[name]
+
+    def _maybe_arm_video_vae_prewarm(self, forward_index: int, forward_count: int) -> None:
+        """Before the last DiT forward: arrange ``--warm-video-vae``'s page-cache read.
+
+        With a streamed DiT the read starts when that forward loads block ``ceil(FRACTION * N)``;
+        a resident DiT has no block loads to time it by, so it starts with the forward.
+        """
+        if not getattr(self, "_prewarm_pending", False) or forward_index != forward_count - 1:
+            return
+        self._prewarm_pending = False
+        from .overhead import overhead_options
+
+        fraction = overhead_options().video_vae_prewarm
+        if fraction is None:
+            return
+        files = _video_vae_decode_files(self._checkpoint_root, self._video_vae_decoder_path, self._video_vae_dtype)
+
+        def start() -> None:
+            if self._prewarm_thread is None:
+                self._prewarm_thread = _start_page_cache_warm(files)
+
+        provider = self._block_provider
+        if provider is None or not hasattr(provider, "load_hook"):
+            start()
+            return
+        threshold = min(int(math.ceil(fraction * provider.block_count)), provider.block_count - 1)
+
+        def hook(index: int) -> None:
+            if index >= threshold:
+                provider.load_hook = None
+                start()
+
+        provider.load_hook = hook
+
+    def _finish_video_vae_prewarm(self) -> None:
+        """Wait for the ``--warm-video-vae`` read (if any) before the video VAE load."""
+        thread, self._prewarm_thread = getattr(self, "_prewarm_thread", None), None
+        if thread is not None:
+            thread.join()
 
     def _release_component(self, name: str) -> None:
         """Drop one phase-owned component and return cached Metal buffers."""
@@ -784,6 +844,7 @@ class MiniMaxH3Pipeline:
         video_rows = draft_noise
         for i, (t, at) in enumerate(draft_ts):
             started = time.perf_counter()
+            self._maybe_arm_video_vae_prewarm(i, total)
             video_pred, audio_pred = forward(
                 video_rows, audio_rows, draft_layout, i, "draft", float(video_sched.sigmas[i].item())
             )
@@ -803,6 +864,7 @@ class MiniMaxH3Pipeline:
             for j, (t, at) in enumerate(extra_ts):
                 i = len(draft_ts) + j
                 started = time.perf_counter()
+                self._maybe_arm_video_vae_prewarm(i, total)
                 _, audio_pred = forward(extra_video, audio_rows, extra_lay, i, stage, float(1.0 - np.float32(t)))
                 audio_rows = audio_sched.step(audio_pred[0].astype(mx.float32), float(at), audio_rows)
                 audio_pred = None
@@ -834,6 +896,7 @@ class MiniMaxH3Pipeline:
                 audio_in = audio_sched.scale_noise(final_audio, at, audio_renoise)
             stepper = refine_sched if refine_sched is not None else video_sched
             sigma = float(stepper.sigmas[j if refine_sched is not None else vi].item())
+            self._maybe_arm_video_vae_prewarm(i, total)
             video_pred, audio_pred = forward(video_rows, audio_in, layout, i, "refine", sigma)
             video_rows = stepper.step(video_pred[0].astype(mx.float32), float(t), video_rows)
             if final_audio is None:
@@ -1118,6 +1181,7 @@ class MiniMaxH3Pipeline:
         decode_video: bool = True,
         decode_audio: bool = True,
         drive_audio: np.ndarray | None = None,
+        video_sink=None,
     ) -> GenerationResult:
         """Generate a clip.
 
@@ -1171,8 +1235,15 @@ class MiniMaxH3Pipeline:
                 target audio rows, which are labelled clean (``t = 1``) at every forward and never
                 stepped: the model hears the recording where its own audio would be and draws the
                 picture to match it. Not with draft-then-refine or a motion context.
+            video_sink: ``--stream-mux``: a :class:`~minimax_h3_mlx.stream_mux.StreamMux`. On the
+                low-memory route with both decoders and no motion context, audio is decoded first,
+                ffmpeg is started on it, and every finished chunk of frames is handed to the sink
+                while the next one decodes; ``video_sink.started`` tells the caller to
+                ``finish()`` it instead of muxing ``result.video`` itself. Ignored elsewhere.
         """
         run_started = time.perf_counter()
+        self._prewarm_thread = None
+        self._prewarm_pending = bool(self._low_memory and decode_video and self._checkpoint_root is not None)
         if drive_audio is not None:
             if draft_height is not None or draft_width is not None:
                 raise ValueError("drive_audio cannot be combined with draft-then-refine")
@@ -1571,6 +1642,7 @@ class MiniMaxH3Pipeline:
 
             for i, t in enumerate(video_sched.timesteps.tolist()):
                 started = time.perf_counter()
+                self._maybe_arm_video_vae_prewarm(i, len(video_sched.timesteps))
                 with decode_buffer_cache(dit_buffer_cache_mb()):
                   video_pred, audio_pred = profiled_call(
                     "pipeline.dit_forward_step",
@@ -1629,6 +1701,9 @@ class MiniMaxH3Pipeline:
                           f"{step_times[-1]:.1f}s  eta {eta / 60:.1f} min", flush=True)
 
         # 7. Decode both modalities.
+        self._prewarm_pending = False
+        if getattr(self._block_provider, "load_hook", None) is not None:
+            self._block_provider.load_hook = None  # threshold never reached: nothing left to time
         if self._low_memory:
             video_rows = mx.array(np.array(video_rows[n_cond_v:]), dtype=mx.float32)
             audio_rows = mx.array(np.array(audio_rows[n_cond_a:]), dtype=mx.float32)
@@ -1647,7 +1722,58 @@ class MiniMaxH3Pipeline:
 
             audio_first = overhead_options().audio_first
             video = audio = None
-            if not decode_video or not decode_audio:
+            stream = video_sink is not None and decode_video and decode_audio and motion_context is None
+            if stream:
+                # --stream-mux: audio first (ffmpeg needs the WAV to start), then the video chunks go
+                # to ffmpeg as they finish. --decode-audio-first still adds the page-cache warm.
+                warm = _start_page_cache_warm(
+                    _video_vae_decode_files(self._checkpoint_root, self._video_vae_decoder_path, self._video_vae_dtype)
+                ) if audio_first else None
+                self.audio_vae = self._obtain("audio_vae", lambda: profiled_call(
+                    "load.audio_vae_low_memory",
+                    "load_overhead",
+                    lambda: load_audio_vae(self._checkpoint_root / "audio_vae"),
+                    eval_output=False,
+                ))
+                audio = profiled_call(
+                    "pipeline.audio_vae_decode",
+                    "vae_decode",
+                    lambda: self._decode_audio(audio_rows, num_audio_latents),
+                    eval_output=False,
+                )
+                self._release_component("audio_vae")
+                try:
+                    video_sink.begin(audio, self._audio_config.sampling_rate, num_frames, height, width,
+                                     PIXEL_MEAN, PIXEL_STD)
+                except Exception as exc:  # e.g. ffmpeg would not start: the caller muxes in one pass
+                    video_sink.abort()
+                    video_sink.started = False
+                    print(f"  stream mux unavailable ({exc}); decoding the whole clip first", flush=True)
+                if warm is not None:
+                    warm.join()
+                self._finish_video_vae_prewarm()
+                self.video_vae = profiled_call(
+                    "load.video_vae_low_memory",
+                    "load_overhead",
+                    lambda: _load_decode_video_vae(self._checkpoint_root, self._video_vae_dtype, self._video_vae_decoder_path),
+                    eval_output=False,
+                )
+                try:
+                    video = profiled_call(
+                        "pipeline.video_vae_decode",
+                        "vae_decode",
+                        lambda: self._decode_video_streamed(
+                            video_rows, num_latent_frames, latent_height, latent_width, video_sink
+                        ) if video_sink.started else self._decode_video(
+                            video_rows, num_latent_frames, latent_height, latent_width
+                        ),
+                        eval_output=False,
+                    )
+                except BaseException:
+                    video_sink.abort()
+                    raise
+                self._release_component("video_vae")
+            elif not decode_video or not decode_audio:
                 # one decoder or none: no page-cache warm-up, nothing to overlap
                 if decode_audio:
                     self.audio_vae = self._obtain("audio_vae", lambda: profiled_call(
@@ -1664,6 +1790,7 @@ class MiniMaxH3Pipeline:
                     )
                     self._release_component("audio_vae")
                 if decode_video:
+                    self._finish_video_vae_prewarm()
                     self.video_vae = profiled_call(
                         "load.video_vae_low_memory",
                         "load_overhead",
@@ -1701,7 +1828,8 @@ class MiniMaxH3Pipeline:
                 self._release_component("audio_vae")
                 warm.join()
 
-            if decode_video and decode_audio:
+            if decode_video and decode_audio and not stream:
+                self._finish_video_vae_prewarm()
                 self.video_vae = profiled_call(
                     "load.video_vae_low_memory",
                     "load_overhead",
@@ -1716,7 +1844,7 @@ class MiniMaxH3Pipeline:
                 )
                 self._release_component("video_vae")
 
-            if decode_video and decode_audio and not audio_first:
+            if decode_video and decode_audio and not audio_first and not stream:
                 self.audio_vae = profiled_call(
                     "load.audio_vae_low_memory",
                     "load_overhead",
@@ -1764,6 +1892,47 @@ class MiniMaxH3Pipeline:
     # -- decoding -----------------------------------------------------------------------------
 
     def _decode_video(self, rows, num_latent_frames, latent_height, latent_width) -> np.ndarray:
+        decode_latents_fn, tile_options = self._prepare_video_decode(rows, num_latent_frames, latent_height, latent_width)
+        from .video_vae import decode_buffer_cache, decoder_rope_cache
+
+        # Only the tile decodes run with the buffer cache: the lazily stitched frames are evaluated
+        # by np.array below, after it has been emptied, so the final assembly peaks as before.
+        with decode_buffer_cache(self._video_vae_cache_mb), decoder_rope_cache(self._video_vae_rope_cache):
+            decoded = self.video_vae.decode(decode_latents_fn(), **tile_options)
+        frames = np.array(decoded.astype(mx.float32))
+        del decoded
+        # The VAE decodes into ImageNet-normalized RGB over a [0, 1] base range.
+        pixel_mean = np.array(PIXEL_MEAN, np.float32).reshape(1, 3, 1, 1, 1)
+        pixel_std = np.array(PIXEL_STD, np.float32).reshape(1, 3, 1, 1, 1)
+        frames = frames * pixel_std + pixel_mean
+        frames = np.clip(frames, 0.0, 1.0)[0].transpose(1, 2, 3, 0)  # -> (F, H, W, 3)
+        return (frames * 255.0 + 0.5).astype(np.uint8)
+
+    def _decode_video_streamed(self, rows, num_latent_frames, latent_height, latent_width, sink) -> np.ndarray:
+        """``_decode_video`` for ``--stream-mux``: each finished chunk goes to ``sink`` as float32.
+
+        Same latents, same tile decodes and the same stitching graph per element; each chunk's
+        stitch is evaluated as soon as its tiles are done (inside the buffer cache) and copied to the
+        host, and the sink's worker thread does the uint8 conversion and the pipe write while the GPU
+        decodes the next chunk. Returns the whole uint8 clip the sink assembled.
+        """
+        decode_latents_fn, tile_options = self._prepare_video_decode(rows, num_latent_frames, latent_height, latent_width)
+        from .video_vae import decode_buffer_cache, decoder_rope_cache
+
+        with decode_buffer_cache(self._video_vae_cache_mb), decoder_rope_cache(self._video_vae_rope_cache):
+            for chunk in self.video_vae.decode_chunks(decode_latents_fn(), **tile_options):
+                sink.push(np.array(chunk.astype(mx.float32)))
+                del chunk
+        video = sink.wait_video()
+        if video is None:
+            # the writer lost a chunk (never expected): decode the clip again the one-shot way, so the
+            # returned frames are always right; finish() reports the stream's failure to the caller
+            print("  stream mux lost a chunk; decoding the whole clip again", flush=True)
+            return self._decode_video(rows, num_latent_frames, latent_height, latent_width)
+        return video
+
+    def _prepare_video_decode(self, rows, num_latent_frames, latent_height, latent_width):
+        """Shared set-up of both video decodes: ``(latents-in-VAE-dtype thunk, tile options)``."""
         cfg = self._video_config
         latents = unpatchify_video_tokens(
             rows, num_latent_frames, latent_height, latent_width, cfg.latent_channels, self._dit_config.patch_size
@@ -1776,8 +1945,6 @@ class MiniMaxH3Pipeline:
             self._dump_video_latent.parent.mkdir(parents=True, exist_ok=True)
             np.save(self._dump_video_latent, np.array(latents.astype(mx.float32)))
 
-        from .video_vae import decode_buffer_cache, decoder_rope_cache
-
         self.video_vae.set_fast_qk_norm(self._video_vae_fast_qk_norm)
         if hasattr(self.video_vae, "set_decode_batch_tiles"):
             self.video_vae.set_decode_batch_tiles(self._video_vae_batch_tiles)
@@ -1785,26 +1952,16 @@ class MiniMaxH3Pipeline:
             # converts once per loaded VAE; the low-memory route reloads it per generation, so the
             # float copies of converted projections are freed right away
             self.video_vae.set_decoder_w8a8(self._video_vae_w8a8, drop_float=self._low_memory)
-        # Only the tile decodes run with the buffer cache: the lazily stitched frames are evaluated
-        # by np.array below, after it has been emptied, so the final assembly peaks as before.
-        with decode_buffer_cache(self._video_vae_cache_mb), decoder_rope_cache(self._video_vae_rope_cache):
-            decode_latents = latents.astype(self._video_vae_dtype)
-            tile_options = {}
-            if self._video_vae_decode_overlap is not None:
-                tile_options["decode_overlap"] = self._video_vae_decode_overlap
-            if self._video_vae_tight_tiles:
-                tile_options["tight_tiles"] = True
-            decoded = self.video_vae.decode(decode_latents, **tile_options)
-        frames = np.array(decoded.astype(mx.float32))
-        del decoded
-        # The VAE decodes into ImageNet-normalized RGB over a [0, 1] base range.
-        pixel_mean = np.array(PIXEL_MEAN, np.float32).reshape(1, 3, 1, 1, 1)
-        pixel_std = np.array(PIXEL_STD, np.float32).reshape(1, 3, 1, 1, 1)
-        frames = frames * pixel_std + pixel_mean
-        frames = np.clip(frames, 0.0, 1.0)[0].transpose(1, 2, 3, 0)  # -> (F, H, W, 3)
-        return (frames * 255.0 + 0.5).astype(np.uint8)
+        tile_options = {}
+        if self._video_vae_decode_overlap is not None:
+            tile_options["decode_overlap"] = self._video_vae_decode_overlap
+        if self._video_vae_tight_tiles:
+            tile_options["tight_tiles"] = True
+        # the cast is built inside the caller's buffer-cache scope, as before the split
+        return (lambda: latents.astype(self._video_vae_dtype)), tile_options
 
     def _decode_audio(self, rows, num_audio_latents) -> np.ndarray:
+        _apply_audio_fast_activation()
         cfg = self._audio_config
         latents = unpack_audio_tokens(rows, num_audio_latents)
         mean = mx.array(np.array(cfg.latents_mean, np.float32)).reshape(1, -1, 1)

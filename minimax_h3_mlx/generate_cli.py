@@ -369,6 +369,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_false",
         help="override the selected profile and keep DiT blocks resident when possible",
     )
+    # --no-s ... --no-stream- were unique abbreviations of --no-stream-blocks until --no-stream-mux existed.
+    parser.add_argument(
+        *("--no-stream-blocks"[:end] for end in range(len("--no-s"), len("--no-stream-b"))),
+        dest="stream_blocks", action="store_false", default=argparse.SUPPRESS, help=argparse.SUPPRESS,
+    )
     parser.add_argument(
         "--low-memory",
         dest="low_memory",
@@ -528,6 +533,18 @@ def build_parser() -> argparse.ArgumentParser:
         "--decode-audio-first", action="store_true",
         help="low-memory decode: audio first while a thread warms the video VAE file into the page cache",
     )
+    overhead.add_argument(
+        "--audio-fast-activation", action=argparse.BooleanOptionalAction, default=False,
+        help="audio decode: bit-identical Metal kernels for the anti-aliased SnakeBeta activations (self-checked once per process)",
+    )
+    overhead.add_argument(
+        "--warm-video-vae", nargs="?", type=float, const=0.8, default=None, metavar="FRACTION",
+        help="low-memory: read the video VAE file into the page cache once the last DiT forward has loaded FRACTION of its blocks (default 0.8)",
+    )
+    overhead.add_argument(
+        "--stream-mux", action=argparse.BooleanOptionalAction, default=False,
+        help="low-memory A/V output: decode audio first, start ffmpeg, and stream each finished video chunk into it (same argv, same bytes)",
+    )
     parser.add_argument(
         "--video-vae-tight-tiles", action="store_true",
         help="experimental decoder-only tile fitting with the same tile count and minimum overlap",
@@ -548,9 +565,9 @@ def build_parser() -> argparse.ArgumentParser:
         "path, bit-identical and no faster at full length with --video-vae-w8a8 fused)",
     )
     parser.add_argument(
-        "--video-vae-no-block-eval", action="store_true",
+        "--video-vae-no-block-eval", action=argparse.BooleanOptionalAction, default=False,
         help="run the ViT video decoder's blocks as one graph per tile instead of one evaluation per block (same "
-        "output; default off)",
+        "output; default off; the --no- form turns it off after --preset)",
     )
     parser.add_argument(
         "--dump-video-latent", default=None, metavar="PATH.npy",
@@ -638,19 +655,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--w8a8-fused-residual",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
+        default=False,
         help="with --w8a8-weights, a Turbo LoRA and --lora-fused-residual: the out / fc2 GEMM epilogue does the gated "
-        "residual, so the projection output is never written and read back (same output; default off)",
+        "residual, so the projection output is never written and read back (same output; default off; the --no- "
+        "form turns it off after --preset)",
     )
     parser.add_argument(
         "--w8a8-fused-swiglu-quant",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
+        default=False,
         help="with --w8a8-fused-residual and --lora-fused-swiglu: the LoRA SwiGLU and fc2's int8 quantization in one "
         "kernel, so the SwiGLU output is never read back (same output; default off)",
     )
     parser.add_argument(
         "--w8a8-fused-adaln-quant",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
+        default=False,
         help="with --w8a8-weights and --adaln-affine-metal: the AdaLN affine and the next projection's int8 "
         "quantization (qkv, fc1) in one kernel (same output; default off)",
     )
@@ -760,7 +781,7 @@ class ResolvedCommand:
     models_dir: str | None = None
     replaced: list[str] = field(default_factory=list)  # preset flags your own flags replaced
     chip: str | None = None  # with --preset: the chip the per-chip flags were picked for
-    chip_flags: list[str] = field(default_factory=list)  # the per-chip flags in argv
+    chip_flags: list[str] = field(default_factory=list)  # the per-chip flags and their values in argv
     from_env: dict[str, str] = field(default_factory=dict)  # flag -> environment variable it came from
 
     @property
@@ -858,7 +879,7 @@ def resolve_args(
             resolved.replaced.append(flag)
             continue
         if flag in per_chip:
-            resolved.chip_flags.append(flag)
+            resolved.chip_flags += [flag] if value is None else [flag, value]
         env_var = ENV_FOR_DEST.get(dest)
         if env_var and env_map.get(env_var):
             value = env_map[env_var]
@@ -1176,7 +1197,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             set_w8a8_fused_adaln_quant(True)
         if args.w8a8_fused_swiglu_quant:
             if not args.w8a8_fused_residual:
-                raise SystemExit("--w8a8-fused-swiglu-quant needs --w8a8-fused-residual")
+                raise SystemExit("--w8a8-fused-swiglu-quant needs --w8a8-fused-residual (to turn the residual off "
+                                 "after --preset, also pass --no-w8a8-fused-swiglu-quant)")
             from minimax_h3_mlx.w8a8 import set_w8a8_fused_swiglu_quant
 
             set_w8a8_fused_swiglu_quant(True)
@@ -1209,6 +1231,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.text_encoder_prefetch_layers < 0:
         raise SystemExit("--text-encoder-prefetch-layers must be >= 0")
+    if args.warm_video_vae is not None and not 0.0 <= args.warm_video_vae <= 1.0:
+        raise SystemExit("--warm-video-vae FRACTION must be within [0, 1]")
     set_overhead_options(
         text_encoder_fast_stream=args.text_encoder_fast_stream,
         text_encoder_prefetch_layers=args.text_encoder_prefetch_layers,
@@ -1216,6 +1240,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         video_vae_decoder_only=args.video_vae_decoder_only,
         video_vae_param_cache_dir=Path(args.video_vae_param_cache) if args.video_vae_param_cache else None,
         audio_first=args.decode_audio_first,
+        audio_fast_activation=args.audio_fast_activation,
+        video_vae_prewarm=args.warm_video_vae,
     )
 
     from minimax_h3_mlx.block_cache import BlockCacheConfig
@@ -1304,6 +1330,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                 drive_audio=decode_audio(args.drive_audio, pipe._audio_config.sampling_rate, args.ffmpeg),
                 decode_audio=False,
             )
+        video_sink = None
+        if args.stream_mux and not args.audio_only and not args.drive_audio:
+            from minimax_h3_mlx.media import resolve_ffmpeg
+            from minimax_h3_mlx.packing import FPS
+            from minimax_h3_mlx.stream_mux import StreamMux
+
+            ffmpeg_path = resolve_ffmpeg(args.ffmpeg)
+            if ffmpeg_path is not None:  # otherwise the one-shot mux reports the missing ffmpeg as before
+                video_sink = StreamMux(args.output, ffmpeg_path, fps=FPS)
         result = pipe(
             args.prompt,
             duration_seconds=args.duration,
@@ -1342,6 +1377,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 else {}
             ),
             **drive_kwargs,
+            **({"video_sink": video_sink} if video_sink is not None else {}),
         )
 
         output = Path(args.output)
@@ -1360,7 +1396,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:
             try:
                 with profiled_block("media.save_mp4_mux", "media_mux", synchronize=False, metadata={"output": str(output)}):
-                    save_mp4(output, result.video, result.fps, result.audio, result.sample_rate, ffmpeg=args.ffmpeg)
+                    if video_sink is not None and video_sink.started:
+                        try:
+                            video_sink.finish()  # --stream-mux: ffmpeg already has every frame
+                        except RuntimeError as exc:
+                            print(f"  streamed mux failed ({exc}); muxing the whole clip in one pass", file=sys.stderr)
+                            save_mp4(output, result.video, result.fps, result.audio, result.sample_rate, ffmpeg=args.ffmpeg)
+                    else:
+                        save_mp4(output, result.video, result.fps, result.audio, result.sample_rate, ffmpeg=args.ffmpeg)
                 print(f"\nwrote {output} ({result.video.shape[0]} frames, "
                       f"{result.audio.shape[-1] / result.sample_rate:.2f}s audio)")
             except RuntimeError as exc:

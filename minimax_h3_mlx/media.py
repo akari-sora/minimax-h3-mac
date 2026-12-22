@@ -42,6 +42,14 @@ def _resolve_executable(name: str, explicit: str | Path | None = None, *, env_va
     return str(resolution.command)
 
 
+def resolve_ffmpeg(explicit: str | Path | None = None) -> str | None:
+    """The ffmpeg :func:`save_mp4` would run (explicit path, ``MINIMAX_H3_FFMPEG``, PATH), or None."""
+    try:
+        return _resolve_executable("ffmpeg", explicit, env_var="MINIMAX_H3_FFMPEG")
+    except RuntimeError:
+        return None
+
+
 def save_mp4(
     path: str | Path,
     video: np.ndarray,
@@ -67,8 +75,34 @@ def save_mp4(
         audio_path = path.with_suffix(".wav")
         save_wav(audio_path, audio, sample_rate)
 
+    cmd = mp4_command(ffmpeg_path, path, width=width, height=height, fps=fps, frames=frames,
+                      audio_path=audio_path, samples=np.asarray(audio).shape[-1] if audio is not None else 0,
+                      sample_rate=sample_rate, crf=crf)
+    process = subprocess.run(cmd, input=video.tobytes(), capture_output=True)
+    if process.returncode != 0:
+        raise RuntimeError(f"ffmpeg failed: {process.stderr.decode()[:500]}")
+    return path
+
+
+def mp4_command(
+    ffmpeg_path: str,
+    path: str | Path,
+    *,
+    width: int,
+    height: int,
+    fps: int,
+    frames: int,
+    audio_path: str | Path | None,
+    samples: int,
+    sample_rate: int,
+    crf: int = 18,
+) -> list[str]:
+    """The ffmpeg argv :func:`save_mp4` runs: raw RGB frames on stdin, the WAV as the second input.
+
+    Shared with the streamed mux (``--stream-mux``) so both routes run the same command.
+    """
     cmd = [
-        ffmpeg_path, "-y", "-loglevel", "error",
+        str(ffmpeg_path), "-y", "-loglevel", "error",
         "-f", "rawvideo", "-pix_fmt", "rgb24",
         "-s", f"{width}x{height}", "-r", str(fps), "-i", "pipe:0",
     ]
@@ -76,15 +110,10 @@ def save_mp4(
         cmd += ["-i", str(audio_path), "-c:a", "aac", "-b:a", "192k"]
         # A recording padded to the clip can round down by half a sample.
         # In that case -shortest would drop the final video frame.
-        samples = np.asarray(audio).shape[-1]
         if samples != round(frames / fps * sample_rate):
             cmd.append("-shortest")
     cmd += ["-c:v", "libx264", "-crf", str(crf), "-pix_fmt", "yuv420p", str(path)]
-
-    process = subprocess.run(cmd, input=video.tobytes(), capture_output=True)
-    if process.returncode != 0:
-        raise RuntimeError(f"ffmpeg failed: {process.stderr.decode()[:500]}")
-    return path
+    return cmd
 
 
 def save_frames(directory: str | Path, video: np.ndarray, limit: int | None = None) -> Path:

@@ -139,8 +139,12 @@ python scripts/generate.py "$PROMPT" "${BASE[@]}" "${PDMD[@]}" "${AUDIO[@]}" "${
 | `--dit-cache-mb 6144`（更快的预设） | 在 DiT 前向期间保留最多 6,144 MB 的 MLX 缓冲缓存，中间结果复用而不重新分配 | -4.1 s；峰值约 9.8 GB | md5 相同 |
 | 用 `--video-vae-w8a8 fused` 代替 `all`（更快的预设） | 同 `all`，再把 norm、bias、残差和 Q/K norm + rotary 融合在 int8 矩阵乘法前后 | -3.1 s | 原始帧 PSNR 51.9 dB（相对 bf16）；WAV 相同 |
 | `--w8a8-tile 128/64/4/2`（完整快速设置） | DiT 的每个 W8A8 投影都用同一个 int8 GEMM tile | -2.8 s（94.3 -> 91.5 s，同一会话，n=3） | md5 相同 |
+| `--sdpa-serial-heads-min-rows 8000 --video-vae-no-block-eval --w8a8-fused-residual --w8a8-fused-swiglu-quant --w8a8-fused-adaln-quant`（预设，所有芯片） | 少于 8,000 行时 SDPA 一次调用；ViT 视频解码器每个 tile 求值一次，而不是每个 block 一次；out／fc2 的 W8A8 GEMM 直接写出门控残差；LoRA SwiGLU 与 AdaLN 并入下一个投影的 int8 量化 | M5 Ultra：-1.16 s（23.33 -> 22.18 s，同一会话，n=3）；M6 尚未测量 | md5 相同 |
+| `--sdpa-serial-heads 0`（仅 M5 Ultra 的预设） | 所有注意力头一次 SDPA 调用，而不是每个头一次 | M5 Ultra：再 -1.91 s（22.18 -> 20.26 s，同一会话，n=3）；峰值 10.1 -> 9.4 GB | md5 相同 |
 
 “md5 相同”指在同一个种子下，MP4 和 WAV 文件的 md5 与不开该开关时相同。
+
+最后两行在 M5 Ultra 上测量，profiler 关闭，先预热一次再轮换三轮（[数据](data/m5-ultra-exact-switches.json)）。
 
 ---
 

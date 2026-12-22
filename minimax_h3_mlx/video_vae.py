@@ -904,3 +904,92 @@ class VideoVAE(nn.Module):
             )
             out = out[:, :-pad_frames]
         return out.transpose(0, 4, 1, 2, 3)
+
+    def decode_chunks(self, z: mx.array, *, decode_overlap: int | None = None, tight_tiles: bool = False):
+        """:meth:`decode`, yielding the final frames chunk by chunk as soon as each is complete.
+
+        Yields channels-last ``(B, F_i, H, W, C)`` arrays, lazily stitched (the tiles themselves are
+        evaluated as in :meth:`decode`). Concatenated along ``F`` they are element for element the
+        array :meth:`decode` returns (before its channels-first transpose): the same blends of the
+        same tiles, cut at the same frame, only split where the temporal chunks meet. For
+        ``--stream-mux``, which converts and encodes chunk ``i`` while chunk ``i + 1`` decodes.
+        """
+        if decode_overlap is not None:
+            ratio = self.config.spatial_compression_ratio
+            if (isinstance(decode_overlap, bool) or not isinstance(decode_overlap, int)
+                    or decode_overlap <= 0 or decode_overlap >= 256 or decode_overlap % ratio
+                    or decode_overlap >= min(self.tile_sample_min_height, self.tile_sample_min_width)):
+                raise ValueError("decode_overlap must be a positive spatial-ratio-aligned integer smaller than both tile sizes")
+        z = z.transpose(0, 2, 3, 4, 1)  # -> (B, D, H, W, C)
+        chunk_tokens = self.tokens_chunk_size
+        token_drop = self.config.token_drop
+        ratio_t = self.config.temporal_compression_ratio
+        chunk_num_frames = chunk_tokens * ratio_t
+
+        num_tokens = z.shape[1] + token_drop
+        pad_tokens = (-num_tokens) % chunk_tokens
+        num_chunks = (num_tokens + pad_tokens) // chunk_tokens - int(token_drop > 0)
+        if num_chunks < 1:
+            minimum = 2 * chunk_tokens - token_drop
+            raise ValueError(
+                f"Too few latent frames to decode: got {z.shape[1]}, need at least {minimum} "
+                f"(chunk {chunk_tokens} latent frames, token_drop {token_drop})."
+            )
+        pad_frames = 0
+        if pad_tokens > 0:
+            # the frames decode() cuts off the end (see there), held back here until the end
+            intra_tail = self.config.clip_length % ratio_t
+            pad_frames = sum(
+                intra_tail if intra_tail and (z.shape[1] + k) % chunk_tokens == 0 else ratio_t
+                for k in range(pad_tokens)
+            )
+            tail = mx.broadcast_to(z[:, -1:], (z.shape[0], pad_tokens, *z.shape[2:]))
+            z = mx.concatenate([z, tail], axis=1)
+
+        tile_options = {}
+        if decode_overlap is not None:
+            tile_options["decode_overlap"] = decode_overlap
+        if tight_tiles:
+            tile_options["tight_tiles"] = True
+        held: list = []  # pieces not yet known to lie before the last `pad_frames` frames
+
+        def release(piece, final=False):
+            # emit every held frame that cannot be among the last `pad_frames`
+            if piece is not None:
+                held.append(piece)
+            if pad_frames == 0:
+                out, held[:] = list(held), []
+                return out
+            out = []
+            while held:
+                held_frames = sum(p.shape[1] for p in held)
+                spare = held_frames - pad_frames
+                if spare <= 0:
+                    break
+                first = held[0]
+                if first.shape[1] <= spare:
+                    out.append(held.pop(0))
+                else:
+                    out.append(first[:, :spare])
+                    held[0] = first[:, spare:]
+                    break
+            if final:
+                held.clear()
+            return out
+
+        overlap = None
+        for i in range(num_chunks):
+            start = i * chunk_tokens
+            chunk_latents = z[:, start : start + chunk_tokens + self.token_overlap]
+            clip = self._decode_clip(chunk_latents, **tile_options)
+            for j in range(int(token_drop > 0) + 1):
+                frame_start = j * chunk_num_frames
+                chunk = clip[:, frame_start : frame_start + chunk_num_frames]
+                chunk = chunk[:, self.frame_pre_padding :]
+                if j == 0:
+                    if overlap is not None:
+                        chunk = self._blend(overlap, chunk, self.frame_overlap, axis=1)
+                    yield from release(chunk)
+                else:
+                    overlap = chunk
+        yield from release(overlap, final=True)

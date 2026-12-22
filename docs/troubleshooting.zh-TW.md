@@ -14,6 +14,12 @@ attention，這樣每個工程開關都能用 md5 對照不開它的輸出。這
 **M1-M4 能跑嗎？** MLX 在所有 Apple Silicon Mac 上都能跑，所以快速路徑在 24GB 以上的 M1-M4 Mac 上應該可以，但我們還沒在那些
 機器上測過（上游的滿精度與 INT8 路線是在 24GB 的 M4 Pro 上量測的）。如果你試了，請[回報你的時間](https://github.com/akari-sora/minimax-h3-mac/issues/new?template=timing-report.yml)。
 
+**為什麼 `--print-argv` 在一台 Mac 上有 `--sdpa-serial-heads 0`，另一台卻沒有？** `--preset fast-24gb` 只在量測過、確實
+變快的晶片上加專屬參數。M5 Ultra 上所有注意力頭一次算完比較快（22.18 -> 20.26 s，[數據](data/m5-ultra-exact-switches.json)）；
+24GB 的 Apple M6 目前仍是每個 head 各算一次最快。其他晶片只加共通參數。想在自己的機器上試，加上
+`--sdpa-serial-heads 0` 並比較耗時，兩種設定的 MP4 與 WAV 都相同。預設組合加的任何參數都能用你自己的參數關掉（開關用
+`--no-…`，另有 `--sdpa-serial-heads 1`、`--sdpa-serial-heads-min-rows 0`），`--print-argv` 會顯示結果。
+
 **這是怎麼開發和驗證的？** 用 AI 程式代理開發，就像上游主要由 Argus agent 打造。檢查方法是固定的：4.82x（24GB M6）來自同一工作階段的
 對照（原始指令與快速路徑交錯執行，各 3 次）；每個稱為位元相同的開關都要過 md5 關卡（開與不開，mp4 與 WAV 相同）；
 音訊與唇形同步用 DNSMOS、SyncNet 與 Whisper 評分；每次推送前，由另一個沒有寫這次改動的驗證代理（verifier agent）檢查差異和

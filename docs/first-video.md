@@ -54,8 +54,14 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
 - The last five flags are exact switches: fused W8A8 epilogues, the video decoder without one evaluation per block
   and one attention call for short sequences. They change only how the work is scheduled; the MP4 and WAV are the
   published ones. On an M5 Ultra the preset also passes `--sdpa-serial-heads 0` (one attention call over all heads,
-  same output); `--print-argv` says so. The published timings were measured without these switches: remove them
-  to match those sessions.
+  same output); `--print-argv` says so. The published timings were measured without these switches. To match
+  those sessions, add `--sdpa-serial-heads-min-rows 0 --no-video-vae-no-block-eval --no-w8a8-fused-residual
+  --no-w8a8-fused-swiglu-quant --no-w8a8-fused-adaln-quant` to the preset (and `--sdpa-serial-heads 1` on an M5
+  Ultra), or remove them from the expanded command. Their timings: [the switches](optimizations.md#the-switches).
+- A chip gets its own flags only after we have measured them on that chip; today that is the M5 Ultra's
+  `--sdpa-serial-heads 0`. On another Mac, try `--preset fast-24gb --sdpa-serial-heads 0` yourself and compare the
+  time: the MP4 and WAV stay the same either way. Your own flag always wins over the preset's, `--sdpa-serial-heads 1`
+  included.
 - To match the published fast settings, add `--forward-profile-json out/fox-fast.profile.json` to the expanded
   command. For the original M6 session only, also remove `--w8a8-fc2-split-k 2`. The M5 Ultra session included it.
   A later M6 check found identical MP4 and WAV files with that flag and no gain beyond run-to-run variation.

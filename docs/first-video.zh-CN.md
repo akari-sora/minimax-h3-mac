@@ -53,8 +53,13 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
 
 - 最后五个参数是不改变输出的开关：融合的 W8A8 收尾运算、视频解码器不再每个 block 求值一次，以及短序列的注意力
   一次算完。它们只改变运算调度，MP4 与 WAV 和公开版本相同。在 M5 Ultra 上，预设还会加上
-  `--sdpa-serial-heads 0`（所有注意力头一次算完，输出相同），`--print-argv` 会注明。公开测速没有这些开关，
-  复现那些场次时请移除。
+  `--sdpa-serial-heads 0`（所有注意力头一次算完，输出相同），`--print-argv` 会注明。公开测速没有这些开关。
+  复现那些场次时，在预设后加上 `--sdpa-serial-heads-min-rows 0 --no-video-vae-no-block-eval
+  --no-w8a8-fused-residual --no-w8a8-fused-swiglu-quant --no-w8a8-fused-adaln-quant`（M5 Ultra 再加
+  `--sdpa-serial-heads 1`），或从展开的命令中删掉它们。各自省多少：[各个开关](optimizations.zh-CN.md#各个开关)。
+- 只有我们测过的芯片才会加上专属参数，目前只有 M5 Ultra 的 `--sdpa-serial-heads 0`。在其他 Mac 上，可以自己试
+  `--preset fast-24gb --sdpa-serial-heads 0` 并比较耗时，两种设置的 MP4 和 WAV 都相同。你自己加的参数总是优先于预设，
+  包括 `--sdpa-serial-heads 1`。
 - 要复现公开测速，请在展开的命令中加入 `--forward-profile-json out/fox-fast.profile.json`。M6 测速时还没有
   `--w8a8-fc2-split-k 2`，复现该次测试时要移除。M5 Ultra 保留这项参数。M6 补测时，两种设置的 MP4 与 WAV
   完全相同，耗时差在逐次波动范围内。

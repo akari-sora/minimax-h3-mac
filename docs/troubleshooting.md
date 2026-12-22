@@ -18,6 +18,14 @@ The benchmarks here use dense attention throughout. Experiments with int8 and sp
 or more, but we have not tested it there (upstream measured its full-precision and INT8 routes on a 24 GB M4 Pro).
 If you try it, please [send your times](https://github.com/akari-sora/minimax-h3-mac/issues/new?template=timing-report.yml).
 
+**Why does `--print-argv` show `--sdpa-serial-heads 0` on one Mac and not on another?** `--preset fast-24gb` adds
+per-chip flags only on chips where we measured a gain. On the M5 Ultra one attention call over all heads was faster
+(22.18 -> 20.26 s, [data](data/m5-ultra-exact-switches.json)); on the 24 GB Apple M6 one head per call is the
+fastest so far. Other chips get the common flags only. To try it on yours, add `--sdpa-serial-heads 0` and compare
+the time; the MP4 and WAV are the same either way. Any flag the preset adds can be turned off with your own flag
+(`--no-…` for on/off switches, `--sdpa-serial-heads 1`, `--sdpa-serial-heads-min-rows 0`), and `--print-argv` shows
+the result.
+
 **How is this developed and verified?** With AI coding agents, as upstream was built largely by the Argus agent. The
 checks are fixed: the 4.82x (24 GB M6) comes from a same-session control (stock and fast path interleaved, n=3 each);
 every switch called bit-identical passes an md5 gate (the same mp4 and WAV with and without it); audio and lip sync are

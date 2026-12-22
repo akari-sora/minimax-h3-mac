@@ -1,0 +1,105 @@
+{
+ "schema_version": 1,
+ "date": "2026-12-22",
+ "machine": "Apple M5 Ultra, 256 GB unified memory, 64 GPU cores, macOS 27.2.1",
+ "prompt": "examples/int8-turbo-768x448/prompt.txt",
+ "seed": 43,
+ "resolution": "864x480",
+ "frames": 124,
+ "fps": 24,
+ "requested_s": 5,
+ "timing": "Fresh process per clip, wall clock around scripts/generate.py, model loading through MP4 mux, profiler off in every arm, each arm with its own warm caches. One warm-up per arm, then three rounds in rotating order; decoded audio identical in every run.",
+ "engine_note": "engine is the public commit with the code of the run, unless the session says otherwise. source_digest is the digest of the code that ran: sha256 over every .py file under scripts/ and minimax_h3_mlx/, sorted by path, each as its path, a NUL byte and its content.",
+ "order": [
+  "wP",
+  "wX",
+  "wX1",
+  "1P",
+  "1X",
+  "1X1",
+  "2X1",
+  "2P",
+  "2X",
+  "3X",
+  "3X1",
+  "3P"
+ ],
+ "arms": {
+  "P": {
+   "name": "published fast command (arm F of m5-ultra-fox.json)",
+   "engine": "8cc70bc7a1ea28582aafcb57629c0dc4369938f2",
+   "source_digest": "260ce45be198d50455b9ab6040f7a27fc35ff0cdfc7971911a223c2893988e78",
+   "flags_added": [],
+   "warmup_s": 25.71,
+   "runs_s": [
+    23.27,
+    23.37,
+    23.33
+   ],
+   "median_s": 23.33,
+   "peak_footprint_bytes": [
+    10086190032,
+    10089057280,
+    10086157288
+   ],
+   "mp4_sha256": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+   "wav_sha256": "ebb23a3c1f65fa74569972e3284be3a5062542d63a51e03b318a75aeff93a152"
+  },
+  "X": {
+   "name": "P + the five exact switches",
+   "engine": "1388b4076691dfd84e4f5b8824c008a64a4f1adf",
+   "source_digest": "7fd0706065d9ce2ef221112385172fb4013418485dce6f29c98e0252b134e196",
+   "flags_added": [
+    "--sdpa-serial-heads-min-rows",
+    "8000",
+    "--video-vae-no-block-eval",
+    "--w8a8-fused-residual",
+    "--w8a8-fused-swiglu-quant",
+    "--w8a8-fused-adaln-quant"
+   ],
+   "warmup_s": 24.2,
+   "runs_s": [
+    22.12,
+    22.18,
+    22.22
+   ],
+   "median_s": 22.18,
+   "peak_footprint_bytes": [
+    10082831312,
+    10084551536,
+    10085977040
+   ],
+   "mp4_sha256": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+   "wav_sha256": "ebb23a3c1f65fa74569972e3284be3a5062542d63a51e03b318a75aeff93a152"
+  },
+  "X1": {
+   "name": "X + --sdpa-serial-heads 0 (one SDPA call over all heads)",
+   "engine": "1388b4076691dfd84e4f5b8824c008a64a4f1adf",
+   "source_digest": "7fd0706065d9ce2ef221112385172fb4013418485dce6f29c98e0252b134e196",
+   "flags_added": [
+    "--sdpa-serial-heads-min-rows",
+    "8000",
+    "--video-vae-no-block-eval",
+    "--w8a8-fused-residual",
+    "--w8a8-fused-swiglu-quant",
+    "--w8a8-fused-adaln-quant",
+    "--sdpa-serial-heads",
+    "0"
+   ],
+   "warmup_s": 20.14,
+   "runs_s": [
+    20.23,
+    20.26,
+    20.33
+   ],
+   "median_s": 20.26,
+   "peak_footprint_bytes": [
+    9366621064,
+    9368636128,
+    9390705472
+   ],
+   "mp4_sha256": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+   "wav_sha256": "ebb23a3c1f65fa74569972e3284be3a5062542d63a51e03b318a75aeff93a152"
+  }
+ }
+}
