@@ -28,6 +28,7 @@ import mlx.core as mx
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from minimax_h3_mlx.quantize import QuantConfig  # noqa: E402
+from minimax_h3_mlx import license_gate  # noqa: E402
 
 
 def source_quant(src: Path) -> QuantConfig | None:
@@ -84,7 +85,9 @@ def main(argv=None) -> int:
     ap.add_argument("--bits", type=int, default=4, choices=(2, 3, 4, 5, 6, 8))
     ap.add_argument("--group-size", type=int, default=64, choices=(32, 64, 128))
     ap.add_argument("--adaln-bits", type=int, default=8, choices=(4, 8))
+    license_gate.add_argument(ap)
     args = ap.parse_args(argv)
+    license_gate.gate(args, "building the quantized streaming DiT", args.src)
     src, out = args.src, args.out
     if out.exists():
         sys.exit(f"{out} exists: refusing to overwrite")

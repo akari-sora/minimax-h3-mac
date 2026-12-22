@@ -31,6 +31,11 @@ M5 Ultra 还会加上视频解码器的 `--video-vae-gpu-post --video-vae-batch-
 
 ## 常见问题
 
+- **构建权重或 `accept_license.py` 以退出码 65 停下，提示 "License Agreement not accepted"：** 什么都还没构建。
+  在终端执行 `python scripts/accept_license.py` 并输入 `accept`，或加 `--accept-license`（AI 代理要等用户同意打印的条款后才加；服务设
+  `MINIMAX_H3_ACCEPT_LICENSE=1` 或 `H3MAC_ACCEPT_LICENSE=1`）。没有网络时这个参数和环境变量照样有效，会打印内置的要点；
+  要离线读全文，先下载许可文本：
+  `hf download MiniMaxAI/MiniMax-H3 LICENSE --revision 12253298adb81e36757eabebb81d2ba1c0cc70cc --local-dir models/MiniMax-H3`。
 - **`hf download` 先提示 "Ignoring `--include` since filenames have been explicitly set"，再出现 "File not found in
   repository"**：一个 `--include` 后面接了好几个模式，`hf` 1.x 把多出来的模式当成文件名。改用一个 `--include` 加一个
   `--exclude`，像[安装](install.zh-CN.md)里那样；加 `--dry-run` 可以先看会下载哪些文件。

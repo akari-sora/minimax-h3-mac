@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -16,6 +17,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from minimax_h3_mlx.license_gate import LICENSE_SHA256, RECORD_ENV_VAR  # noqa: E402
 from minimax_h3_mlx.native_turbo_lora import NativeTurboLoRAProvider  # noqa: E402
 
 HEADS, HEAD_DIM, HIDDEN, FFN = 2, 4, 8, 16
@@ -42,9 +44,11 @@ def main() -> None:
             deltas[(prefix, target)] = (alpha / rank) * (np.array(b16.astype(mx.float32)) @ np.array(a16.astype(mx.float32)))
     mx.save_safetensors(str(tmp / "comfy.safetensors"), source)
     out = tmp / "native"
+    record = tmp / "license-accepted.json"  # the converter checks the licence record first (no prompt, no network)
+    record.write_text(json.dumps({"sha256": LICENSE_SHA256, "via": "test", "accepted_at": "now"}))
     subprocess.run([sys.executable, str(ROOT / "scripts" / "convert_comfy_lora_to_mlx.py"), "--source",
                     str(tmp / "comfy.safetensors"), "--config", str(tmp / "config.json"), "--output-dir", str(out),
-                    "--source-repo", "test/repo"], check=True)
+                    "--source-repo", "test/repo"], check=True, env=dict(os.environ, **{RECORD_ENV_VAR: str(record)}))
     provider = NativeTurboLoRAProvider(out, num_blocks=1, num_refiner_blocks=1)
     for prefix, weights in (("diffusion_model.blocks.0", provider.load_block(0)),
                             ("diffusion_model.token_refiner.blocks.0", provider.load_refiners()[0])):

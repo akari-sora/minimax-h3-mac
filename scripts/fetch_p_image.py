@@ -17,6 +17,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from minimax_h3_mlx import license_gate  # noqa: E402  (standard library only)
+
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "minimax_h3_mlx" / "p_image_assets.json"
 
@@ -61,7 +64,10 @@ def main() -> int:
     ap.add_argument("--models", required=True, help="models directory (files land under <models>/<target>/<path>)")
     ap.add_argument("--dit-config", required=True, help="the FL2VA DiT config.json the LoRA conversion reads")
     ap.add_argument("--check", action="store_true", help="verify only, download nothing")
+    license_gate.add_argument(ap)
     args = ap.parse_args()
+    if not args.check:
+        license_gate.gate(args, "downloading P-Image-OSS", args.models)
     models = Path(args.models).expanduser()
     manifest = json.loads(MANIFEST.read_text())
     bad = []

@@ -36,6 +36,9 @@ dependencies = [
   "opencc-python-reimplemented==0.1.7",
 ]
 
+[tool.pytest.ini_options]
+addopts = "--tb=short"  # a long traceback prints function arguments, the environment among them
+
 [project.urls]
 Homepage = "https://github.com/akari-sora/minimax-h3-mac"
 Repository = "https://github.com/akari-sora/minimax-h3-mac"
@@ -49,6 +52,7 @@ minimax-h3-doctor = "minimax_h3_mlx.doctor:main"
 minimax-h3-assets = "minimax_h3_mlx.asset_manager:main"
 minimax-h3-media-smoke = "minimax_h3_mlx.cleanroom_smoke:main"
 minimax-h3-image = "minimax_h3_mlx.image_cli:main"
+minimax-h3-license = "minimax_h3_mlx.license_gate:main"
 
 [tool.setuptools.packages.find]
 include = ["minimax_h3_mlx*"]

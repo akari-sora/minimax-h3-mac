@@ -1,4 +1,4 @@
-[首页](../README.zh-CN.md) / [入门](../README.zh-CN.md#任务) / 第一个视频 · [English](first-video.md) · [繁體中文](first-video.zh-TW.md) · 简体中文
+[首页](../README.zh-CN.md) / [入门](../README.zh-CN.md#任务) / 第一个视频 · [English](first-video.md) · [繁體中文](first-video.zh-TW.md) · 简体中文 · [日本語](first-video.ja.md)
 
 # 第一个视频
 

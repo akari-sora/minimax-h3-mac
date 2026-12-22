@@ -17,7 +17,7 @@
 
 ## 最小指令
 
-完成[安裝](install.zh-TW.md)後，另將 [MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) 的 `Ref2VA/transformer` 放在 `models/MiniMax-H3/` 下，將 [Comfy-Org v0.1 LoRA](https://huggingface.co/Comfy-Org/MiniMax-H3) 放在 `loras/`。請自備 `person.jpg` 和 `voice.wav`。LoRA 只需轉換一次。
+完成[安裝](install.zh-TW.md)後，另將 [MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) 的 `Ref2VA/transformer` 放在 `models/MiniMax-H3/` 下，將 [Comfy-Org v0.1 LoRA](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/4b53a35191437de05370da548e59aeabe2a5a09a) 放在 `loras/`。請自備 `person.jpg` 和 `voice.wav`。LoRA 只需轉換一次。
 
 ```bash
 python scripts/convert_comfy_lora_to_mlx.py \

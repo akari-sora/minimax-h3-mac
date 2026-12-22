@@ -15,9 +15,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import docs_model as M  # noqa: E402
 
 SKIP_DIRS = ("tests/", "reference/", "research/", ".github/")  # and every hidden folder (below)
-README = {"en": ROOT / "README.md", "zh-TW": ROOT / "README.zh-TW.md", "zh-CN": ROOT / "README.zh-CN.md"}
+README = {"en": ROOT / "README.md", "zh-TW": ROOT / "README.zh-TW.md", "zh-CN": ROOT / "README.zh-CN.md",
+          "ja": ROOT / "README.ja.md"}
 MOVED = {"en": ROOT / "docs/moved.md", "zh-TW": ROOT / "docs/moved.zh-TW.md", "zh-CN": ROOT / "docs/moved.zh-CN.md"}
-SOURCE_LANG_MARK = {"zh-TW": ("英文",), "zh-CN": ("英文",)}
+SOURCE_LANG_MARK = {"zh-TW": ("英文",), "zh-CN": ("英文",), "ja": ("英語",)}
 # The task pages in reading order; each has the header (Home / group / page + languages) and the footer
 # (Prev / Next / Troubleshooting; the Troubleshooting page itself needs no self link) in every language.
 TASK_ORDER = ["start", "install", "first-video", "bench-method", "optimizations", "quality", "keyframes", "references",
@@ -39,6 +40,12 @@ def page(name, lang):
     return ROOT / "docs" / (f"{name}.md" if lang == "en" else f"{name}.{lang}.md")
 
 
+def page_or_en(name, lang):
+    """The page a partial language links to: its own if it has one, else the English page."""
+    own = page(name, lang)
+    return own if lang in M.LANGS or name in M.PARTIAL_LANGS[lang] else page(name, "en")
+
+
 def resolve(src: Path, target: str):
     path, _, frag = target.partition("#")
     dest = (src.parent / path).resolve() if path else src
@@ -47,7 +54,7 @@ def resolve(src: Path, target: str):
 
 def lang_of(p: Path):
     if p.name.startswith("README") and p.parent == ROOT:
-        return {"README.md": "en", "README.zh-TW.md": "zh-TW", "README.zh-CN.md": "zh-CN"}[p.name]
+        return {v.name: k for k, v in README.items()}[p.name]
     return M.lang_of(p)
 
 
@@ -105,8 +112,8 @@ def test_old_heading_ids_resolve_or_are_listed_as_moved():
 
 
 def test_language_hops():
-    """A translated page links its own language's page where one exists; an English-only target is marked (英文) on
-    the link's line or the next (wrapped) line."""
+    """A translated page links its own language's page where one exists; an English-only target is marked (英文, or
+    英語 on a Japanese page) on the link's line or the next (wrapped) line."""
     bad = []
     for src in md_files():
         lang = lang_of(src)
@@ -133,7 +140,8 @@ def test_language_hops():
             if own.exists() and own.resolve() != dest:
                 bad.append(f"{rel}:{line}: links {target}, but {own.relative_to(ROOT)} exists")
             elif not any(mark in " ".join(lines[line - 1:line + 1]) for mark in SOURCE_LANG_MARK[lang]):
-                bad.append(f"{rel}:{line}: links English-only {target} without marking it (英文)")
+                bad.append(f"{rel}:{line}: links English-only {target} without marking it "
+                           f"({SOURCE_LANG_MARK[lang][0]})")
     assert not bad, "\n".join(bad)
 
 
@@ -187,9 +195,13 @@ def test_no_orphans_and_every_page_close_to_its_readme():
 
 
 def test_task_pages_have_header_and_footer_in_every_language():
+    """Full languages have every task page; a partial language has its own pages, linked from every header of
+    those pages, and its footers fall back to the English page where it has none."""
     bad = []
-    for lang in M.LANGS:
+    for lang in M.LANGS + tuple(M.PARTIAL_LANGS):
         for k, name in enumerate(TASK_ORDER):
+            if lang not in M.LANGS and name not in M.PARTIAL_LANGS[lang]:
+                continue
             p = page(name, lang)
             rel = p.relative_to(ROOT)
             if not p.exists():
@@ -201,16 +213,17 @@ def test_task_pages_have_header_and_footer_in_every_language():
             home = "../" + README[lang].name
             if home not in targets:
                 bad.append(f"{rel}: header does not link {home}")
-            for other in M.LANGS:
+            langs = M.LANGS + tuple(o for o, pages in M.PARTIAL_LANGS.items() if name in pages)
+            for other in langs:
                 if other != lang and page(name, other).name not in targets:
                     bad.append(f"{rel}: header lacks the {other} link")
             tail = "\n".join(text.rstrip().splitlines()[-3:])
             tail_targets = [t.partition("#")[0] for _, t in M.links(tail)]
-            want = [] if name == "troubleshooting" else [page("troubleshooting", lang).name]
+            want = [] if name == "troubleshooting" else [page_or_en("troubleshooting", lang).name]
             if k > 0:
-                want.append(page(TASK_ORDER[k - 1], lang).name)
+                want.append(page_or_en(TASK_ORDER[k - 1], lang).name)
             if k + 1 < len(TASK_ORDER):
-                want.append(page(TASK_ORDER[k + 1], lang).name)
+                want.append(page_or_en(TASK_ORDER[k + 1], lang).name)
             for w in want:
                 if w not in tail_targets:
                     bad.append(f"{rel}: footer lacks {w}")

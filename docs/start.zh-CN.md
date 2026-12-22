@@ -1,4 +1,4 @@
-[首页](../README.zh-CN.md) / [入门](../README.zh-CN.md#任务) / 选择 Mac · [English](start.md) · [繁體中文](start.zh-TW.md) · 简体中文
+[首页](../README.zh-CN.md) / [入门](../README.zh-CN.md#任务) / 选择 Mac · [English](start.md) · [繁體中文](start.zh-TW.md) · 简体中文 · [日本語](start.ja.md)
 
 # 选择 Mac
 
@@ -11,9 +11,9 @@
 - **磁盘：** 快速路径要下载约 117 GB（其中 67 GB 是用来构建 4-bit 版本的 BF16 文本编码器），之后在本地构建两个权重，
   它们另外占空间（[安装](install.zh-CN.md)）。配音、对口型和图片还需要其他权重（[配音](voice.zh-CN.md)、[图片](image.zh-CN.md)）。
 - **软件：** Python 3.12、MLX 0.32.0（[为什么是这个版本](install.zh-CN.md)）和 ffmpeg；在 macOS 27 上测量。
-- **模型许可：** 权重受 [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)
-  约束。它只在“Applicable Territory”（适用地区）内有效，适用地区不包括欧盟、英国、大韩民国和美国；公开分享的生成内容
-  必须清楚标明是 AI 生成。下载前请先阅读。
+- **模型许可：** 权重受 [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE)
+  约束。它只在“Applicable Territory”（适用地区）内有效，适用地区不包括欧盟、英国、韩国和美国；公开分享的生成内容
+  必须清楚标明是 AI 生成。下载前请先阅读；安装时 `scripts/accept_license.py` 会列出要点并请你同意。
 
 **测试机器：** 24GB 的 Apple M6 Mac mini（快速路径、各模式和新任务）与 256GB 的 Apple M5 Ultra（快速路径、配音、对口型和图片）。
 上游的满精度和 INT8 路线是在 24GB 的 M4 Pro MacBook Pro 上测的。快速路径还没在 M1–M4 芯片上测过；

@@ -1,6 +1,6 @@
 # MiniMax-H3 for Mac
 
-[English](README.md) | [繁體中文](README.zh-TW.md) | 简体中文
+[English](README.md) | [繁體中文](README.zh-TW.md) | 简体中文 | [日本語](README.ja.md)
 
 在 Apple Silicon Mac 本地生成视频和立体声。 [v0.2.0 发行说明](https://github.com/akari-sora/minimax-h3-mac/releases/tag/v0.2.0)
 
@@ -29,9 +29,9 @@
 
 - **磁盘：** 快速路径要下载约 117 GB，另外还要在本地构建两个权重（[选择 Mac](docs/start.zh-CN.md)）。
 - **内存：** 在 24GB 上测量；快速路径的峰值约 10 GB（不用它的 6 GB 缓冲缓存时 6.1 GB）。
-- **模型许可：** 权重受 [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)
-  约束：它只在“Applicable Territory”（适用地区）内有效，适用地区不包括欧盟、英国、大韩民国和美国；公开分享的 AI
-  生成内容必须清楚标明。本仓库不包含任何权重。
+- **模型许可：** 权重受 [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE)
+  约束：它只在“Applicable Territory”（适用地区）内有效，适用地区不包括欧盟、英国、韩国和美国；公开分享的 AI
+  生成内容必须清楚标明。义务摘要见[许可证](docs/credits.zh-CN.md#许可证)。本仓库不包含任何权重。
 - **代码：** Apache-2.0（[LICENSE](LICENSE)、[NOTICE](NOTICE)、[相对上游的变更](MODIFICATIONS.md)，英文）。
 
 ## 快速上手：快速路径
@@ -46,7 +46,7 @@ pip install -U huggingface_hub
 brew install ffmpeg
 ```
 
-接着下载权重并构建两个权重（[安装](docs/install.zh-CN.md)），再生成视频：
+接着同意模型许可、下载权重并构建两个权重（[安装](docs/install.zh-CN.md)），再生成视频：
 
 ```bash
 python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --preset fast-24gb --output out/fox-fast.mp4

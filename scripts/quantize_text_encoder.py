@@ -10,6 +10,9 @@ from pathlib import Path
 
 import mlx.core as mx
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from minimax_h3_mlx import license_gate  # noqa: E402  (standard library only)
+
 
 def _wanted(key: str, num_layers: int) -> bool:
     prefix = "model.language_model."
@@ -123,7 +126,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--bits", type=int, default=4, choices=(2, 3, 4, 6, 8))
     parser.add_argument("--group-size", type=int, default=64)
     parser.add_argument("--num-layers", type=int, default=50)
+    license_gate.add_argument(parser)
     args = parser.parse_args(argv)
+    license_gate.gate(args, "building the 4-bit text encoder", args.source)
     result = convert(
         args.source,
         args.output,

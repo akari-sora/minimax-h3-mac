@@ -1,4 +1,4 @@
-[首頁](../README.zh-TW.md) / [入門](../README.zh-TW.md#任務) / 選擇 Mac · [English](start.md) · 繁體中文 · [简体中文](start.zh-CN.md)
+[首頁](../README.zh-TW.md) / [入門](../README.zh-TW.md#任務) / 選擇 Mac · [English](start.md) · 繁體中文 · [简体中文](start.zh-CN.md) · [日本語](start.ja.md)
 
 # 選擇 Mac
 
@@ -11,9 +11,9 @@
 - **磁碟：** 快速路徑要下載約 117 GB（其中 67 GB 是用來建構 4-bit 版本的 BF16 文字編碼器），之後在本機建構兩個權重檔，
   它們另外佔空間（[安裝](install.zh-TW.md)）。配音、對嘴與圖片還需要其他權重（[配音](voice.zh-TW.md)、[圖片](image.zh-TW.md)）。
 - **軟體：** Python 3.12、MLX 0.32.0（[為什麼是這個版本](install.zh-TW.md)）與 ffmpeg；在 macOS 27 上量測。
-- **模型授權：** 權重受 [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)
-  約束。它只在「Applicable Territory」（適用地區）內有效，適用地區不包括歐盟、英國、大韓民國與美國；公開分享的生成內容
-  必須清楚標示是 AI 生成。下載前請先讀過。
+- **模型授權：** 權重受 [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE)
+  約束。它只在「Applicable Territory」（適用地區）內有效，適用地區不包括歐盟、英國、南韓與美國；公開分享的生成內容
+  必須清楚標示是 AI 生成。下載前請先讀過；安裝時 `scripts/accept_license.py` 會列出重點並請你同意。
 
 **量測機器：** 24GB 的 Apple M6 Mac mini（快速路徑、各模式與新工作）與 256GB 的 Apple M5 Ultra（快速路徑、配音、對嘴與圖片）。
 上游的滿精度與 INT8 路線是在 24GB 的 M4 Pro MacBook Pro 上量測的。快速路徑還沒在 M1–M4 晶片上量測過；

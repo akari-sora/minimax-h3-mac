@@ -406,6 +406,10 @@ def _summarise(missing: list[str], limit: int = 4) -> str:
     return shown + (f" and {len(missing) - limit} more" if len(missing) > limit else "")
 
 
+LICENCE_STEP = ("before any download, once: python scripts/accept_license.py (the MiniMax H3 Community License: "
+                "its key terms, then type accept; the store builders ask too)")
+
+
 def check_assets(args, env: Mapping[str, str] | None = None) -> list[MissingAsset]:
     """Files the resolved command reads before it can finish, with a fix for each missing one.
 

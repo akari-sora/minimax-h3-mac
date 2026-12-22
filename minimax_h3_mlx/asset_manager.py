@@ -23,6 +23,8 @@ from importlib import resources
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
+from minimax_h3_mlx import license_gate
+
 
 OK = 0
 ASSET_FAILURE = 2
@@ -136,9 +138,10 @@ def default_cache_dir(env: Mapping[str, str] | None = None) -> Path:
     return Path(base).expanduser() / "minimax-h3" / "assets"
 
 
-def license_accepted(env: Mapping[str, str] | None = None, *, explicit: bool = False) -> bool:
+def license_accepted(env: Mapping[str, str] | None = None, *, explicit: bool = False,
+                     names: Iterable[str] = (LICENSE_ENV_VAR,)) -> bool:
     env = os.environ if env is None else env
-    return explicit or env.get(LICENSE_ENV_VAR, "").strip().lower() in _TRUE_VALUES
+    return explicit or any(env.get(name, "").strip().lower() in _TRUE_VALUES for name in names)
 
 
 def _asset_names(asset: Mapping[str, Any]) -> set[str]:
@@ -479,7 +482,10 @@ def fetch_asset(
             reused["files"],
             [{"severity": "error", "code": "asset_not_fetchable", "asset_id": asset.get("id")}],
         )
-    if not license_accepted(env, explicit=accept_license):
+    h3_license = str(asset.get("license", {}).get("name", "")).lower().startswith("minimax-h3-community-license")
+    recorded = h3_license and license_gate.read_record(license_gate.default_record_path(env)) is not None
+    switches = license_gate.ACCEPT_ENV_VARS if h3_license else (LICENSE_ENV_VAR,)
+    if not license_accepted(env, explicit=accept_license, names=switches) and not recorded:
         return FetchResult(
             False,
             LICENSE_FAILURE,
@@ -496,6 +502,14 @@ def fetch_asset(
                 }
             ],
         )
+    if h3_license:  # print the key terms (or the one-line notice) and record the sha256 of the accepted text
+        try:
+            license_gate.require(f"downloading {asset.get('id')}", accept=accept_license, env=env,
+                                 by="minimax-h3-assets fetch")
+        except license_gate.LicenseNotAccepted as exc:
+            return FetchResult(False, LICENSE_FAILURE, str(asset.get("id")), "license_not_accepted", reused["files"],
+                               [{"severity": "error", "code": "model_license_not_accepted", "asset_id": asset.get("id"),
+                                 "message": exc.message}])
 
     files: list[dict[str, Any]] = []
     issues: list[dict[str, Any]] = []

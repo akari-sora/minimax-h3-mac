@@ -28,6 +28,7 @@ import mlx.core as mx
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from minimax_h3_mlx.config import DiTConfig  # noqa: E402
+from minimax_h3_mlx import license_gate  # noqa: E402
 from minimax_h3_mlx.w8a8 import FORMAT, LAYERS, MANIFEST_NAME, convert_weight  # noqa: E402
 
 
@@ -75,7 +76,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--blocks", default=None, help="blocks to convert, e.g. 0-3 or 0,25,49 (default: all)")
     ap.add_argument("--hadamard-block", type=int, default=256, help="rotation block along K (power of two)")
     ap.add_argument("--dry-run", action="store_true", help="print the plan and output size, write nothing")
+    license_gate.add_argument(ap)
     args = ap.parse_args(argv)
+    if not args.dry_run:
+        license_gate.gate(args, "building the W8A8 store", args.transformer)
 
     src = Path(args.transformer)
     out = Path(args.out)

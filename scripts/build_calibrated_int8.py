@@ -31,6 +31,7 @@ from minimax_h3_mlx.activation_quant import (  # noqa: E402
     quantize_activation_aware,
     quantized_parameter_paths,
 )
+from minimax_h3_mlx import license_gate  # noqa: E402
 from minimax_h3_mlx.load import load_dit  # noqa: E402
 from minimax_h3_mlx.quantize import (  # noqa: E402
     QuantConfig,
@@ -174,7 +175,9 @@ def main() -> int:
     parser.add_argument("--cuda-device", default="cuda:0")
     parser.add_argument("--max-bf16-layers", type=int, default=4)
     parser.add_argument("--max-bf16-parameter-percent", type=float, default=1.5)
+    license_gate.add_argument(parser)
     args = parser.parse_args()
+    license_gate.gate(args, "building the calibrated INT8 DiT", args.checkpoint)
     if args.max_bf16_layers < 0:
         parser.error("--max-bf16-layers must be non-negative")
     if not 0 <= args.max_bf16_parameter_percent <= 5:

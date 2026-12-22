@@ -1,4 +1,4 @@
-[首頁](../README.zh-TW.md) / [入門](../README.zh-TW.md#任務) / 第一支影片 · [English](first-video.md) · 繁體中文 · [简体中文](first-video.zh-CN.md)
+[首頁](../README.zh-TW.md) / [入門](../README.zh-TW.md#任務) / 第一支影片 · [English](first-video.md) · 繁體中文 · [简体中文](first-video.zh-CN.md) · [日本語](first-video.ja.md)
 
 # 第一支影片
 

@@ -4,7 +4,9 @@ import re
 import unicodedata
 from pathlib import Path
 
-LANGS = ("en", "zh-TW", "zh-CN")
+LANGS = ("en", "zh-TW", "zh-CN")  # every page
+# Languages with only the entry pages: the README and the first-run pages. Their other links go to the English page.
+PARTIAL_LANGS = {"ja": ("start", "install", "first-video")}
 FENCE = re.compile(r"^\s*(```|~~~)")
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 MD_LINK = re.compile(r"!?\[(?:[^\[\]]|\[[^\]]*\])*\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
@@ -81,13 +83,15 @@ def lang_of(path: Path) -> str:
         return "zh-TW"
     if name.endswith(".zh-CN.md"):
         return "zh-CN"
+    if name.endswith(".ja.md"):
+        return "ja"
     return "en"
 
 
 def sibling(path: Path, lang: str) -> Path:
-    """The same page in another language: x.md / x.en.md <-> x.zh-TW.md <-> x.zh-CN.md"""
+    """The same page in another language: x.md / x.en.md <-> x.zh-TW.md <-> x.zh-CN.md <-> x.ja.md"""
     name = path.name
-    for suf in (".zh-TW.md", ".zh-CN.md", ".en.md", ".md"):
+    for suf in (".zh-TW.md", ".zh-CN.md", ".ja.md", ".en.md", ".md"):
         if name.endswith(suf):
             stem = name[: -len(suf)]
             break

@@ -25,7 +25,7 @@
       "pinning_status": "pinned_from_local_snapshot_ref_and_local_sha256",
       "license": {
         "name": "minimax-h3-community-license",
-        "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE",
+        "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE",
         "requires_user_acceptance": true,
         "acceptance_env_var": "MINIMAX_H3_ACCEPT_LICENSE",
         "redistribution_note": "Model weights are not bundled in the source package; users must accept the upstream license before download."
@@ -65,7 +65,7 @@
       "pinning_status": "repo_known_but_revision_file_hashes_not_verified_in_this_package",
       "license": {
         "name": "minimax-h3-community-license",
-        "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE",
+        "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE",
         "requires_user_acceptance": true,
         "acceptance_env_var": "MINIMAX_H3_ACCEPT_LICENSE"
       },
@@ -92,7 +92,7 @@
       "pinning_status": "repo_known_but_revision_file_hashes_not_verified_in_this_package",
       "license": {
         "name": "minimax-h3-community-license",
-        "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE",
+        "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE",
         "requires_user_acceptance": true,
         "acceptance_env_var": "MINIMAX_H3_ACCEPT_LICENSE"
       },

@@ -1,4 +1,4 @@
-[Home](../README.md) / [Get started](../README.md#tasks) / First video · English · [繁體中文](first-video.zh-TW.md) · [简体中文](first-video.zh-CN.md)
+[Home](../README.md) / [Get started](../README.md#tasks) / First video · English · [繁體中文](first-video.zh-TW.md) · [简体中文](first-video.zh-CN.md) · [日本語](first-video.ja.md)
 
 # Your first video
 

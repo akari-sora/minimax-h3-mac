@@ -1,4 +1,4 @@
-[Home](../README.md) / [Get started](../README.md#tasks) / Choose a Mac · English · [繁體中文](start.zh-TW.md) · [简体中文](start.zh-CN.md)
+[Home](../README.md) / [Get started](../README.md#tasks) / Choose a Mac · English · [繁體中文](start.zh-TW.md) · [简体中文](start.zh-CN.md) · [日本語](start.ja.md)
 
 # Choose a Mac
 
@@ -13,10 +13,10 @@ What to check before you install anything: which Macs were measured, memory, dis
   lip-sync and images need further weights ([Voice lines](voice.md), [Images](image.md)).
 - **Software:** Python 3.12, MLX 0.32.0 ([why this version](install.md)) and ffmpeg; measured on macOS 27.
 - **Model licence:** the weights are under the
-  [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE). It applies only in
+  [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE). It applies only in
   its Applicable Territory, which excludes the European Union, the United Kingdom, the Republic of Korea and the
   United States of America, and generated media shared in public must be disclosed as AI-generated. Read it before
-  downloading.
+  downloading; `scripts/accept_license.py` shows its key terms and asks for your acceptance during the install.
 
 **Measured on** an Apple M6 Mac mini with 24 GB (the fast path, the modes and the new jobs) and an Apple M5 Ultra with
 256 GB (fast path, voice lines, lip-sync and images). Upstream measured its full-precision and INT8 routes on a 24 GB M4 Pro

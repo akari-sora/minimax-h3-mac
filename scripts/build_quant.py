@@ -27,6 +27,7 @@ from mlx.utils import tree_flatten, tree_unflatten
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from minimax_h3_mlx.dit import MiniMaxH3DiT
+from minimax_h3_mlx import license_gate  # noqa: E402
 from minimax_h3_mlx.load import load_dit
 from minimax_h3_mlx.quantize import QuantConfig, quantize_dit, resident_footprint
 
@@ -128,7 +129,9 @@ def main() -> int:
     parser.add_argument("--source-model", default="MiniMaxAI/MiniMax-H3")
     parser.add_argument("--source-revision",
                         help="immutable source-model revision recorded in the artifact")
+    license_gate.add_argument(parser)
     args = parser.parse_args()
+    license_gate.gate(args, "building the quantized DiT", args.checkpoint)
 
     if args.profile == M4_PRO_QUALITY_PROFILE:
         if not args.source_revision:

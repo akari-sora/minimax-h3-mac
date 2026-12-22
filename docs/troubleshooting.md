@@ -39,6 +39,12 @@ change, checks the diff and its claims. Single-run figures, such as the per-swit
 
 ## Common problems
 
+- **A store build or `accept_license.py` stops with exit code 65, "License Agreement not accepted":** nothing was
+  built. Run `python scripts/accept_license.py` in a terminal and type `accept`, or pass `--accept-license` (agents,
+  only after the user agrees to the printed terms; a service sets `MINIMAX_H3_ACCEPT_LICENSE=1` or
+  `H3MAC_ACCEPT_LICENSE=1`). Offline, the flag and the switch still work with the built-in terms; to read the full
+  text offline, download it first:
+  `hf download MiniMaxAI/MiniMax-H3 LICENSE --revision 12253298adb81e36757eabebb81d2ba1c0cc70cc --local-dir models/MiniMax-H3`.
 - **`hf download` says "Ignoring `--include` since filenames have been explicitly set", then "File not found in
   repository":** several patterns followed one `--include`, and `hf` 1.x read the extra patterns as file names. Use
   one `--include` and one `--exclude`, as on [Install](install.md); `--dry-run` shows what would be downloaded.

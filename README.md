@@ -1,6 +1,6 @@
 # MiniMax-H3 for Mac
 
-English | [繁體中文](README.zh-TW.md) | [简体中文](README.zh-CN.md)
+English | [繁體中文](README.zh-TW.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
 Generate video with stereo sound locally on Apple Silicon. [v0.2.0 release](https://github.com/akari-sora/minimax-h3-mac/releases/tag/v0.2.0)
 
@@ -31,9 +31,10 @@ checks](docs/quality.md)
 - **Disk:** about 117 GB of downloads for the fast path, plus two stores built locally ([Choose a Mac](docs/start.md)).
 - **Memory:** measured on 24 GB; the fast path peaks at about 10 GB (6.1 GB without its 6 GB buffer cache).
 - **Model licence:** the weights are under the
-  [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE), which applies only
+  [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE), which applies only
   in its Applicable Territory (it excludes the EU, the UK, the Republic of Korea and the USA) and requires
-  AI-generated media shared in public to be disclosed as such. This repository contains no weights.
+  AI-generated media shared in public to be disclosed as such. [Its obligations in short](docs/credits.md#license).
+  This repository contains no weights.
 - **Code:** Apache-2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE), [changes from upstream](MODIFICATIONS.md)).
 
 ## Quickstart: the fast path
@@ -48,7 +49,7 @@ pip install -U huggingface_hub
 brew install ffmpeg
 ```
 
-Then download the weights and build the two stores ([Install](docs/install.md)), and make the clip:
+Then accept the model licence, download the weights and build the two stores ([Install](docs/install.md)), and make the clip:
 
 ```bash
 python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --preset fast-24gb --output out/fox-fast.mp4

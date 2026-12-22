@@ -27,10 +27,14 @@ import hashlib
 import json
 import math
 import re
+import sys
 from pathlib import Path
 
 import mlx.core as mx
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from minimax_h3_mlx import license_gate  # noqa: E402  (standard library only)
 
 COMFY_RE = re.compile(r"^(?:diffusion_model\.)?(blocks|token_refiner\.blocks)\.(\d+)\."
                       r"(attn\.qkv_proj|attn\.out_proj|mlp\.fc1|mlp\.fc2)\.(lora_A\.weight|lora_B\.weight|alpha)$")
@@ -125,7 +129,9 @@ def main() -> int:
                     help="alpha of each --merge (default: its metadata lora_alpha, else its rank)")
     ap.add_argument("--source-repo", default="PrunaAI/P-Image-OSS-Comfy")
     ap.add_argument("--source-revision", default="")
+    license_gate.add_argument(ap)
     args = ap.parse_args()
+    license_gate.gate(args, "converting the P-Image-OSS LoRA", args.source, args.config)
 
     cfg = json.loads(Path(args.config).read_text())
     heads, head_dim, ffn = int(cfg["num_attention_heads"]), int(cfg["attention_head_dim"]), int(cfg["ffn_hidden_size"])

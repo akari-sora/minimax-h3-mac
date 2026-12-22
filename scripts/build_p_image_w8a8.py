@@ -39,6 +39,7 @@ sys.path.insert(0, str(ROOT))
 
 from minimax_h3_mlx.w8a8 import (  # noqa: E402
     FORMAT, LAYERS, MANIFEST_NAME, convert_weight, hadamard_block, rotate_weight)
+from minimax_h3_mlx import license_gate  # noqa: E402
 
 HEADS, HEAD_DIM = 56, 128
 
@@ -175,7 +176,9 @@ def main() -> int:
     ap.add_argument("--max-jobs", type=int, default=0,
                     help="stop after converting this many blocks (0 = all); rerun to continue, so a shared GPU "
                          "can be released between short windows. Exit code 3 means work is left.")
+    license_gate.add_argument(ap)
     args = ap.parse_args()
+    license_gate.gate(args, "building the merged P-Image-OSS W8A8 store", args.source)  # --check builds too
     if args.device == "cpu":
         mx.set_default_device(mx.cpu)
 

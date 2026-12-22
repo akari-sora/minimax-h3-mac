@@ -7,10 +7,14 @@ import argparse
 import hashlib
 import json
 import re
+import sys
 from pathlib import Path
 
 import mlx.core as mx
 from safetensors import safe_open
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from minimax_h3_mlx import license_gate  # noqa: E402  (standard library only)
 
 MAIN_RE = re.compile(
     r"^blocks\.(\d+)\."
@@ -155,7 +159,9 @@ def main() -> int:
         action="store_true",
         help="replace only files produced by this converter in an existing output directory",
     )
+    license_gate.add_argument(parser)
     args = parser.parse_args()
+    license_gate.gate(args, "converting the Turbo LoRA", args.source, args.config)
 
     source = Path(args.source)
     config_path = Path(args.config)

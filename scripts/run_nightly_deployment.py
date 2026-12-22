@@ -759,6 +759,7 @@ class DeploymentRunner:
             str(self.args.group_size),
             "--num-layers",
             str(self.args.num_layers),
+            *(["--accept-license"] if getattr(self.args, "accept_license", False) else []),
         ]
 
     def verify_prompt_release_command(self) -> list[str]:
@@ -1460,6 +1461,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--bits", type=int, default=4, choices=(2, 3, 4, 6, 8))
     parser.add_argument("--group-size", type=int, default=64)
     parser.add_argument("--num-layers", type=int, default=50)
+    parser.add_argument("--accept-license", action="store_true",
+                        help="pass --accept-license to the text-encoder quantize step, which needs the MiniMax H3 licence "
+                             "accepted when no record exists (exit 65 otherwise); a service may set "
+                             "MINIMAX_H3_ACCEPT_LICENSE=1 instead")
     parser.add_argument("--prompt", default=DEFAULT_PROMPT)
     parser.add_argument("--duration", type=float, default=5.0)
     parser.add_argument("--steps", type=int, default=5, help="sigma grid points; 5 means 4 NFE")

@@ -25,8 +25,12 @@ import json
 import struct
 import sys
 import urllib.request
+from pathlib import Path
 
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from minimax_h3_mlx import license_gate  # noqa: E402  (standard library only)
 
 P_REPO = "https://huggingface.co/PrunaAI/P-Image-OSS-Comfy/resolve/main/"
 P_BF16 = P_REPO + "diffusion_models/p-image-oss_bf16.safetensors"
@@ -103,7 +107,9 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--lora", default=None, help="local LoRA file (default: range-fetch from Hugging Face)")
     ap.add_argument("--layers", default="10", help="comma-separated block indices")
+    license_gate.add_argument(ap)
     args = ap.parse_args()
+    license_gate.gate(args, "fetching FL2VA and P-Image-OSS tensors", args.lora)
 
     def lora(key):
         return local_tensor(args.lora, key) if args.lora else tensor(P_LORA, key)

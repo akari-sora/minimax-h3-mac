@@ -24,10 +24,14 @@ import hashlib
 import json
 import math
 import re
+import sys
 from pathlib import Path
 
 import mlx.core as mx
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from minimax_h3_mlx import license_gate  # noqa: E402  (standard library only)
 
 KEY_RE = re.compile(
     r"^(?:diffusion_model\.)?(blocks|token_refiner\.blocks)\.(\d+)\."
@@ -59,7 +63,9 @@ def main() -> int:
     parser.add_argument("--source-repo", required=True)
     parser.add_argument("--source-revision", default="")
     parser.add_argument("--license", default="see the source model card")
+    license_gate.add_argument(parser)
     args = parser.parse_args()
+    license_gate.gate(args, "converting the LoRA", args.source, args.config)
 
     source, output_dir = Path(args.source), Path(args.output_dir)
     if output_dir.exists() and any(output_dir.iterdir()):

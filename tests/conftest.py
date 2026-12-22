@@ -8,9 +8,19 @@ imports later, so their results depended on the test order.
 Custom Metal kernels run on the GPU whatever the default device is. ``METAL_TESTS`` skips the tests that use them where
 Metal is not available or is reported as such to keep a run off the GPU. It covers modules that do not import pytest,
 because they also run as plain scripts; the others can carry their own skip mark.
+
+Every test also runs with an accepted-licence record (tests/license_fixture.py), so the store builders the tests
+call on synthetic weights pass the licence check.
 """
+import sys
+from pathlib import Path
+
 import mlx.core as mx
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from license_fixture import _accepted_licence_record, _licence_accepted_for_synthetic_weights  # noqa: E402,F401
+
 
 # module -> the tests in it that run a Metal kernel, None for all of them
 METAL_TESTS = {

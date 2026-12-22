@@ -268,8 +268,6 @@ def test_w8a8_streaming_switch_off_exact_on_close_and_converter_manifest():
 
 
 if __name__ == "__main__":
-    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
-    for t in tests:
-        t()
-        print(f"ok {t.__name__}")
-    print(f"all {len(tests)} fast-linear tests passed")
+    import pytest  # tests/conftest.py supplies the accepted-licence record the converter asks for
+
+    raise SystemExit(pytest.main([__file__, "-q"]))

@@ -19,7 +19,7 @@ ones, so `--checkpoint` stays the FL2VA folder. The default turbo adapter is Com
 
 ## Minimal commands
 
-After [installation](install.md), also place the [MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) `Ref2VA/transformer` folder under `models/MiniMax-H3/` and the [Comfy-Org v0.1 LoRA](https://huggingface.co/Comfy-Org/MiniMax-H3) in `loras/`. Supply your own `person.jpg` and `voice.wav`. Run the conversion once.
+After [installation](install.md), also place the [MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) `Ref2VA/transformer` folder under `models/MiniMax-H3/` and the [Comfy-Org v0.1 LoRA](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/4b53a35191437de05370da548e59aeabe2a5a09a) in `loras/`. Supply your own `person.jpg` and `voice.wav`. Run the conversion once.
 
 ```bash
 python scripts/convert_comfy_lora_to_mlx.py \

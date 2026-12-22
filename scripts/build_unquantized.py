@@ -34,6 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_quant import save_sharded
 
 from minimax_h3_mlx.load import load_dit
+from minimax_h3_mlx import license_gate  # noqa: E402
 from minimax_h3_mlx.quantize import resident_footprint
 
 DTYPES = {"bfloat16": mx.bfloat16, "float32": mx.float32}
@@ -44,7 +45,9 @@ def main() -> int:
     parser.add_argument("--checkpoint", default="/Volumes/models/MiniMax-H3/FL2VA")
     parser.add_argument("--out", required=True)
     parser.add_argument("--dtype", choices=["native", "bfloat16", "float32"], default="native")
+    license_gate.add_argument(parser)
     args = parser.parse_args()
+    license_gate.gate(args, "building the unquantized DiT", args.checkpoint)
 
     source = Path(args.checkpoint)
     out_dir = Path(args.out)

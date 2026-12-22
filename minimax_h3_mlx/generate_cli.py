@@ -1284,6 +1284,8 @@ def report_resolved(
     if resolved.preset is not None and memory is not None and memory < 24 * 1024**3:
         print(f"warning: this Mac has {cli_presets.gb(memory)} of memory; --preset {resolved.preset} is measured "
               "on 24 GB Macs and may swap here", file=err)
+    if missing:
+        print(cli_presets.LICENCE_STEP, file=err)
     for item in missing:
         print(f"missing {item.flag} {item.path}: {item.problem}", file=err)
         for line in item.fix:

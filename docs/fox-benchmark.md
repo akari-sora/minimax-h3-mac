@@ -45,7 +45,7 @@ whole recipe. It does not isolate the kernels or establish equivalent quality.
 
 ## Reproduce the M5 Ultra commands
 
-Review the [model licence](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE) first.
+Review the [model licence](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE) first.
 Follow the [fast-path quickstart](install.md) through the one-time store builds.
 For the stock arm, also download the native Turbo-v4 adapter. From the repository root run
 

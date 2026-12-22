@@ -19,6 +19,7 @@ import os
 import re
 import shlex
 import stat
+import subprocess
 import sys
 import tempfile
 import tomllib
@@ -31,6 +32,7 @@ sys.path.insert(0, str(ROOT))
 
 from minimax_h3_mlx import cli_presets  # noqa: E402
 from minimax_h3_mlx import generate_cli as g  # noqa: E402
+from minimax_h3_mlx import license_gate  # noqa: E402
 
 GOLDEN = json.loads((ROOT / "tests" / "data" / "generate_cli_golden.json").read_text())
 FOX = json.loads((ROOT / "docs" / "data" / "m5-ultra-fox.json").read_text())
@@ -266,7 +268,7 @@ def test_the_off_forms_give_arm_f_back(monkeypatch, chip):
         assert text in cli_presets.PRESET_HELP, text
 
 
-@pytest.mark.parametrize("lang", ["", ".zh-CN", ".zh-TW"])
+@pytest.mark.parametrize("lang", ["", ".zh-CN", ".zh-TW", ".ja"])
 @pytest.mark.parametrize("chip", list(cli_presets.CHIP_FLAGS))
 def test_the_first_video_pages_name_every_chip_flag_and_its_off_form(chip, lang):
     page = " ".join((ROOT / "docs" / f"first-video{lang}.md").read_text().split())
@@ -692,7 +694,7 @@ def test_on_a_chip_without_flags_the_exact_decoder_switches_are_off_and_can_be_a
         "--w8a8-fused-swiglu-quant needs --w8a8-fused-residual"
 
 
-@pytest.mark.parametrize("page", ["first-video.md", "first-video.zh-TW.md", "first-video.zh-CN.md"])
+@pytest.mark.parametrize("page", ["first-video.md", "first-video.zh-TW.md", "first-video.zh-CN.md", "first-video.ja.md"])
 def test_first_video_lists_the_off_forms_and_the_decoder_switches(page):
     text = " ".join(re.sub(r"```.*?```", " ", (ROOT / "docs" / page).read_text(), flags=re.S).split())
     assert cli_presets.ARM_F_OFF in text
@@ -732,6 +734,7 @@ def test_print_argv_prints_the_command_and_round_trips():
         assert argv[-3:] == [P, "--seed", "7"]
         assert err.startswith(f"minimax-h3-generate {PROJECT_VERSION}") and "seed 7" in err and "disk (estimate)" in err
         assert "missing --checkpoint models/MiniMax-H3/FL2VA" in err and "hf download MiniMaxAI/MiniMax-H3" in err
+        assert err.index("scripts/accept_license.py") < err.index("hf download")  # the licence comes first
         rerun = namespace(g.parse_args(argv, env={}))
         first = namespace(g.parse_args([P, "--preset", "fast-24gb", "--seed", "7"], env={}))
         for key in ("preset", "models_dir"):
@@ -868,8 +871,74 @@ def test_a_preset_run_creates_the_output_folder_and_printing_does_not():
         assert "cannot create the output folder" in err.getvalue()
 
 
+@pytest.mark.parametrize("lang", ["", ".zh-CN", ".zh-TW", ".ja"])
+def test_the_first_video_pages_show_the_command_the_preset_runs(lang):
+    page = (ROOT / "docs" / f"first-video{lang}.md").read_text()
+    block = next(b for b in re.findall(r"```bash\n(.*?)```", page, flags=re.S) if "--checkpoint" in b)
+    shown = shlex.split(block.split("python scripts/generate.py", 1)[1].replace("\\\n", " "))
+    published = resolve([P, "--preset", "fast-24gb", "--seed", "43", "--output", "out/fox-fast.mp4"])[1].argv
+    assert namespace(g.parse_args([P, *shown[1:]], env={})) == namespace(g.parse_args(published, env={}))
+
+
+# In its own process: main() sets process-wide kernel switches before it loads the first weight.
+_GENERATE_WITHOUT_A_RECORD = """
+import socket, sys
+import mlx.core as mx
+mx.set_default_device(mx.cpu)
+from minimax_h3_mlx import cli_presets, generate_cli, license_gate, pipeline
+
+def refuse(*args, **kwargs):
+    raise AssertionError("a generation asked for the licence or the network")
+
+def load(*args, **kwargs):
+    print("LOADING")
+    raise SystemExit(0)
+
+for name in ("require", "gate", "fetch_license"):
+    setattr(license_gate, name, refuse)
+socket.socket.connect = refuse
+cli_presets.host_chip = lambda: sys.argv[1]
+pipeline.MiniMaxH3Pipeline.from_pretrained = load
+raise SystemExit(generate_cli.main(sys.argv[2:]))
+"""
+
+
+@pytest.mark.parametrize("chip", ["Apple M6", *cli_presets.CHIP_FLAGS])
+def test_an_existing_install_generates_without_a_record_a_terminal_or_a_network(chip, tmp_path):
+    """Only downloads and store builders check the licence; generating and printing never ask, fetch or record."""
+
+    record = tmp_path / "config" / "license-accepted.json"
+    env = {k: v for k, v in os.environ.items() if k not in license_gate.ACCEPT_ENV_VARS}
+    env |= {license_gate.RECORD_ENV_VAR: str(record), "PYTHONPATH": str(ROOT)}
+    models = tmp_path / "m"
+    ffmpeg = _fake_install(models)
+    argv = [P, "--preset", "fast-24gb", "--models-dir", str(models), "--ffmpeg", str(ffmpeg),
+            "-o", str(tmp_path / "fox.mp4")]
+    # "LOADING": past every check, at the first weight
+    for extra, shown in (([], "LOADING"), (["--print-argv"], "--checkpoint"), (["--print-argv-json"], "--checkpoint")):
+        done = subprocess.run([sys.executable, "-c", _GENERATE_WITHOUT_A_RECORD, chip, *argv, *extra], env=env,
+                              cwd=tmp_path, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+        assert done.returncode == 0 and shown in done.stdout, done.stderr
+        assert ("LOADING" in done.stdout) == (not extra)
+        assert "accept" not in (done.stdout + done.stderr).lower()
+    assert not record.parent.exists()
+
+
+def test_only_the_download_code_knows_the_licence_gate():
+    """The test above stops at the first weight; this one covers the loading and everything after it."""
+
+    files = [*(ROOT / "minimax_h3_mlx").rglob("*.py"), *(ROOT / "scripts" / name for name in ("generate.py", "generate_image.py"))]
+
+    def users(module: str, pattern: str) -> set[str]:
+        return {path.name for path in files if path.stem != module and re.search(pattern, path.read_text())}
+
+    assert users("license_gate", "license_gate") == {"asset_manager.py"}  # not even the name anywhere else
+    assert users("asset_manager", "asset_manager") == {"doctor.py"}
+    assert users("doctor", r"import[^\n]*\bdoctor\b|\.doctor import") == set()
+
+
 def test_pinned_revisions_match_install_guides():
-    for guide in ("install.md", "install.zh-TW.md", "install.zh-CN.md"):
+    for guide in ("install.md", "install.zh-TW.md", "install.zh-CN.md", "install.ja.md"):
         instructions = (ROOT / "docs" / guide).read_text()
         for repo, revision in (cli_presets.CHECKPOINT_REPO, cli_presets.TRANSFORMER_REPO, cli_presets.LORA_REPO):
             assert repo in instructions and revision in instructions, (guide, repo)
