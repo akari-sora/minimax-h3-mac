@@ -115,7 +115,7 @@ def _seed():
 def _video_common(aspects=ASPECTS, default_aspect="16:9"):
     return [
         io.Int.Input("seconds", default=5, min=2, max=15,
-                     tooltip="Clip length. The fast path is 5 s at 480P 16:9 with the preview profile."),
+                     tooltip="Clip length. The fast path is 5 s at 480P, 16:9 or 9:16, with the preview profile."),
         io.Combo.Input("resolution", options=RESOLUTIONS, default="480P"),
         io.Combo.Input("aspect", options=aspects, default=default_aspect),
         io.Combo.Input("profile", options=PROFILES, default="preview",
@@ -144,8 +144,8 @@ class H3TextToVideo(io.ComfyNode):
     def define_schema(cls):
         return io.Schema(
             node_id="H3MacTextToVideo", display_name="H3 Text to Video (Mac)", category=CATEGORY,
-            description="Video with sound from a prompt, on this Mac (MLX). 480P, 5 s, 16:9 with the preview "
-                        "profile takes the two-step fast path; the skill picks it on its own.",
+            description="Video with sound from a prompt, on this Mac (MLX). 480P, 5 s, 16:9 or 9:16 with the "
+                        "preview profile takes the two-step fast path; the skill picks it on its own.",
             inputs=[io.String.Input("prompt", multiline=True, default="")] + _video_common(),
             outputs=[io.Video.Output(display_name="video"), io.Audio.Output(display_name="audio"),
                      io.String.Output(display_name="info")],

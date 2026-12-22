@@ -27,7 +27,8 @@ Apple Silicon の Mac で、ComfyUI から MiniMax-H3 を使います。この�
   `output/h3mac/<kind>-<time>-<random>/out/` に保存します。
 - **info 出力。** そのジョブに対するスキルの結果を JSON で返します：seed、時間、サイズ、警告、動画なら
   `path`（`fast` または `standard`）と出力ファイル。
-- **高速パス。** テキストから動画、480P、16:9、5 秒、preview プロファイルのとき、2 ステップの高速パスを使います。
+- **高速パス。** テキストから動画、480P、16:9 または 9:16、5 秒、preview プロファイルのとき、2 ステップの高速パスを使います。
+  これは非可逆です：2 ステップの設定は、4 ステップの preview とは別の動画を作ります。インストールの手順 4 が必要です。
   スキルが自動で選びます。
 - **サイズ。** 動画は 480P か 720P です。Mac のキャンバスの上限は 768x1344 ピクセルなので、21:9 の 720P（または同じくらい
   横長のキーフレーム）は、何も実行する前に断ります。
@@ -88,6 +89,17 @@ Apple Silicon の Mac で、ComfyUI から MiniMax-H3 を使います。この�
    - スキルが固定したコミットのエンジンを取得し、スキルのパッチを当て、エンジンのすべてのファイルを確認します。
    - `uv sync --frozen` を実行し、固定したリビジョンでモデルをダウンロードします。
    - エンジンとモデルは `~/h3` に置きます（変えるには `H3MAC_HOME` を設定）。ノードがこのダウンロードを自分で始めることはありません。
+4. スキルの setup がまだ用意しないファイルが 2 つあります：2 ステップの LoRA（約 1.4 GB）と、動画モデルの W8A8 の重み（setup が
+   ダウンロードした重みから、この Mac で変換します）。これがないと、preview は 4 ステップのままで、**H3 Image** のジョブは断られます。
+   setup のあとに 1 回実行します：
+
+   ```sh
+   H="${H3MAC_HOME:-$HOME/h3}"
+   "$H/minimax-h3-mac/.venv/bin/hf" download pdmd2026/pdmd_2NFE_lora lora_model_0.safetensors \
+     --revision 3bc1bf125da77483a5d7819dae6b745b0404dadf --local-dir "$H/models/pdmd/2nfe"
+   "$H/minimax-h3-mac/.venv/bin/python" "$H/minimax-h3-mac/scripts/convert_int8_w8a8.py" \
+     --transformer "$H/models/MiniMax-H3-MLX-Argus-Calibrated-INT8" --out "$H/models/H3-W8A8-hadamard"
+   ```
 
 そのあと H3 Mac Check をもう一度キューに入れてください。すべてのジョブの種類が OK になるはずです。
 
@@ -136,12 +148,13 @@ node inputs ──► output/h3mac/<kind>-<time>-<random>/
 |---|---|---|
 | テキストから動画、864x480、5.17 秒、高速パス | 91.5 秒（標準の 4 ステップコマンド：441.3 秒） | 25.10 秒（標準 148.88 秒） |
 | キーフレーム（I2VA / FL2VA）、768x448、5.17 秒、4 NFE | 392 秒 / 415 秒 | — |
+| キーフレーム、864x480、5.17 秒、4 NFE、手順 4 の重みあり（各 1 回） | 最初のフレーム 244 秒 / 最初と最後 266 秒 | — |
 | セリフ音声、5.1 秒（4 ビットの参照 DiT、ブロック常駐） | 15.45 秒 | 6.1 秒 |
 | リップシンク、480x864、5 秒（W8A8 の参照 DiT） | 276.8 秒 | 53.7-56.7 秒 |
 | 画像、1024x1024 | 27.4 秒 | 6.1 秒 |
 | 画像、2048x2048 | 79.8 秒 | 17.4 秒 |
 
-[キツネの計測](https://github.com/akari-sora/minimax-h3-mac/blob/v0.1.0/docs/fox-benchmark.md)（英語）は、コマンドごとに 3 回、ウォームキャッシュで実行した中央値です。2 ステップの設定は別の動画を生成します。ダッシュは未計測の構成です。
+[キツネの計測](https://github.com/akari-sora/minimax-h3-mac/blob/v0.1.0/docs/fox-benchmark.md)（英語）は、コマンドごとに 3 回、ウォームキャッシュで実行した中央値です。2 ステップの設定は別の動画を生成します。ダッシュは、その Mac の数値がここにないことを示します。
 
 ## 既知の問題
 

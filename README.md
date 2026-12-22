@@ -27,8 +27,9 @@ It includes the fix for the final video frame when the recording ends a fraction
   `output/h3mac/<kind>-<time>-<random>/out/`, next to the job's inputs and `manifest.json`.
 - **The info output.** It is the skill's result for the job as JSON: seed, time, size, any warning, and for video
   `path` (`fast` or `standard`) and the output file.
-- **Fast path.** A clip takes the two-step fast path when it is text to video, 480P, 16:9, 5 s, with the preview
-  profile. The skill picks it on its own.
+- **Fast path.** A clip takes the two-step fast path when it is text to video, 480P, 16:9 or 9:16, 5 s, with the
+  preview profile. It is lossy: the two-step recipe makes another clip than the 4-step preview. It needs step 4 of the
+  install. The skill picks it on its own.
 - **Sizes.** Video is 480P or 720P. The Mac canvas limit is 768x1344 pixels, so 720P at 21:9 (or a keyframe that
   wide) is refused before anything runs.
 - **Voice lines.** The lines are spoken verbatim. The skill adds a short lead-in and cuts it off again, so the first
@@ -90,6 +91,17 @@ before starting it. Setup replaces a mismatched `$H3MAC_HOME/minimax-h3-mac` dir
    - It fetches the engine at the commit the skill pins, applies the skill's patches and checks every engine file.
    - It runs `uv sync --frozen` and downloads the models at pinned revisions.
    - The engine and models go under `~/h3` (set `H3MAC_HOME` to change that). The nodes never start this download themselves.
+4. The skill's setup does not prepare two files yet: the two-step LoRA (about 1.4 GB) and the W8A8 store of the video
+   model, which this Mac converts from weights setup has downloaded. Without them previews keep their 4 steps and
+   **H3 Image** jobs are refused. Run once, after setup:
+
+   ```sh
+   H="${H3MAC_HOME:-$HOME/h3}"
+   "$H/minimax-h3-mac/.venv/bin/hf" download pdmd2026/pdmd_2NFE_lora lora_model_0.safetensors \
+     --revision 3bc1bf125da77483a5d7819dae6b745b0404dadf --local-dir "$H/models/pdmd/2nfe"
+   "$H/minimax-h3-mac/.venv/bin/python" "$H/minimax-h3-mac/scripts/convert_int8_w8a8.py" \
+     --transformer "$H/models/MiniMax-H3-MLX-Argus-Calibrated-INT8" --out "$H/models/H3-W8A8-hadamard"
+   ```
 
 Queue H3 Mac Check again afterwards: every job type should read OK.
 
@@ -138,12 +150,13 @@ the weight loading of a cold start.
 |---|---|---|
 | Text to video, 864x480, 5.17 s, fast path | 91.5 s (the stock 4-step command: 441.3 s) | 25.10 s (stock 148.88 s) |
 | Keyframes (I2VA / FL2VA), 768x448, 5.17 s, 4 NFE | 392 s / 415 s | — |
+| Keyframes, 864x480, 5.17 s, 4 NFE, with the weights of step 4 (one run each) | first frame 244 s / first and last 266 s | — |
 | Voice line, 5.1 s (4-bit reference DiT, blocks resident) | 15.45 s | 6.1 s |
 | Lip-sync, 480x864, 5 s (W8A8 reference DiT) | 276.8 s | 53.7-56.7 s |
 | Image, 1024x1024 | 27.4 s | 6.1 s |
 | Image, 2048x2048 | 79.8 s | 17.4 s |
 
-The [fox timings](https://github.com/akari-sora/minimax-h3-mac/blob/v0.1.0/docs/fox-benchmark.md) are warm-cache medians of three runs per command. The two-step recipe produces a different clip. The dash marks an unmeasured configuration.
+The [fox timings](https://github.com/akari-sora/minimax-h3-mac/blob/v0.1.0/docs/fox-benchmark.md) are warm-cache medians of three runs per command. The two-step recipe produces a different clip. A dash: no figure for that Mac here.
 
 ## Known issue
 

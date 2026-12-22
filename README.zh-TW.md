@@ -25,7 +25,8 @@
   `manifest.json`。
 - **info 輸出**：skill 對這個工作的結果（JSON）：seed、花的時間、尺寸、警告；影片另有 `path`（`fast` 或
   `standard`）和成品檔案。
-- **快速路徑**：文字生成影片、480P、16:9、5 秒、preview profile 時走兩步快速路徑，由 skill 自己判斷。
+- **快速路徑**：文字生成影片、480P、16:9 或 9:16、5 秒、preview profile 時走兩步快速路徑，由 skill 自己判斷。
+  這是有損的：兩步設定的成片和 4 步 preview 不同。需要安裝的第 4 步。
 - **尺寸**：影片是 480P 或 720P。Mac 的畫布上限是 768x1344 像素，所以 720P 的 21:9（或這麼寬的首格）在開始前就會被拒絕。
 - **配音**：台詞一字不改照念。skill 會在前面加一句短的開頭墊詞再切掉，第一個字才不會被吃掉；也依台詞長度決定秒數。
   秒數請留 0：多給的時間會變成含糊音。
@@ -82,6 +83,16 @@ setup 會替換版本不符的 `$H3MAC_HOME/minimax-h3-mac` 目錄（預設為 `
    - 它抓 skill 釘住的那個 commit 的引擎、套上 skill 的補丁，並檢查每個引擎檔案。
    - 它跑 `uv sync --frozen`，再下載釘住版本的模型。
    - 引擎和模型放在 `~/h3`（用 `H3MAC_HOME` 改位置）。節點不會自己開始這個下載。
+4. skill 的 setup 還不會準備兩份檔案：兩步 LoRA（約 1.4 GB），以及影片模型的 W8A8 權重（由這台 Mac 用 setup 下載好的權重轉換）。
+   沒有它們，preview 照舊跑 4 步，**H3 Image** 的工作會被拒絕。setup 做完後執行一次：
+
+   ```sh
+   H="${H3MAC_HOME:-$HOME/h3}"
+   "$H/minimax-h3-mac/.venv/bin/hf" download pdmd2026/pdmd_2NFE_lora lora_model_0.safetensors \
+     --revision 3bc1bf125da77483a5d7819dae6b745b0404dadf --local-dir "$H/models/pdmd/2nfe"
+   "$H/minimax-h3-mac/.venv/bin/python" "$H/minimax-h3-mac/scripts/convert_int8_w8a8.py" \
+     --transformer "$H/models/MiniMax-H3-MLX-Argus-Calibrated-INT8" --out "$H/models/H3-W8A8-hadamard"
+   ```
 
 裝好後再跑一次 H3 Mac Check：每種工作都應該是 OK。
 
@@ -125,12 +136,13 @@ setup 會替換版本不符的 `$H3MAC_HOME/minimax-h3-mac` 目錄（預設為 `
 |---|---|---|
 | 文字生成影片，864x480、5.17 秒，快速路徑 | 91.5 秒（原本的 4 步指令：441.3 秒） | 25.10 秒（原始設定 148.88 秒） |
 | 首尾格（I2VA／FL2VA），768x448、5.17 秒、4 NFE | 392 秒／415 秒 | — |
+| 首尾格，864x480、5.17 秒、4 NFE，有第 4 步的權重（各 1 次） | 第一格 244 秒／頭尾格 266 秒 | — |
 | 配音 5.1 秒（4-bit 參考 DiT，區塊常駐） | 15.45 秒 | 6.1 秒 |
 | 對嘴，480x864、5 秒（W8A8 參考 DiT） | 276.8 秒 | 53.7–56.7 秒 |
 | 生圖 1024x1024 | 27.4 秒 | 6.1 秒 |
 | 生圖 2048x2048 | 79.8 秒 | 17.4 秒 |
 
-[狐狸影片的數據](https://github.com/akari-sora/minimax-h3-mac/blob/v0.1.0/docs/fox-benchmark.md)取自暖快取下每種指令各三次的中位數。兩步設定會生成不同影片。表中的破折號表示尚未測量。
+[狐狸影片的數據](https://github.com/akari-sora/minimax-h3-mac/blob/v0.1.0/docs/fox-benchmark.md)取自暖快取下每種指令各三次的中位數。兩步設定會生成不同影片。破折號表示這裡沒有那台 Mac 的數字。
 
 ## 已知問題
 
