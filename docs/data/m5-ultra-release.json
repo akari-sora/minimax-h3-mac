@@ -1,0 +1,173 @@
+{
+ "schema_version": 1,
+ "date": "2026-12-22",
+ "machine": "Apple M5 Ultra, 256 GB unified memory, 64 GPU cores, macOS 27.2.1",
+ "about": "v0.3.0's preset, v0.2.0's preset and the stock command on the M5 Ultra, profiler off, one session.",
+ "prompt": "examples/int8-turbo-768x448/prompt.txt",
+ "seed": 43,
+ "resolution": "864x480",
+ "frames": 124,
+ "fps": 24,
+ "requested_s": 5,
+ "timing": "Fresh process per clip, wall clock around scripts/generate.py, model loading through MP4 mux, profiler off. Every weight file was in the page cache before every run, so this is not a cold start. One warm-up per command; the presets' own VAE parameter and AdaLN caches were built in it. Every run gave the mp4 and WAV listed (sha256), 864x480, 124 frames at 24 fps with stereo audio.",
+ "order": [
+  "warm-up stock",
+  "warm-up v0.2.0 preset",
+  "warm-up v0.3.0 preset",
+  "warm-up other engine, command 1",
+  "warm-up other engine, command 2",
+  "stock",
+  "v0.2.0 preset",
+  "v0.3.0 preset",
+  "other engine, command 1",
+  "other engine, command 2",
+  "v0.3.0 preset",
+  "other engine, command 2",
+  "other engine, command 1",
+  "v0.2.0 preset",
+  "stock",
+  "other engine, command 2",
+  "v0.2.0 preset",
+  "other engine, command 1",
+  "stock",
+  "v0.3.0 preset"
+ ],
+ "other_work": "Two commands of another engine ran in the same rotation. Nothing else used the GPU lock. About 18 GB of memory was held by processes the session did not identify in most runs. Two earlier sessions that day were a little faster: stock took 115.03 s in one, and an earlier build of the fast path with the same switches 18.04 s in the other. The cause of the difference is not known.",
+ "engine_note": "engine is the public commit with the code of the run. source_digest is the digest of the code that ran: sha256 over every .py file under scripts/ and minimax_h3_mlx/, sorted by path, each as its path, a NUL byte and its content.",
+ "python": "3.12.16",
+ "mlx": "0.32.0",
+ "arms": {
+  "stock": {
+   "name": "stock command: Turbo-v4, 4 video evaluations",
+   "engine": "8cc70bc7a1ea28582aafcb57629c0dc4369938f2",
+   "source_digest": "260ce45be198d50455b9ab6040f7a27fc35ff0cdfc7971911a223c2893988e78",
+   "flags": [
+    "--checkpoint",
+    "models/MiniMax-H3/FL2VA",
+    "--transformer",
+    "models/MiniMax-H3-MLX-Argus-Calibrated-INT8",
+    "--text-encoder",
+    "models/MiniMax-H3-MLX-TextEncoder-4bit",
+    "--turbo-lora",
+    "models/MiniMax-H3-Turbo-v4-step600-EMA-MLX",
+    "--turbo-lora-scale",
+    "1.0",
+    "--steps",
+    "5",
+    "--profile",
+    "quality",
+    "--low-memory",
+    "--stream-blocks",
+    "--stream-block-group-size",
+    "1",
+    "--no-block-cache",
+    "--memory-limit-gb",
+    "16",
+    "--memory-pressure-guard",
+    "--dense-dequant-profile",
+    "off",
+    "--video-vae-dtype",
+    "bfloat16",
+    "--require-muxed-mp4",
+    "--resolution",
+    "864x480",
+    "--duration",
+    "5",
+    "--seed",
+    "43"
+   ],
+   "warmup_s": 116.87,
+   "runs_s": [
+    119.44,
+    118.811,
+    118.861
+   ],
+   "median_s": 118.861,
+   "peak_footprint_bytes": [
+    8658078984,
+    8587889544,
+    8493124512
+   ],
+   "disk_read_bytes": [
+    278528,
+    0,
+    0
+   ],
+   "swap_delta_bytes": [
+    0,
+    0,
+    0
+   ],
+   "mp4_sha256": "5bce8d5f5d0bf9da727831ce2b9014c561293cb4ff05ad89d9a05e6997b453f5",
+   "wav_sha256": "cf516accdf4af7040538b88754a570a774f845c38c82042abe0bcafab46dccf3"
+  },
+  "fast_v020": {
+   "name": "--preset fast-24gb of v0.2.0 (lossy relative to stock)",
+   "engine": "8cc70bc7a1ea28582aafcb57629c0dc4369938f2",
+   "source_digest": "260ce45be198d50455b9ab6040f7a27fc35ff0cdfc7971911a223c2893988e78",
+   "flags": [
+    "--preset",
+    "fast-24gb"
+   ],
+   "warmup_s": 25.522,
+   "runs_s": [
+    23.618,
+    23.634,
+    23.66
+   ],
+   "median_s": 23.634,
+   "peak_footprint_bytes": [
+    10084780960,
+    10085338064,
+    10085993376
+   ],
+   "disk_read_bytes": [
+    0,
+    0,
+    299008
+   ],
+   "swap_delta_bytes": [
+    0,
+    0,
+    0
+   ],
+   "mp4_sha256": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+   "wav_sha256": "ebb23a3c1f65fa74569972e3284be3a5062542d63a51e03b318a75aeff93a152"
+  },
+  "fast_v030": {
+   "name": "--preset fast-24gb of v0.3.0 (lossy relative to stock)",
+   "engine": "251a029d941c6dfc441654f0efa769f7c54e12d5",
+   "source_digest": "8aae1e7d39777a5e47d8e75ad28ef70190352ba1b2742949474f426504f4ac0c",
+   "flags": [
+    "--preset",
+    "fast-24gb"
+   ],
+   "warmup_s": 20.328,
+   "runs_s": [
+    18.185,
+    18.231,
+    18.191
+   ],
+   "median_s": 18.191,
+   "peak_footprint_bytes": [
+    9323891544,
+    9346730864,
+    9321925464
+   ],
+   "disk_read_bytes": [
+    0,
+    278528,
+    0
+   ],
+   "swap_delta_bytes": [
+    0,
+    0,
+    0
+   ],
+   "mp4_sha256": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+   "wav_sha256": "ebb23a3c1f65fa74569972e3284be3a5062542d63a51e03b318a75aeff93a152"
+  }
+ },
+ "stock_over_fast_v030": 6.53,
+ "fast_v020_over_fast_v030": 1.3
+}

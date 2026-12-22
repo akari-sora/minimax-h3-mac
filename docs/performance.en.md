@@ -4,7 +4,7 @@
 
 Dates on this page are Taipei time (UTC+8).
 
-**Latest, v0.3.0 with the profiler off:** 85.2 s on a 24 GB M6 (stock 427.8 s) and 18.2 s on a 256 GB M5 Ultra (stock 118.9 s): [every run](fox-benchmark.md).
+**Latest, v0.3.0 with the profiler off (lossy relative to stock):** 85.2 s on a 24 GB M6 (stock 427.8 s) and 18.2 s on a 256 GB M5 Ultra (stock 118.9 s): [every run](fox-benchmark.md).
 The video times on the rest of this page are from v0.2.0 and earlier, with the profiler on.
 
 On an Apple M6 Mac mini with 24 GB, the fast path with the full fast settings makes an 864x480, 5-second clip with stereo

@@ -6,8 +6,8 @@ Dates on this page are Taipei time (UTC+8).
 
 Commands on this page run from the repository root.
 
-**Apple M5 Ultra · 256 GB** ran the same fox prompt in **25.10 s** with the fast path and 148.88 s with stock Turbo-v4 (5.93×).
-[Both Macs, commands and raw times](fox-benchmark.md) · Warm caches, three runs per arm. The two recipes produce different clips.
+**Apple M5 Ultra · 256 GB** ran the same fox prompt in **25.10 s** with the fast path and 148.88 s with stock Turbo-v4 (5.93×; v0.2.0, profiler on).
+[Both Macs, commands and raw times, and v0.3.0 with the profiler off](fox-benchmark.md) · Warm caches, three runs per arm. The two recipes produce different clips.
 
 ## New: 4.8x faster on a 24 GB Apple M6 (fast path, opt-in)
 

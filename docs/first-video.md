@@ -7,7 +7,7 @@ Commands on this page run from the repository root.
 After [installation](install.md), run the command below to make the AI-generated fox clip with MiniMax H3.
 It writes 864×480 video with 5.17 s of stereo audio to `out/fox-fast.mp4` (seed 43). Keep the AI label when sharing.
 
-The [published benchmark](fox-benchmark.md) has warm medians of 85.2 s on the 24 GB M6 and 18.2 s on the 256 GB
+The [published benchmark](fox-benchmark.md) has medians, after a warm-up, of 85.2 s on the 24 GB M6 and 18.2 s on the 256 GB
 M5 Ultra (v0.3.0). Your first run takes longer: it builds two caches.
 
 [The example folder](../examples/m6-24gb-fox-fast/) holds this clip, the stock clip of the same seed and their checksums.
@@ -59,7 +59,7 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
   --video-vae-one-pass-kernels`, with the same output. On an M6 it also passes three for the video decoder,
   `--video-vae-one-pass-kernels --video-vae-gemm-tile qkv:256/64/8/2,out:128/64/8/4,w1:256/64/8/2,w2:128/64/4/2
   --video-vae-gpu-post`: about 1% faster (84.57 -> 83.72 s on the 24 GB M6, n=3), same output files. `--print-argv`
-  says what was added. The published timings were measured without these switches. To match those sessions, add
+  says what was added. The v0.2.0 timings were measured without these switches. To match those sessions, add
   `--sdpa-serial-heads-min-rows 0 --no-video-vae-no-block-eval --no-w8a8-fused-residual --no-w8a8-fused-swiglu-quant
   --no-w8a8-fused-adaln-quant --no-audio-fast-activation --no-stream-mux` to the preset (on an M5 Ultra also
   `--sdpa-serial-heads 1 --no-video-vae-gpu-post --video-vae-batch-tiles 1 --no-video-vae-one-pass-kernels`, on an M6 also
@@ -71,7 +71,7 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
   the M5 Ultra and the M6. On another Mac, try `--preset fast-24gb --sdpa-serial-heads 0` yourself and compare the
   time: the MP4 and WAV stay the same either way. Your own flag always wins over the preset's, `--sdpa-serial-heads 1`
   included.
-- To match the published fast settings, add `--forward-profile-json out/fox-fast.profile.json` to the expanded
+- To match the settings of the v0.2.0 timings, add `--forward-profile-json out/fox-fast.profile.json` to the expanded
   command. For the original M6 session only, also remove `--w8a8-fc2-split-k 2`. The M5 Ultra session included it.
   A later M6 check found identical MP4 and WAV files with that flag and no gain beyond run-to-run variation.
 - The command is the [preset](optimizations.md#preset), which groups the flags by layer, plus

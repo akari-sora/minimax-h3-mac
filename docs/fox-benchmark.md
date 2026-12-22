@@ -17,28 +17,31 @@ How long does one local text-to-video request take, including stereo audio? Both
 
 Medians of three runs per command, interleaved in one session per Mac on 2026-12-22, after one warm-up each. Fresh
 process per clip; the clock runs from model loading through MP4 mux. The preset is `--preset fast-24gb`, and v0.3.0's
-gives the same MP4 and WAV as v0.2.0's, byte for byte. It makes **a different clip** from the stock command.
+gives the same MP4 and WAV as v0.2.0's, byte for byte. It is lossy relative to stock: it makes **a different clip**
+from the stock command.
 
 | Machine | Command | Runs (s) | Peak footprint (GB) |
 |---|---|---|---|
 | M6 ([data](data/m6-release.json)) | stock | 431.81, 427.84, 427.80 | 8.40, 8.19, 7.98 |
 | M6 | v0.3.0 preset | 85.00, 85.20, 85.31 | 9.32, 9.33, 9.33 |
-| M5 Ultra | stock | 119.44, 118.81, 118.86 | 8.66, 8.59, 8.49 |
+| M5 Ultra ([data](data/m5-ultra-release.json)) | stock | 119.44, 118.81, 118.86 | 8.66, 8.59, 8.49 |
 | M5 Ultra | v0.2.0 preset | 23.62, 23.63, 23.66 | 10.08, 10.09, 10.09 |
 | M5 Ultra | v0.3.0 preset | 18.19, 18.23, 18.19 | 9.32, 9.35, 9.32 |
 
-- **M6**, macOS 27.3, MLX 0.32.0. The weights do not fit in 24 GB: every stock run read 132.5 GB from disk and every
-  preset run 81.8 GB. Light work of another project, without the GPU, ran on the same Mac from the first timed stock
+- **M6**, macOS 27.3, MLX 0.32.0. The weights do not fit in 24 GB: every timed stock run read 132.5 GB from disk and
+  every timed preset run 81.8 GB. Light work of another project, without the GPU, ran on the same Mac from the first timed stock
   run on; the stock warm-up before it took 428.9 s.
 - **M5 Ultra**, macOS 27.2.1, MLX 0.32.0. Every weight file was in memory before each run, so this is not a cold start.
-  The ratio depends a little on the session: with the times of an earlier session that day (stock 115.03 s, a build of
-  the fast path with the same switches 18.04 s) it is 6.4×.
+  Two commands of another engine ran in the same rotation, and processes the session did not identify held about
+  18 GB of memory in most runs. The ratio depends a little on the session: with the times of two earlier sessions that day (stock
+  115.03 s in one, an earlier build of the fast path with the same switches 18.04 s in the other) it is 6.4×.
 - **Code:** stock and the v0.2.0 preset ran v0.2.0 (`8cc70bc7a1`); the v0.3.0 preset ran commit `251a029d94`, which the
   v0.3.0 tag changes in one line, the version number.
 
 ## v0.2.0, profiler on
 
-These are the first published times. The profiler was on in both commands, so do not compare them with the tables above.
+The times published with v0.2.0; the M6 row first appeared with v0.1.0. The profiler was on in both commands, so do not
+compare them with the tables above.
 
 | Machine | Stock Turbo-v4, 4 video evaluations | Fast pDMD, 2 video evaluations | Stock time / fast time |
 |---|---:|---:|---:|
@@ -76,6 +79,8 @@ whole recipe. It does not isolate the kernels or establish equivalent quality.
   The M6 follow-up found no timing gain beyond run-to-run variation for that flag on video.
 
 ## Reproduce the M5 Ultra commands
+
+This section repeats the v0.2.0 session, with the profiler on.
 
 Review the [model licence](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE) first.
 Follow the [fast-path quickstart](install.md) through the one-time store builds.

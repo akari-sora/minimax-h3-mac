@@ -20,7 +20,7 @@
   "stock",
   "fast"
  ],
- "other_work": "Light work of another project (adb, short Python parsing; no GPU) ran on the same Mac from the first timed stock run on. Stock took 428.9 s in its warm-up before that work began and 427.8 s in two runs during it.",
+ "other_work": "Light work of another project (adb, short Python parsing; no GPU) ran on the same Mac from the first timed stock run on. Stock took 428.9 s in its warm-up before that work began, 431.8 s in the run it started in and 427.8 s in the two after that.",
  "engine_note": "engine is the public commit with the code of the run. source_digest is the digest of the code that ran: sha256 over every .py file under scripts/ and minimax_h3_mlx/, sorted by path, each as its path, a NUL byte and its content.",
  "mlx": "0.32.0",
  "arms": {

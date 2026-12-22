@@ -7,7 +7,7 @@
 [インストール](install.ja.md)のあと、下のコマンドで MiniMax H3 による AI 生成のキツネの動画を作ります。
 864×480 の映像と 5.17 秒のステレオ音声を `out/fox-fast.mp4` に書き出します（seed 43）。共有するときは AI 生成の表示を残してください。
 
-[公開したベンチマーク](fox-benchmark.md)（英語）のウォーム状態の中央値は、24 GB の M6 で 85.2 秒、256 GB の M5 Ultra で
+[公開したベンチマーク](fox-benchmark.md)（英語）の中央値（ウォームアップ後）は、24 GB の M6 で 85.2 秒、256 GB の M5 Ultra で
 18.2 秒です（v0.3.0）。最初の実行では 2 つのキャッシュを作るため、もう少し時間がかかります。
 
 [サンプルフォルダー](../examples/m6-24gb-fox-fast/)には、この動画と、同じ seed の標準の動画、それぞれのチェックサムがあります。
@@ -60,7 +60,7 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
   `--video-vae-one-pass-kernels --video-vae-gemm-tile qkv:256/64/8/2,out:128/64/8/4,w1:256/64/8/2,w2:128/64/4/2
   --video-vae-gpu-post` を付けます。時間は約 1 % 短くなり（24 GB の M6 で 84.57 秒から 83.72 秒、n=3）、
   出力ファイルは同じです。
-  付いたフラグは `--print-argv` で確認できます。公開した時間は、これらのスイッチなしで計測しました。そのときの設定に合わせるには、プリセットに
+  付いたフラグは `--print-argv` で確認できます。v0.2.0 の時間は、これらのスイッチなしで計測しました。そのときの設定に合わせるには、プリセットに
   `--sdpa-serial-heads-min-rows 0 --no-video-vae-no-block-eval --no-w8a8-fused-residual --no-w8a8-fused-swiglu-quant
   --no-w8a8-fused-adaln-quant --no-audio-fast-activation --no-stream-mux` を加えます（M5 Ultra ではさらに
   `--sdpa-serial-heads 1 --no-video-vae-gpu-post --video-vae-batch-tiles 1 --no-video-vae-one-pass-kernels`、M6 ではさらに
@@ -71,7 +71,7 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
 - チップ専用のフラグは、そのチップで計測したものだけを付けます。今あるのは M5 Ultra 用と M6 用だけです。ほかの Mac では、
   `--preset fast-24gb --sdpa-serial-heads 0` を試して時間を比べてください。どちらでも MP4 と WAV は同じです。
   自分で付けたフラグは、`--sdpa-serial-heads 1` も含めて、常にプリセットより優先されます。
-- 公開した高速設定に合わせるには、展開したコマンドに `--forward-profile-json out/fox-fast.profile.json` を加えます。
+- v0.2.0 の計測設定に合わせるには、展開したコマンドに `--forward-profile-json out/fox-fast.profile.json` を加えます。
   最初の M6 のセッションだけは、`--w8a8-fc2-split-k 2` も外します。M5 Ultra のセッションには含まれていました。
   その後の M6 での確認では、このフラグがあっても MP4 と WAV は同一で、実行ごとのばらつきを超える改善はありませんでした。
 - このコマンドは[プリセット](optimizations.md#preset)（英語、フラグを層ごとにまとめています）に、

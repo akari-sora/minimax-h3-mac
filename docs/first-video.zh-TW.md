@@ -7,7 +7,7 @@
 完成[安裝](install.zh-TW.md)後，用下方指令就能生成首頁的狐狸影片。檔案會存到 `out/fox-fast.mp4`，使用 seed 43，
 畫面為 864×480，含 5.17 秒立體聲。分享時請標明影片由 MiniMax H3 以 AI 生成。
 
-[公開測速](fox-benchmark.md)（英文）在暖快取下的中位數，24 GB M6 是 85.2 秒，256 GB M5 Ultra 是 18.2 秒（v0.3.0）。
+[公開測速](fox-benchmark.md)（英文）先暖機一次之後的中位數：24 GB M6 是 85.2 秒，256 GB M5 Ultra 是 18.2 秒（v0.3.0）。
 第一次執行會比較久，因為要建立兩個快取。
 
 [範例資料夾](../examples/m6-24gb-fox-fast/)（英文）裡有這段影片、同一 seed 的原始設定影片，以及它們的雜湊。
@@ -58,7 +58,7 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
   --video-vae-batch-tiles 4 --video-vae-one-pass-kernels`，輸出相同。在 M6 上則會加上影片解碼器的三個開關
   `--video-vae-one-pass-kernels --video-vae-gemm-tile qkv:256/64/8/2,out:128/64/8/4,w1:256/64/8/2,w2:128/64/4/2
   --video-vae-gpu-post`：約快 1%（24GB 的 M6，84.57 -> 83.72 s，n=3），輸出檔案相同。`--print-argv` 會註明加了哪些。
-  公開測速沒有這些開關。
+  v0.2.0 的測速沒有這些開關。
   重現那些場次時，在預設組合後加上 `--sdpa-serial-heads-min-rows 0 --no-video-vae-no-block-eval
   --no-w8a8-fused-residual --no-w8a8-fused-swiglu-quant --no-w8a8-fused-adaln-quant --no-audio-fast-activation
   --no-stream-mux`（M5 Ultra 再加 `--sdpa-serial-heads 1 --no-video-vae-gpu-post
@@ -68,7 +68,7 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
 - 只有我們量測過的晶片才會加上專屬參數，目前只有 M5 Ultra 和 M6 有。在其他 Mac 上，可以自己試
   `--preset fast-24gb --sdpa-serial-heads 0` 並比較耗時，兩種設定的 MP4 與 WAV 都相同。你自己加的參數一律優先於預設
   組合，包括 `--sdpa-serial-heads 1`。
-- 要重現公開測速，請在展開的指令加上 `--forward-profile-json out/fox-fast.profile.json`。M6 當時還少了
+- 要重現 v0.2.0 的測速，請在展開的指令加上 `--forward-profile-json out/fox-fast.profile.json`。M6 當時還少了
   `--w8a8-fc2-split-k 2`，重現該場次時要移除。M5 Ultra 保留這項參數。M6 補測時，兩種設定的 MP4 與 WAV
   完全相同，耗時差在逐次波動範圍內。
 - 這條指令就是[預設組合](optimizations.zh-TW.md#預設組合)（那裡依層分組列出參數），再加上 `--dit-cache-mb 6144`、以

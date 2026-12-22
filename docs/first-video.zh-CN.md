@@ -7,7 +7,7 @@
 完成[安装](install.zh-CN.md)后，用下方命令就能生成首页的狐狸视频。文件会保存到 `out/fox-fast.mp4`，使用种子 43，
 画面为 864×480，含 5.17 秒立体声。分享时请标明视频由 MiniMax H3 以 AI 生成。
 
-[公开测速](fox-benchmark.md)（英文）在缓存预热后的中位数，24 GB M6 是 85.2 秒，256 GB M5 Ultra 是 18.2 秒（v0.3.0）。
+[公开测速](fox-benchmark.md)（英文）先预热一次之后的中位数：24 GB M6 为 85.2 秒，256 GB M5 Ultra 为 18.2 秒（v0.3.0）。
 第一次运行会比较久，因为要建立两个缓存。
 
 [示例文件夹](../examples/m6-24gb-fox-fast/)（英文）里有这段视频、同一种子的原版视频，以及它们的哈希。
@@ -58,7 +58,7 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
   --video-vae-batch-tiles 4 --video-vae-one-pass-kernels`，输出相同。在 M6 上则会加上视频解码器的三个开关
   `--video-vae-one-pass-kernels --video-vae-gemm-tile qkv:256/64/8/2,out:128/64/8/4,w1:256/64/8/2,w2:128/64/4/2
   --video-vae-gpu-post`：约快 1%（24GB 的 M6，84.57 -> 83.72 s，n=3），输出文件相同。`--print-argv` 会注明加了哪些。
-  公开测速没有这些开关。
+  v0.2.0 的测速没有这些开关。
   复现那些场次时，在预设后加上 `--sdpa-serial-heads-min-rows 0 --no-video-vae-no-block-eval
   --no-w8a8-fused-residual --no-w8a8-fused-swiglu-quant --no-w8a8-fused-adaln-quant --no-audio-fast-activation
   --no-stream-mux`（M5 Ultra 再加 `--sdpa-serial-heads 1 --no-video-vae-gpu-post
@@ -68,7 +68,7 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
 - 只有我们测过的芯片才会加上专属参数，目前只有 M5 Ultra 和 M6 有。在其他 Mac 上，可以自己试
   `--preset fast-24gb --sdpa-serial-heads 0` 并比较耗时，两种设置的 MP4 和 WAV 都相同。你自己加的参数总是优先于预设，
   包括 `--sdpa-serial-heads 1`。
-- 要复现公开测速，请在展开的命令中加入 `--forward-profile-json out/fox-fast.profile.json`。M6 测速时还没有
+- 要复现 v0.2.0 的测速，请在展开的命令中加入 `--forward-profile-json out/fox-fast.profile.json`。M6 测速时还没有
   `--w8a8-fc2-split-k 2`，复现该次测试时要移除。M5 Ultra 保留这项参数。M6 补测时，两种设置的 MP4 与 WAV
   完全相同，耗时差在逐次波动范围内。
 - 这条命令就是[预设](optimizations.zh-CN.md#预设)（那里按层分组列出参数），再加上 `--dit-cache-mb 6144`、用
