@@ -132,12 +132,12 @@ when it is set.
 
 ## Speed
 
-Engine time per job, as stated in the README of the pinned engine commit. A node run adds the skill's own work and
-the weight loading of a cold start.
+Engine time per job. The first row is engine v0.3.0 with the profiler off; the others are from the engine's and the
+skill's own guides. A node run adds the skill's own work and the weight loading of a cold start.
 
-| Job | Apple M6, 24 GB | Apple M5 Ultra |
+| Job | Apple M6, 24 GB | Apple M5 Ultra, 256 GB |
 |---|---|---|
-| Text to video, 864x480, 5.17 s, fast path | 91.5 s (the stock 4-step command: 441.3 s) | 25.10 s (stock 148.88 s) |
+| Text to video, 864x480, 5.17 s, fast path | 85.2 s (the stock 4-step command: 427.8 s) | 18.2 s (stock 118.9 s) |
 | Keyframes (I2VA / FL2VA), 768x448, 5.17 s, 4 NFE | 392 s / 415 s | — |
 | Keyframes, 864x480, 5.17 s, 4 NFE, with the fast path's weights (one run each) | first frame 244 s / first and last 266 s | — |
 | Voice line, 5.1 s (4-bit reference DiT, blocks resident) | 15.45 s | 6.1 s |
@@ -145,7 +145,7 @@ the weight loading of a cold start.
 | Image, 1024x1024 | 27.4 s | 6.1 s |
 | Image, 2048x2048 | 79.8 s | 17.4 s |
 
-The [fox timings](https://github.com/akari-sora/minimax-h3-mac/blob/v0.1.0/docs/fox-benchmark.md) are warm-cache medians of three runs per command. The two-step recipe produces a different clip. A dash: no figure for that Mac here.
+The [fox timings](https://github.com/akari-sora/minimax-h3-mac/blob/mac-m6/docs/fox-benchmark.md) are warm-cache medians of three runs per command. The two-step recipe produces a different clip. A dash: no figure for that Mac here.
 
 ## Known issue
 
