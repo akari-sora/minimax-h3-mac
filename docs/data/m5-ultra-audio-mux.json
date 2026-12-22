@@ -1,0 +1,198 @@
+{
+ "schema_version": 1,
+ "date": "2026-12-22",
+ "machine": "Apple M5 Ultra, 256 GB unified memory, 64 GPU cores, macOS 27.2.1",
+ "prompt": "examples/int8-turbo-768x448/prompt.txt",
+ "seed": 43,
+ "resolution": "864x480",
+ "frames": 124,
+ "fps": 24,
+ "requested_s": 5,
+ "timing": "Fresh process per clip, wall clock around scripts/generate.py, model loading through MP4 mux, profiler off in every timed arm, each engine with its own warm caches. One warm-up per arm, then rounds in rotating order; decoded audio identical in every run.",
+ "engine_note": "engine is the public commit with the code of the run, unless the session says otherwise. source_digest is the digest of the code that ran: sha256 over every .py file under scripts/ and minimax_h3_mlx/, sorted by path, each as its path, a NUL byte and its content.",
+ "sessions": {
+  "arm_f": {
+   "about": "--audio-fast-activation and --stream-mux added to arm F's flags (no exact switches). Run on an earlier build, so source_digest is not that of the listed commit. That commit also has the exact switches (off in both arms), new preset flags (both arms gave their flags one by one, without --preset), --no- forms and a changed comment line.",
+   "order": [
+    "wA",
+    "wB",
+    "1A",
+    "1B",
+    "2A",
+    "2B",
+    "3A",
+    "3B"
+   ],
+   "arms": {
+    "A": {
+     "name": "arm F's flags",
+     "engine": "f2d13f3364b5578d0e96f05be325f46913881fd7",
+     "source_digest": "65a72f041c8b702798d603a295dcb20b98a970f69cb080d720982d5737d30861",
+     "flags": [],
+     "warmup_s": 26.26,
+     "runs_s": [
+      24.06,
+      23.81,
+      23.95
+     ],
+     "median_s": 23.95,
+     "peak_footprint_bytes": [
+      10084141960,
+      10085157912,
+      10084354976
+     ],
+     "swap_delta_bytes": [
+      0,
+      0,
+      0
+     ],
+     "mp4_sha256": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+     "wav_sha256": "ebb23a3c1f65fa74569972e3284be3a5062542d63a51e03b318a75aeff93a152"
+    },
+    "B": {
+     "name": "A + --audio-fast-activation --stream-mux",
+     "engine": "f2d13f3364b5578d0e96f05be325f46913881fd7",
+     "source_digest": "65a72f041c8b702798d603a295dcb20b98a970f69cb080d720982d5737d30861",
+     "flags": [
+      "--audio-fast-activation",
+      "--stream-mux"
+     ],
+     "warmup_s": 21.79,
+     "runs_s": [
+      21.79,
+      21.8,
+      21.76
+     ],
+     "median_s": 21.79,
+     "peak_footprint_bytes": [
+      10086222704,
+      10083879984,
+      10085157840
+     ],
+     "swap_delta_bytes": [
+      0,
+      0,
+      0
+     ],
+     "mp4_sha256": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+     "wav_sha256": "ebb23a3c1f65fa74569972e3284be3a5062542d63a51e03b318a75aeff93a152"
+    }
+   },
+   "profiled_stage_seconds": {
+    "about": "one extra run per arm with --forward-profile-json; sum of each stage's events",
+    "A": {
+     "media.save_mp4_mux": 0.748,
+     "pipeline.audio_vae_decode": 1.267,
+     "pipeline.video_vae_decode": 5.935
+    },
+    "B": {
+     "media.save_mp4_mux": 0.101,
+     "pipeline.audio_vae_decode": 0.223,
+     "pipeline.video_vae_decode": 5.569
+    }
+   }
+  },
+  "preset": {
+   "about": "--preset fast-24gb, which on this chip also passes --sdpa-serial-heads 0. Round 1 is left out: another program was loading a large model on the machine during it. Rounds 2 to 4 are listed. RC and RCT ran on the listed commit's code except for one comment line, so their source_digest differs from that commit's.",
+   "order": [
+    "wP",
+    "wRC",
+    "wRCT",
+    "2RCT",
+    "2P",
+    "2RC",
+    "3RC",
+    "3RCT",
+    "3P",
+    "4P",
+    "4RCT",
+    "4RC"
+   ],
+   "arms": {
+    "P": {
+     "name": "published fast command (arm F of m5-ultra-fox.json)",
+     "engine": "8cc70bc7a1ea28582aafcb57629c0dc4369938f2",
+     "source_digest": "260ce45be198d50455b9ab6040f7a27fc35ff0cdfc7971911a223c2893988e78",
+     "flags": [],
+     "warmup_s": 33.05,
+     "runs_s": [
+      23.48,
+      23.28,
+      23.16
+     ],
+     "median_s": 23.28,
+     "peak_footprint_bytes": [
+      10084174776,
+      10084748360,
+      10086239184
+     ],
+     "swap_delta_bytes": [
+      0,
+      0,
+      0
+     ],
+     "mp4_sha256": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+     "wav_sha256": "ebb23a3c1f65fa74569972e3284be3a5062542d63a51e03b318a75aeff93a152"
+    },
+    "RC": {
+     "name": "--preset fast-24gb with the five exact switches and --sdpa-serial-heads 0",
+     "engine": "f2d13f3364b5578d0e96f05be325f46913881fd7",
+     "source_digest": "0f4d450be30cc424d9490ae24312b78ce33ab51d38e0a3b95fdf5ad40867394c",
+     "flags": [
+      "--preset",
+      "fast-24gb"
+     ],
+     "warmup_s": 29.02,
+     "runs_s": [
+      20.36,
+      20.29,
+      20.24
+     ],
+     "median_s": 20.29,
+     "peak_footprint_bytes": [
+      9370323776,
+      9370651360,
+      9370733328
+     ],
+     "swap_delta_bytes": [
+      0,
+      0,
+      0
+     ],
+     "mp4_sha256": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+     "wav_sha256": "ebb23a3c1f65fa74569972e3284be3a5062542d63a51e03b318a75aeff93a152"
+    },
+    "RCT": {
+     "name": "RC + --audio-fast-activation --stream-mux",
+     "engine": "f2d13f3364b5578d0e96f05be325f46913881fd7",
+     "source_digest": "0f4d450be30cc424d9490ae24312b78ce33ab51d38e0a3b95fdf5ad40867394c",
+     "flags": [
+      "--preset",
+      "fast-24gb",
+      "--audio-fast-activation",
+      "--stream-mux"
+     ],
+     "warmup_s": 23.39,
+     "runs_s": [
+      18.5,
+      18.49,
+      18.39
+     ],
+     "median_s": 18.49,
+     "peak_footprint_bytes": [
+      9392868184,
+      9394080576,
+      9369520960
+     ],
+     "swap_delta_bytes": [
+      0,
+      0,
+      0
+     ],
+     "mp4_sha256": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+     "wav_sha256": "ebb23a3c1f65fa74569972e3284be3a5062542d63a51e03b318a75aeff93a152"
+    }
+   }
+  }
+ }
+}

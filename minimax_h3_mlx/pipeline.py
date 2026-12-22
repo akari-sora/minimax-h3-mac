@@ -1749,16 +1749,19 @@ class MiniMaxH3Pipeline:
                     video_sink.abort()
                     video_sink.started = False
                     print(f"  stream mux unavailable ({exc}); decoding the whole clip first", flush=True)
-                if warm is not None:
-                    warm.join()
-                self._finish_video_vae_prewarm()
-                self.video_vae = profiled_call(
-                    "load.video_vae_low_memory",
-                    "load_overhead",
-                    lambda: _load_decode_video_vae(self._checkpoint_root, self._video_vae_dtype, self._video_vae_decoder_path),
-                    eval_output=False,
-                )
+                # from here on ffmpeg may be running: any failure, the VAE load included, stops it
                 try:
+                    if warm is not None:
+                        warm.join()
+                    self._finish_video_vae_prewarm()
+                    self.video_vae = profiled_call(
+                        "load.video_vae_low_memory",
+                        "load_overhead",
+                        lambda: _load_decode_video_vae(
+                            self._checkpoint_root, self._video_vae_dtype, self._video_vae_decoder_path
+                        ),
+                        eval_output=False,
+                    )
                     video = profiled_call(
                         "pipeline.video_vae_decode",
                         "vae_decode",

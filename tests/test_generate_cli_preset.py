@@ -11,6 +11,7 @@ weights or generates.
 """
 from __future__ import annotations
 
+import argparse
 import contextlib
 import io
 import json
@@ -35,7 +36,7 @@ FOX = json.loads((ROOT / "docs" / "data" / "m5-ultra-fox.json").read_text())
 F_FLAGS: list[str] = FOX["arms"]["F"]["flags"]
 # the exact switches the preset adds to arm F on every chip, and the M5 Ultra's own
 EXACT = ["--sdpa-serial-heads-min-rows", "8000", "--video-vae-no-block-eval", "--w8a8-fused-residual",
-         "--w8a8-fused-swiglu-quant", "--w8a8-fused-adaln-quant"]
+         "--w8a8-fused-swiglu-quant", "--w8a8-fused-adaln-quant", "--audio-fast-activation", "--stream-mux"]
 ULTRA = ["--sdpa-serial-heads", "0"]
 P = "A fox runs through a forest."
 PROJECT_VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
@@ -114,20 +115,30 @@ def test_without_preset_errors_match_golden():
         assert parse_error(case["argv"], case["env"]) == case["message"], name
 
 
-def _resolve_option(token: str, table: dict[str, str]) -> str | None:
-    """argparse's rule for a long token: an exact option, else the unique option it is a prefix of."""
+def _resolve_option(token: str, table: dict) -> str | None:
+    """argparse's rule for a long token: the option it names exactly, else the unique option it is a prefix of."""
 
     if token in table:
-        return table[token]
+        return token
     matches = [option for option in table if option.startswith("--") and option.startswith(token)]
-    return table[matches[0]] if len(matches) == 1 else None
+    return matches[0] if len(matches) == 1 else None
+
+
+def _sets(action: argparse.Action, option: str):
+    """What ``option`` sets when given: an on/off flag's value, or "value" for an option that takes one."""
+
+    if isinstance(action, argparse.BooleanOptionalAction):
+        return not option.startswith("--no-")
+    return action.const if action.nargs == 0 else "value"
 
 
 def test_every_old_option_and_abbreviation_still_resolves_the_same():
-    old = GOLDEN["options"]
-    new = {option: action.dest for action in g.build_parser()._actions for option in action.option_strings}
+    """Same destination and same on/off value for every old option and every prefix argparse accepted."""
+
+    old, old_values = GOLDEN["options"], GOLDEN["option_values"]
+    actions = {option: action for action in g.build_parser()._actions for option in action.option_strings}
     for option, dest in old.items():
-        assert new.get(option) == dest, option
+        assert actions[option].dest == dest and _sets(actions[option], option) == old_values[option], option
     checked = 0
     for option in old:
         if not option.startswith("--"):
@@ -136,7 +147,9 @@ def test_every_old_option_and_abbreviation_still_resolves_the_same():
             prefix = option[:end]
             before = _resolve_option(prefix, old)
             if before is not None:
-                assert _resolve_option(prefix, new) == before, prefix
+                now = _resolve_option(prefix, actions)
+                assert now is not None, prefix
+                assert (actions[now].dest, _sets(actions[now], now)) == (old[before], old_values[before]), prefix
                 checked += 1
     assert checked > 500, checked
 
@@ -171,7 +184,7 @@ def test_m5_ultra_adds_one_sdpa_call_and_your_flag_wins(monkeypatch):
     monkeypatch.setattr(cli_presets, "host_chip", lambda: "Apple M5 Ultra")
     args, resolved = resolve([P, "--preset", "fast-24gb"])
     assert resolved.argv == F_FLAGS + EXACT + ULTRA + [P]
-    assert (resolved.chip, resolved.chip_flags) == ("Apple M5 Ultra", ULTRA)
+    assert (resolved.chip, resolved.chip_flags) == ("Apple M5 Ultra", [("--sdpa-serial-heads", "0")])
     assert args.sdpa_serial_heads == 0
     args, resolved = resolve([P, "--preset", "fast-24gb", "--sdpa-serial-heads", "1"])
     assert args.sdpa_serial_heads == 1 and resolved.argv.count("--sdpa-serial-heads") == 1
@@ -179,6 +192,8 @@ def test_m5_ultra_adds_one_sdpa_call_and_your_flag_wins(monkeypatch):
     with tempfile.TemporaryDirectory() as tmp:
         code, _, err = run_main([P, "--preset", "fast-24gb", "--print-argv"], Path(tmp))
         assert code == 0 and "Apple M5 Ultra: the preset adds --sdpa-serial-heads 0 (same output)" in err
+        code, out, _ = run_main([P, "--preset", "fast-24gb", "--print-argv-json"], Path(tmp))
+        assert code == 0 and json.loads(out)["chip_flags"] == [["--sdpa-serial-heads", "0"]]
 
 
 @pytest.mark.parametrize("chip,extra", [("Apple M6", []), ("Apple M5 Ultra", ["--sdpa-serial-heads", "1"])])
@@ -192,7 +207,7 @@ def test_the_off_forms_give_arm_f_back(monkeypatch, chip, extra):
     for key in ("preset", "models_dir"):
         got.pop(key), arm_f.pop(key)
     assert got == arm_f
-    assert resolved.chip_flags == [] and len(resolved.replaced) == 5 + (1 if extra else 0)
+    assert resolved.chip_flags == [] and len(resolved.replaced) == 7 + (1 if extra else 0)
     for text in ("--sdpa-serial-heads-min-rows 0", "--no- form", "--sdpa-serial-heads 1"):
         assert text in cli_presets.PRESET_HELP, text
 
@@ -201,12 +216,39 @@ def test_the_off_forms_give_arm_f_back(monkeypatch, chip, extra):
                                   "--w8a8-fused-adaln-quant", "--audio-fast-activation", "--stream-mux"])
 def test_every_new_on_off_switch_has_an_off_form_that_print_argv_shows(flag):
     dest = flag[2:].replace("-", "_")
-    on = g.parse_args([P, "-c", "ck", flag], env={})
-    off = g.parse_args([P, "-c", "ck", flag, "--no-" + flag[2:]], env={})
+    needs = ["--w8a8-fused-residual"] if flag == "--w8a8-fused-swiglu-quant" else []
+    on = g.parse_args([P, "-c", "ck", *needs, flag], env={})
+    off = g.parse_args([P, "-c", "ck", *needs, flag, "--no-" + flag[2:]], env={})
     assert getattr(on, dest) is True and getattr(off, dest) is False
     args, resolved = resolve([P, "--preset", "fast-24gb", "--no-" + flag[2:]])
     assert getattr(args, dest) is False and "--no-" + flag[2:] in resolved.argv
     assert flag not in resolved.argv
+
+
+@pytest.mark.parametrize("token,full", [
+    ("--no-a", "--no-audio-fast-activation"), ("--no-audio", "--no-audio-fast-activation"),
+    ("--no-v", "--no-video-vae-no-block-eval"), ("--no-video", "--no-video-vae-no-block-eval"),
+])
+@pytest.mark.parametrize("preset", [[], ["--preset", "fast-24gb"]])
+def test_no_audio_and_no_video_stay_unrecognized(token, full, preset):
+    """They were errors before the --no- forms existed; they must not quietly turn a switch off now."""
+
+    message = parse_error([P, "-c", "ck", *preset, token])
+    assert message.startswith(f"unrecognized arguments: {token}") and full in message, message
+
+
+def test_turning_the_residual_off_drops_the_swiglu_quant_that_needs_it():
+    args, resolved = resolve([P, "--preset", "fast-24gb", "--no-w8a8-fused-residual"])
+    assert not args.w8a8_fused_residual and not args.w8a8_fused_swiglu_quant and args.w8a8_fused_adaln_quant
+    assert resolved.replaced == ["--w8a8-fused-residual", "--w8a8-fused-swiglu-quant"]
+    assert "--w8a8-fused-swiglu-quant" not in resolved.argv
+    with tempfile.TemporaryDirectory() as tmp:
+        code, out, err = run_main([P, "--preset", "fast-24gb", "--no-w8a8-fused-residual", "--print-argv"], Path(tmp))
+        assert code == 0 and "--w8a8-fused-swiglu-quant" not in out
+        assert "replace the preset's --w8a8-fused-residual --w8a8-fused-swiglu-quant" in err
+    for argv in ([P, "--preset", "fast-24gb", "--no-w8a8-fused-residual", "--w8a8-fused-swiglu-quant"],
+                 [P, "-c", "ck", "--w8a8-fused-swiglu-quant"]):
+        assert parse_error(argv) == "--w8a8-fused-swiglu-quant needs --w8a8-fused-residual", argv
 
 
 def test_split_k_zero_gives_the_m6_session_flags():

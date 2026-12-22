@@ -139,12 +139,14 @@ python scripts/generate.py "$PROMPT" "${BASE[@]}" "${PDMD[@]}" "${AUDIO[@]}" "${
 | `--dit-cache-mb 6144`（更快的预设） | 在 DiT 前向期间保留最多 6,144 MB 的 MLX 缓冲缓存，中间结果复用而不重新分配 | -4.1 s；峰值约 9.8 GB | md5 相同 |
 | 用 `--video-vae-w8a8 fused` 代替 `all`（更快的预设） | 同 `all`，再把 norm、bias、残差和 Q/K norm + rotary 融合在 int8 矩阵乘法前后 | -3.1 s | 原始帧 PSNR 51.9 dB（相对 bf16）；WAV 相同 |
 | `--w8a8-tile 128/64/4/2`（完整快速设置） | DiT 的每个 W8A8 投影都用同一个 int8 GEMM tile | -2.8 s（94.3 -> 91.5 s，同一会话，n=3） | md5 相同 |
-| `--sdpa-serial-heads-min-rows 8000 --video-vae-no-block-eval --w8a8-fused-residual --w8a8-fused-swiglu-quant --w8a8-fused-adaln-quant`（预设，所有芯片） | 少于 8,000 行时 SDPA 一次调用；ViT 视频解码器每个 tile 求值一次，而不是每个 block 一次；out／fc2 的 W8A8 GEMM 直接写出门控残差；LoRA SwiGLU 与 AdaLN 并入下一个投影的 int8 量化 | M5 Ultra：-1.16 s（23.33 -> 22.18 s，同一会话，n=3）；M6 尚未测量 | md5 相同 |
-| `--sdpa-serial-heads 0`（仅 M5 Ultra 的预设） | 所有注意力头一次 SDPA 调用，而不是每个头一次 | M5 Ultra：再 -1.91 s（22.18 -> 20.26 s，同一会话，n=3）；峰值 10.1 -> 9.4 GB | md5 相同 |
+| `--sdpa-serial-heads-min-rows 8000 --video-vae-no-block-eval --w8a8-fused-residual --w8a8-fused-swiglu-quant --w8a8-fused-adaln-quant --audio-fast-activation --stream-mux`（预设，所有芯片） | 少于 8,000 行时 SDPA 一次调用；ViT 视频解码器每个 tile 求值一次，而不是每个 block 一次；out／fc2 的 W8A8 GEMM 直接写出门控残差；LoRA SwiGLU 与 AdaLN 并入下一个投影的 int8 量化；最后两个见下两行 | M5 Ultra：前五个 -1.16 s（23.33 -> 22.18 s，同一会话，n=3）；七个全开再加 `--sdpa-serial-heads 0` 为 23.28 -> 18.49 s（同一会话，n=3）。M6：前五个 -0.61 s（93.34 -> 92.73 s，同一会话，n=3，不用缓存） | md5 相同 |
+| `--audio-fast-activation`（预设，所有芯片） | 音频解码器的 127 个抗混叠 SnakeBeta 激活（2 倍上采样、激活、2 倍下采样）改用 Metal 内核，结果与原来的卷积逐位相同 | M5 Ultra：音频解码 1.27 -> 0.22 s（开启 profiler 的一次运行） | md5 相同 |
+| `--stream-mux`（预设，所有芯片） | 音频解码完就启动 ffmpeg，每段视频解码完就送进去，同时解码下一段；mux 完成后文件才换成正式文件名 | M5 Ultra：视频解码 + mux 6.68 -> 5.67 s（开启 profiler 的一次运行）。两个开关合计：在 arm F 的参数上 -2.16 s（23.95 -> 21.79 s），在其他 exact 开关之上 -1.81 s（20.29 -> 18.49 s），各为同一会话，n=3。M6 尚未测量 | md5 相同 |
+| `--sdpa-serial-heads 0`（仅 M5 Ultra 的预设） | 所有注意力头一次 SDPA 调用，而不是每个头一次 | M5 Ultra：再 -1.91 s（22.18 -> 20.26 s，同一会话，n=3）；峰值 10.1 -> 9.4 GB。M6：+5.45 s（92.73 -> 98.18 s），所以 M6 的预设不加 | md5 相同 |
 
 “md5 相同”指在同一个种子下，MP4 和 WAV 文件的 md5 与不开该开关时相同。
 
-最后两行在 M5 Ultra 上测量，profiler 关闭，先预热一次再轮换三轮（[数据](data/m5-ultra-exact-switches.json)）。
+最后四行：profiler 关闭，先预热一次再轮换三轮（M5 Ultra [exact 开关](data/m5-ultra-exact-switches.json)和[音频与 mux](data/m5-ultra-audio-mux.json)、M6 [数据](data/m6-exact-switches.json)）；各阶段耗时取自每组一次开启 profiler 的运行。M6 各组都没用 VAE 参数和 AdaLN 缓存，所以只能互相比较，不能和上面的 91.5 s 比。
 
 **视频解码器另有几个不改变输出的开关。** 默认关闭，预设也不包含。视频帧逐字节相同，整段视频的耗时尚未公布。
 

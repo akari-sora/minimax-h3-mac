@@ -140,12 +140,14 @@ python scripts/generate.py "$PROMPT" "${BASE[@]}" "${PDMD[@]}" "${AUDIO[@]}" "${
 | `--dit-cache-mb 6144`（更快的預設組合） | 在 DiT 前向期間保留最多 6,144 MB 的 MLX 緩衝快取，中間結果重複利用而不重新配置 | -4.1 s；峰值約 9.8 GB | md5 相同 |
 | 以 `--video-vae-w8a8 fused` 取代 `all`（更快的預設組合） | 同 `all`，再把 norm、bias、殘差與 Q/K norm + rotary 融合在 int8 矩陣乘法前後 | -3.1 s | 原始影格 PSNR 51.9 dB（相對 bf16）；WAV 相同 |
 | `--w8a8-tile 128/64/4/2`（完整快速設定） | DiT 的每個 W8A8 投影都用同一個 int8 GEMM tile | -2.8 s（94.3 -> 91.5 s，同一工作階段，n=3） | md5 相同 |
-| `--sdpa-serial-heads-min-rows 8000 --video-vae-no-block-eval --w8a8-fused-residual --w8a8-fused-swiglu-quant --w8a8-fused-adaln-quant`（預設組合，所有晶片） | 少於 8,000 列時 SDPA 一次呼叫；ViT 影片解碼器每個 tile 求值一次，而不是每個 block 一次；out／fc2 的 W8A8 GEMM 直接寫出門控殘差；LoRA SwiGLU 與 AdaLN 併入下一個投影的 int8 量化 | M5 Ultra：-1.16 s（23.33 -> 22.18 s，同一工作階段，n=3）；M6 尚未量測 | md5 相同 |
-| `--sdpa-serial-heads 0`（只在 M5 Ultra 的預設組合） | 所有 head 一次 SDPA 呼叫，而不是每個 head 一次 | M5 Ultra：再 -1.91 s（22.18 -> 20.26 s，同一工作階段，n=3）；峰值 10.1 -> 9.4 GB | md5 相同 |
+| `--sdpa-serial-heads-min-rows 8000 --video-vae-no-block-eval --w8a8-fused-residual --w8a8-fused-swiglu-quant --w8a8-fused-adaln-quant --audio-fast-activation --stream-mux`（預設組合，所有晶片） | 少於 8,000 列時 SDPA 一次呼叫；ViT 影片解碼器每個 tile 求值一次，而不是每個 block 一次；out／fc2 的 W8A8 GEMM 直接寫出門控殘差；LoRA SwiGLU 與 AdaLN 併入下一個投影的 int8 量化；最後兩個見下兩列 | M5 Ultra：前五個 -1.16 s（23.33 -> 22.18 s，同一工作階段，n=3）；七個全開再加 `--sdpa-serial-heads 0` 為 23.28 -> 18.49 s（同一工作階段，n=3）。M6：前五個 -0.61 s（93.34 -> 92.73 s，同一工作階段，n=3，不用快取） | md5 相同 |
+| `--audio-fast-activation`（預設組合，所有晶片） | 音訊解碼器的 127 個抗混疊 SnakeBeta 激活（2 倍上取樣、激活、2 倍下取樣）改用 Metal 核心，結果與原本的卷積逐位元相同 | M5 Ultra：音訊解碼 1.27 -> 0.22 s（profiler 開啟的一次執行） | md5 相同 |
+| `--stream-mux`（預設組合，所有晶片） | 音訊解碼完就啟動 ffmpeg，每段影片解碼完就送進去，同時解碼下一段；mux 完成後檔案才換成正式檔名 | M5 Ultra：影片解碼 + mux 6.68 -> 5.67 s（profiler 開啟的一次執行）。兩個開關合計：在 arm F 的參數上 -2.16 s（23.95 -> 21.79 s），在其他 exact 開關之上 -1.81 s（20.29 -> 18.49 s），各為同一工作階段，n=3。M6 尚未量測 | md5 相同 |
+| `--sdpa-serial-heads 0`（只在 M5 Ultra 的預設組合） | 所有 head 一次 SDPA 呼叫，而不是每個 head 一次 | M5 Ultra：再 -1.91 s（22.18 -> 20.26 s，同一工作階段，n=3）；峰值 10.1 -> 9.4 GB。M6：+5.45 s（92.73 -> 98.18 s），所以 M6 的預設組合不加 | md5 相同 |
 
 「md5 相同」指在相同 seed 下，MP4 與 WAV 檔案的 md5 與不開該開關時相同。
 
-最後兩列在 M5 Ultra 上量測，profiler 關閉，先熱機一次再輪轉三輪（[數據](data/m5-ultra-exact-switches.json)）。
+最後四列：profiler 關閉，先熱機一次再輪轉三輪（M5 Ultra [exact 開關](data/m5-ultra-exact-switches.json)與[音訊和 mux](data/m5-ultra-audio-mux.json)、M6 [數據](data/m6-exact-switches.json)）；各階段耗時取自每組一次 profiler 開啟的執行。M6 各組都沒用 VAE 參數與 AdaLN 快取，所以只能彼此比較，不能和上面的 91.5 s 比。
 
 **影片解碼器另有幾個不改輸出的開關。** 預設關閉，預設組合也不包含。影格逐位元組相同，整段影片的耗時尚未公布。
 

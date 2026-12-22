@@ -43,7 +43,7 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
   --lora-fused-swiglu --lora-fused-residual --adaln-affine-metal --w8a8-prefetch \
   --dit-cache-mb 6144 --w8a8-tile 128/64/4/2 --w8a8-fc2-split-k 2 --audio-loudness-lufs -16 --require-muxed-mp4 \
   --sdpa-serial-heads-min-rows 8000 --video-vae-no-block-eval --w8a8-fused-residual \
-  --w8a8-fused-swiglu-quant --w8a8-fused-adaln-quant
+  --w8a8-fused-swiglu-quant --w8a8-fused-adaln-quant --audio-fast-activation --stream-mux
 ```
 
 </details>
@@ -51,12 +51,13 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
 <details>
 <summary>測速設定、首次執行、記憶體與 ffmpeg</summary>
 
-- 最後五個參數是不改輸出的開關：融合的 W8A8 收尾運算、影片解碼器不再每個 block 求值一次，以及短序列的注意力
-  一次算完。它們只改變運算排程，MP4 與 WAV 和公開版本相同。在 M5 Ultra 上，預設組合還會加上
+- 最後七個參數是不改輸出的開關：融合的 W8A8 收尾運算、影片解碼器不再每個 block 求值一次、短序列的注意力
+  一次算完、音訊解碼器的激活函數改用 Metal 核心，以及邊解碼影片邊寫 MP4。
+  它們只改變運算排程，MP4 與 WAV 和公開版本相同。在 M5 Ultra 上，預設組合還會加上
   `--sdpa-serial-heads 0`（所有注意力頭一次算完，輸出相同），`--print-argv` 會註明。公開測速沒有這些開關。
   重現那些場次時，在預設組合後加上 `--sdpa-serial-heads-min-rows 0 --no-video-vae-no-block-eval
-  --no-w8a8-fused-residual --no-w8a8-fused-swiglu-quant --no-w8a8-fused-adaln-quant`（M5 Ultra 再加
-  `--sdpa-serial-heads 1`），或從展開的指令刪掉它們。各自省多少：[開關](optimizations.zh-TW.md#開關)。
+  --no-w8a8-fused-residual --no-w8a8-fused-swiglu-quant --no-w8a8-fused-adaln-quant --no-audio-fast-activation
+  --no-stream-mux`（M5 Ultra 再加 `--sdpa-serial-heads 1`），或從展開的指令刪掉它們。各自省多少：[開關](optimizations.zh-TW.md#開關)。
 - 影片解碼器還有幾個不改輸出的開關，預設關閉，預設組合也不包含：`--video-vae-gpu-post`、
   `--video-vae-gemm-tile SPEC` 與 `--video-vae-one-pass-kernels`。用途見[開關](optimizations.zh-TW.md#開關)。
 - 只有我們量測過的晶片才會加上專屬參數，目前只有 M5 Ultra 的 `--sdpa-serial-heads 0`。在其他 Mac 上，可以自己試

@@ -1,0 +1,116 @@
+{
+ "schema_version": 1,
+ "date": "2026-12-22",
+ "machine": "Apple M6, 24 GB unified memory, 12 GPU cores, macOS 27.3",
+ "prompt": "examples/int8-turbo-768x448/prompt.txt",
+ "seed": 43,
+ "resolution": "864x480",
+ "frames": 124,
+ "fps": 24,
+ "requested_s": 5,
+ "timing": "Fresh process per clip, wall clock around scripts/generate.py, model loading through MP4 mux, profiler off in every arm. Every arm ran without --video-vae-param-cache and --adaln-disk-cache, so each run loads the VAE parameters and AdaLN tables from the source files: compare the arms with each other, not with the published 91.5 s. One warm-up, then three rounds in rotating order. An earlier session of the same arms on the same day is not listed, because its times vary too much to show a difference of 1%: P 99.10, 93.88, 93.86 s; X 102.99, 91.50, 92.13 s; X1 103.97, 108.76, 98.24 s. The order of the medians is the same, and every run gave the same MP4 and WAV.",
+ "engine_note": "engine is the public commit with the code of the run, unless the session says otherwise. source_digest is the digest of the code that ran: sha256 over every .py file under scripts/ and minimax_h3_mlx/, sorted by path, each as its path, a NUL byte and its content.",
+ "order": [
+  "wP",
+  "1P",
+  "1X",
+  "1X1",
+  "2X1",
+  "2P",
+  "2X",
+  "3X",
+  "3X1",
+  "3P"
+ ],
+ "arms": {
+  "P": {
+   "name": "published fast command (arm F of m5-ultra-fox.json) without its two cache flags",
+   "engine": "8cc70bc7a1ea28582aafcb57629c0dc4369938f2",
+   "source_digest": "260ce45be198d50455b9ab6040f7a27fc35ff0cdfc7971911a223c2893988e78",
+   "flags_added": [],
+   "warmup_s": 93.76,
+   "runs_s": [
+    94.12,
+    93.34,
+    93.21
+   ],
+   "median_s": 93.34,
+   "peak_footprint_bytes": [
+    9276557928,
+    9280129832,
+    9280096896
+   ],
+   "swap_delta_bytes": [
+    -8388608,
+    -8388608,
+    0
+   ],
+   "mp4_sha256": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+   "wav_sha256": "ebb23a3c1f65fa74569972e3284be3a5062542d63a51e03b318a75aeff93a152"
+  },
+  "X": {
+   "name": "P + the five exact switches",
+   "engine": "1388b4076691dfd84e4f5b8824c008a64a4f1adf",
+   "source_digest": "7fd0706065d9ce2ef221112385172fb4013418485dce6f29c98e0252b134e196",
+   "flags_added": [
+    "--sdpa-serial-heads-min-rows",
+    "8000",
+    "--video-vae-no-block-eval",
+    "--w8a8-fused-residual",
+    "--w8a8-fused-swiglu-quant",
+    "--w8a8-fused-adaln-quant"
+   ],
+   "runs_s": [
+    92.8,
+    92.44,
+    92.73
+   ],
+   "median_s": 92.73,
+   "peak_footprint_bytes": [
+    9277819544,
+    9303918896,
+    9277884984
+   ],
+   "swap_delta_bytes": [
+    0,
+    0,
+    0
+   ],
+   "mp4_sha256": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+   "wav_sha256": "ebb23a3c1f65fa74569972e3284be3a5062542d63a51e03b318a75aeff93a152"
+  },
+  "X1": {
+   "name": "X + --sdpa-serial-heads 0 (one SDPA call over all heads)",
+   "engine": "1388b4076691dfd84e4f5b8824c008a64a4f1adf",
+   "source_digest": "7fd0706065d9ce2ef221112385172fb4013418485dce6f29c98e0252b134e196",
+   "flags_added": [
+    "--sdpa-serial-heads-min-rows",
+    "8000",
+    "--video-vae-no-block-eval",
+    "--w8a8-fused-residual",
+    "--w8a8-fused-swiglu-quant",
+    "--w8a8-fused-adaln-quant",
+    "--sdpa-serial-heads",
+    "0"
+   ],
+   "runs_s": [
+    98.18,
+    97.5,
+    103.58
+   ],
+   "median_s": 98.18,
+   "peak_footprint_bytes": [
+    9183119904,
+    9166932536,
+    9167079992
+   ],
+   "swap_delta_bytes": [
+    0,
+    0,
+    0
+   ],
+   "mp4_sha256": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+   "wav_sha256": "ebb23a3c1f65fa74569972e3284be3a5062542d63a51e03b318a75aeff93a152"
+  }
+ }
+}

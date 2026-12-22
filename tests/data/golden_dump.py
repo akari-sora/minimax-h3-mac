@@ -54,7 +54,9 @@ def jsonable(v):
 out: dict = {"about": "vars(parse_args(argv, env)), parse-error messages and the option table of "
        "minimax_h3_mlx/generate_cli.py at 8338da8, before --preset existed; tests/test_generate_cli_preset.py "
        "checks the CLI without --preset still gives exactly these."
-       " Regenerate: python tests/data/golden_dump.py <checkout of 8338da8> > tests/data/generate_cli_golden.json.", "cases": {}, "errors": {}, "options": {opt: a.dest for a in g.build_parser()._actions for opt in a.option_strings}}
+       " Regenerate: python tests/data/golden_dump.py <checkout of 8338da8> > tests/data/generate_cli_golden.json.", "cases": {}, "errors": {}, "options": {opt: a.dest for a in g.build_parser()._actions for opt in a.option_strings},
+       # what each option sets when given: an on/off flag's value, or "value" for an option that takes one
+       "option_values": {opt: (a.const if a.nargs == 0 else "value") for a in g.build_parser()._actions for opt in a.option_strings}}
 for name, (argv, env) in cases.items():
     ns = g.parse_args(argv, env=env)
     out["cases"][name] = {"argv": argv, "env": env, "ns": {k: jsonable(v) for k, v in sorted(vars(ns).items())}}

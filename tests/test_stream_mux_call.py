@@ -193,3 +193,21 @@ def test_warm_video_vae_starts_in_the_last_forward_and_joins_before_the_load(low
     assert len(forwards) >= 2 and forwards[-1] == 1 and not any(forwards[:-1])
     assert len(warms) == 1 and warms[0].joined
     assert log.index("warm_join") < log.index("video_load")
+
+
+def test_a_failed_video_vae_load_stops_the_running_ffmpeg(low_memory, tmp_path, monkeypatch):
+    make, log, _ = low_memory
+
+    def failing_load(root, dtype, decoder_path):
+        log.append("video_load")
+        raise MemoryError("no room for the video VAE")
+
+    monkeypatch.setattr(pipeline_module, "_load_decode_video_vae", failing_load)
+    sink = StreamMux(tmp_path / "x.mp4", FFMPEG, fps=24)
+    aborted = []
+    real_abort = sink.abort
+    sink.abort = lambda: (aborted.append(sink._process.poll()), real_abort())
+    with pytest.raises(MemoryError):
+        make()("a fox", video_sink=sink, **ARGS)
+    assert sink.started and aborted == [None]  # ffmpeg was still running when the failure stopped it
+    assert sink._process.wait(timeout=10) is not None

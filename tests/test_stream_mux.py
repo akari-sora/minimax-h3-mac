@@ -6,6 +6,7 @@ ffmpeg and skip without one.
 from __future__ import annotations
 
 import hashlib
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -297,3 +298,56 @@ def test_stream_mux_wrong_chunk_shape_is_reported(tmp_path):
     assert mux.wait_video() is None
     with pytest.raises(RuntimeError, match="differ from the planned"):
         mux.finish()
+
+
+def _folder(path: Path) -> dict[str, str]:
+    return {item.name: _sha(item) for item in sorted(path.iterdir())}
+
+
+@needs_ffmpeg
+def test_stream_mux_names_the_files_only_when_it_finishes(tmp_path):
+    frames_cf, channels_last = _clip(9, seed=5)
+    audio = np.zeros((2, round(9 / 24 * 32000)), np.float32)
+    mux = StreamMux(tmp_path / "clip.mp4", FFMPEG, fps=24)
+    mux.begin(audio, 32000, 9, 14, 18, PIXEL_MEAN, PIXEL_STD)
+    mux.push(np.ascontiguousarray(channels_last))
+    mux.wait_video()
+    assert not (tmp_path / "clip.mp4").exists() and not (tmp_path / "clip.wav").exists()
+    assert mux.finish() == tmp_path / "clip.mp4"
+    assert sorted(_folder(tmp_path)) == ["clip.mp4", "clip.wav"]
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("failure", ["frame-count", "abort", "ffmpeg"])
+def test_a_failed_stream_keeps_the_earlier_clip_and_leaves_no_temporary_files(tmp_path, failure):
+    (tmp_path / "clip.mp4").write_bytes(b"earlier mp4")
+    (tmp_path / "clip.wav").write_bytes(b"earlier wav")
+    before = _folder(tmp_path)
+    _, channels_last = _clip(6, seed=6)
+    mux = StreamMux(tmp_path / "clip.mp4", "/usr/bin/false" if failure == "ffmpeg" else FFMPEG, fps=24)
+    mux.begin(np.zeros((2, 8000), np.float32), 32000, 7, 14, 18, PIXEL_MEAN, PIXEL_STD)
+    mux.push(np.ascontiguousarray(channels_last))  # 6 of the 7 planned frames
+    if failure == "abort":  # what the pipeline does on an error, out of memory or Ctrl-C during the decode
+        mux.abort()
+        assert mux._process.poll() is not None
+    else:
+        with pytest.raises(RuntimeError):
+            mux.finish()
+    assert _folder(tmp_path) == before
+
+
+@needs_ffmpeg
+def test_temporary_files_go_when_the_process_ends_without_finish(tmp_path):
+    """Ctrl-C (or any exception) that skips both finish() and abort(): the interpreter exit cleans up."""
+    script = (
+        "import sys, numpy as np\n"
+        f"sys.path.insert(0, {str(ROOT)!r})\n"
+        "from minimax_h3_mlx.stream_mux import StreamMux\n"
+        f"mux = StreamMux({str(tmp_path / 'clip.mp4')!r}, {FFMPEG!r}, fps=24)\n"
+        "mux.begin(np.zeros((2, 8000), np.float32), 32000, 7, 14, 18, [0.5] * 3, [0.25] * 3)\n"
+        "mux.push(np.zeros((1, 3, 14, 18, 3), np.float32))\n"
+        "raise KeyboardInterrupt\n"
+    )
+    result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=60)
+    assert result.returncode != 0 and "KeyboardInterrupt" in result.stderr
+    assert list(tmp_path.iterdir()) == []

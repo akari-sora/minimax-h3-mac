@@ -23,7 +23,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 
-from minimax_h3_mlx import vae_w8a8, w8a8  # noqa: E402
+from minimax_h3_mlx import vae_w8a8, video_vae, w8a8  # noqa: E402
 from minimax_h3_mlx.packing import PIXEL_MEAN, PIXEL_STD  # noqa: E402
 from minimax_h3_mlx.video_vae import (  # noqa: E402
     VideoVAE,
@@ -35,7 +35,7 @@ from minimax_h3_mlx.video_vae import (  # noqa: E402
     set_decoder_block_eval,
     set_gpu_post,
 )
-from test_video_vae_decode_cache import config, model  # noqa: E402
+from test_video_vae_decode_cache import config  # noqa: E402
 
 gpu = pytest.mark.skipif(not mx.metal.is_available(), reason="needs the Metal GPU")
 
@@ -51,7 +51,7 @@ def _reset():
 
 
 def _fused_model() -> VideoVAE:
-    """``model()`` with widths the W8A8 rotation accepts (head_dim 96: K % 32, N % 64, rotary dims % 6), bf16, fused."""
+    """``config()`` with widths the W8A8 rotation takes (head_dim 96: K % 32, N % 64, rotary dims % 6), bf16, fused."""
     mx.random.seed(0)
     vae = VideoVAE(replace(config(), decoder_attention_head_dim=96))
     for block in vae.decoder.transformer_blocks:
@@ -204,13 +204,42 @@ def test_gemm_tile_same_bits(spec):
     assert all(vae_w8a8._tile(getattr(blk, n), n) == getattr(blk, n).tile for n in vae_w8a8.FusedBlock.PROJECTIONS)
 
 
-def _rows(m, k, dtype, seed):
-    """Random rows with the awkward cases: a zero row (scale floor), huge and tiny magnitudes, exact ties."""
-    x = np.random.default_rng(seed).standard_normal((m, k)).astype(np.float32) * 3.0
+TIES = 4  # the row of _rows() whose codes are all decided by a rounding tie
+
+
+def _hadamard(hb):
+    h = np.ones((1, 1))
+    while len(h) < hb:
+        h = np.block([[h, h], [h, -h]])
+    return h
+
+
+def _rows(m, k, hb, dtype, seed):
+    """Random rows with the awkward cases first: zero, huge, tiny, whole numbers, ties, NaN, infinities, sums that
+    overflow, and rows below the scale floor."""
+    rng = np.random.default_rng(seed)
+    x = rng.standard_normal((m, k)).astype(np.float32) * 3.0
     x[0] = 0.0
     x[1] *= 1e4
     x[2] *= 1e-4
     x[3] = np.round(x[3])
+    # ties: the first block rotates to 127 everywhere, so the scale is 1; the others to +-63 +-32 .. +-1 +-0.5, always
+    # halfway between two codes. Exact when sqrt(hb) is a power of two (hb 64, 256), within an ulp or so otherwise.
+    unit = {32: 4, 64: 8, 128: 16, 256: 16}[hb]
+    blocks = np.zeros((k // hb, hb), np.float32)
+    blocks[0, 0] = 127 * unit
+    powers = [1 << b for b in range(8) if 1 << b < hb]
+    blocks[1:, (powers + [3, 5, 6])[:8]] = np.array([63, 32, 16, 8, 4, 2, 1, 0.5], np.float32) * unit
+    x[TIES] = blocks.reshape(k)
+    i, j = rng.integers(0, k - 1, 2)
+    x[5, i] = np.nan
+    x[6] = np.nan
+    x[7, i] = np.inf
+    x[8, j] = -np.inf
+    x[9, i], x[9, i + 1] = np.inf, -np.inf
+    x[10] = np.where(x[10] < 0, -2e38, 2e38)
+    x[11] *= 1e-12
+    x[12] *= 1e-39  # denormal in bf16 and float32
     return mx.array(x).astype(dtype)
 
 
@@ -220,8 +249,10 @@ def _rows(m, k, dtype, seed):
                                        (2048, 128, 4)])
 def test_one_pass_quantizers_same_bits(dtype, k, hb, nsgq):
     """Every mode against its two-pass kernel, including block counts that do not fill the simdgroups evenly."""
-    x = _rows(37, k, dtype, k + hb)
-    fused = _rows(37, 2 * k, dtype, k + hb + 1)
+    x = _rows(37, k, hb, dtype, k + hb)
+    gate, up = _rows(37, k, hb, dtype, k + hb + 1), _rows(37, k, hb, dtype, k + hb + 2)
+    gate[TIES], up[TIES] = 64.0, up[TIES] / 64.0  # SiLU(64) is exactly 64, so the product is the tie row again
+    fused = mx.concatenate([gate, up], axis=1)
     pairs = {
         "norm": (vae_w8a8.qrot_once(x, hb, mode="norm", eps=1e-6, nsgq=nsgq),
                  vae_w8a8.qrot_norm(x, hb, 1e-6, nsgq=nsgq)),
@@ -234,6 +265,10 @@ def test_one_pass_quantizers_same_bits(dtype, k, hb, nsgq):
         mx.eval(q1, s1, q0, s0)
         assert np.array_equal(np.array(q1), np.array(q0)), mode
         assert np.array_equal(np.array(s1).view(np.uint32), np.array(s0).view(np.uint32)), mode
+        if hb in (64, 256):  # the row really lands on the ties, and they round half to even
+            rotated = np.array(x[TIES].astype(mx.float32), np.float64).reshape(-1, hb) @ _hadamard(hb) / np.sqrt(hb)
+            assert (rotated[0] == 127).all() and (np.abs(rotated[1:]) % 1 == 0.5).all()
+            assert np.array_equal(np.array(q1[TIES]), np.rint(rotated).reshape(k)), mode
     with pytest.raises(ValueError):
         vae_w8a8.qrot_once(x[:, :100], 32, mode="plain")
 
@@ -241,10 +276,20 @@ def test_one_pass_quantizers_same_bits(dtype, k, hb, nsgq):
 @gpu
 @pytest.mark.parametrize("dim_head,rdim,batch,cos_batch", [(64, 64, 1, 1), (96, 48, 2, 1), (64, 32, 2, 2)])
 def test_one_pass_qk_rope_same_bits(dim_head, rdim, batch, cos_batch):
+    """Raw bf16 bits. One head has rows of denormals, NaNs with payloads, and infinities and zeros of both signs: V is
+    only copied, so its values keep their bits (a NaN may change its payload, the same way in both kernels)."""
     heads, tokens = 3, 29
     rng = np.random.default_rng(dim_head + rdim + batch)
     qkv = mx.array(rng.standard_normal((batch * tokens, heads * 3 * dim_head)).astype(np.float32) * 4).astype(
         mx.bfloat16)
+    raw = np.array(qkv.view(mx.uint16)).reshape(batch * tokens, heads, 3, dim_head)
+    sign = rng.integers(0, 2, raw[:, 1].shape, np.uint16) << 15
+    raw[0::5, 1] = (rng.integers(0x0001, 0x0080, raw[:, 1].shape, np.uint16) | sign)[0::5]  # denormal
+    raw[1::5, 1] = (rng.integers(0x7F81, 0x7FC0, raw[:, 1].shape, np.uint16) | sign)[1::5]  # signalling NaN
+    raw[2::5, 1] = (rng.integers(0x7FC0, 0x8000, raw[:, 1].shape, np.uint16) | sign)[2::5]  # quiet NaN
+    raw[3::5, 1] = (rng.choice(np.array([0x7F80, 0], np.uint16), raw[:, 1].shape) | sign)[3::5]  # +-inf, +-0
+    v_in = raw[:, :, 2].reshape(batch, tokens, heads, dim_head).transpose(0, 2, 1, 3)
+    qkv = mx.array(raw.reshape(batch * tokens, -1)).view(mx.bfloat16)
     ang = rng.uniform(-3.2, 3.2, (cos_batch, tokens, rdim)).astype(np.float32)
     cos, sin = mx.array(np.cos(ang)), mx.array(np.sin(ang))
     ref = vae_w8a8.qk_norm_rope(qkv, cos, sin, heads, dim_head, 1e-6, batch, tokens)
@@ -252,36 +297,57 @@ def test_one_pass_qk_rope_same_bits(dim_head, rdim, batch, cos_batch):
     vae_w8a8.set_one_pass_kernels(True)
     got = vae_w8a8.qk_norm_rope(qkv, cos, sin, heads, dim_head, 1e-6, batch, tokens)
     mx.eval(got)
+    got, ref = ([np.array(a.view(mx.uint16)) for a in out] for out in (got, ref))
     for name, a, b in zip("qkv", got, ref):
-        assert np.array_equal(_bits(a), _bits(b)), name
+        assert np.array_equal(a, b), name
+    is_nan = (v_in & 0x7FFF) > 0x7F80
+    assert is_nan.any() and np.array_equal(got[2][~is_nan], v_in[~is_nan])
+    assert ((got[2][is_nan] & 0x7FFF) > 0x7F80).all()
+
+
+def test_qk_rope_kernel_choice(monkeypatch):
+    """The 16-byte kernel is requested for bf16 with the switch on, and for nothing else. No kernel runs."""
+    requested = []
+
+    def fake_kernel(name, inputs, outputs, source, header=""):
+        requested.append((name, "uint4" in source))
+        return lambda **kw: [mx.zeros(s, d) for s, d in zip(kw["output_shapes"], kw["output_dtypes"])]
+
+    monkeypatch.setattr(vae_w8a8, "_kernel", fake_kernel)
+    v1, v2 = ("vae_qk_norm_rope", False), ("vae_qk_norm_rope_v2", True)
+    for switch, dtype, dim_head, want in [(True, mx.bfloat16, 64, v2), (True, mx.float32, 64, v1),
+                                          (True, mx.bfloat16, 12, v1), (False, mx.bfloat16, 64, v1),
+                                          (False, mx.float32, 64, v1)]:
+        vae_w8a8.set_one_pass_kernels(switch)
+        requested.clear()
+        rope = mx.zeros((1, 5, 12))
+        vae_w8a8.qk_norm_rope(mx.zeros((5, 2 * 3 * dim_head), dtype), rope, rope, 2, dim_head, 1e-6, 1, 5)
+        assert requested == [want], (switch, dtype, dim_head)
 
 
 @gpu
 @pytest.mark.parametrize("batch_tiles", [1, 3])
-def test_one_pass_kernels_same_bits(batch_tiles):
+def test_one_pass_kernels_same_bits(batch_tiles, monkeypatch):
     vae = _fused_model()
     vae.set_decode_batch_tiles(batch_tiles)
     z = (mx.random.normal((1, 4, 8, 7, 7), key=mx.random.key(7)) * 0.8).astype(mx.bfloat16)
     ref = _decode(vae, z, decode_overlap=2, tight_tiles=True)
-    calls = []
-    real = vae_w8a8.qrot_once
+    requested = set()
+    real = vae_w8a8._kernel
 
-    def spy(*args, **kwargs):
-        calls.append(kwargs["mode"])
-        return real(*args, **kwargs)
+    def spy(name, *args, **kwargs):
+        requested.add(name)
+        return real(name, *args, **kwargs)
 
+    monkeypatch.setattr(vae_w8a8, "_kernel", spy)
+    one_pass = {"vae_qk_norm_rope_v2", *(f"vae_w8a8_qrot_once_{mode}" for mode in ("norm", "plain", "swiglu"))}
     vae_w8a8.set_one_pass_kernels(True)
-    vae_w8a8.qrot_once = spy
-    try:
-        got = _decode(vae, z, decode_overlap=2, tight_tiles=True)
-    finally:
-        vae_w8a8.qrot_once = real
-    assert {"norm", "plain", "swiglu"} <= set(calls)
-    assert np.array_equal(got, ref)
-    vae_w8a8.set_one_pass_kernels(False)
-    calls.clear()
     assert np.array_equal(_decode(vae, z, decode_overlap=2, tight_tiles=True), ref)
-    assert not calls
+    assert one_pass <= requested and not requested & {"vae_qk_norm_rope", "vae_w8a8_qrot_norm"}
+    vae_w8a8.set_one_pass_kernels(False)
+    requested.clear()
+    assert np.array_equal(_decode(vae, z, decode_overlap=2, tight_tiles=True), ref)
+    assert {"vae_qk_norm_rope", "vae_w8a8_qrot_norm"} <= requested and not requested & one_pass
 
 
 def _numpy_post(decoded: mx.array) -> np.ndarray:
@@ -323,7 +389,6 @@ def test_gpu_post_same_bytes(dtype):
 def test_pipeline_gpu_post(monkeypatch):
     """Both pipeline routes really convert with ``frames_to_uint8`` when the switch is on, never when it is off, and
     return the same frames; the streamed route hands the sink uint8 chunks instead of float32 ones."""
-    from minimax_h3_mlx import video_vae
     from minimax_h3_mlx.pipeline import MiniMaxH3Pipeline
 
     converted = []
@@ -444,15 +509,72 @@ def test_cli_parses_the_switches():
                                  "w2:128/64/4/4,w2:128/64/4/2"], env=ENV)
 
 
+class _Loading(Exception):
+    """Raised in place of loading a model."""
+
+
+def _switches():
+    return dict(block_eval=video_vae._DECODER_BLOCK_EVAL, gpu_post=gpu_post_enabled(),
+                gemm_tile=vae_w8a8._DECODE_TILE, one_pass=vae_w8a8.one_pass_kernels_enabled())
+
+
+def test_main_sets_the_switches_on_every_run(monkeypatch, tmp_path):
+    """``main()`` several times in one process: each run gets its own switches, on or off, none from the run before.
+    The runs differ in every switch, so a setter that got another switch's value would show."""
+    from minimax_h3_mlx import generate_cli
+    from minimax_h3_mlx.pipeline import MiniMaxH3Pipeline
+
+    def from_pretrained(*args, **kwargs):
+        raise _Loading
+
+    monkeypatch.setattr(MiniMaxH3Pipeline, "from_pretrained", from_pretrained)
+    common = ["x", "--checkpoint", str(tmp_path), "--resolution", "32x32", "-o", str(tmp_path / "x.mp4"),
+              "--video-vae-w8a8", "fused"]
+    a = (["--video-vae-gpu-post", "--video-vae-gemm-tile", "w2:128/64/4/4"],
+         dict(block_eval=True, gpu_post=True, gemm_tile={"w2": dict(tm=128, tn=64, nsg=4, swz=4)}, one_pass=False))
+    b = (["--video-vae-no-block-eval", "--video-vae-one-pass-kernels"],
+         dict(block_eval=False, gpu_post=False, gemm_tile=None, one_pass=True))
+    for flags, want in (a, b, a):
+        with pytest.raises(_Loading):
+            generate_cli.main([*common, *flags])
+        assert _switches() == want, flags
+
+
+def test_image_cli_turns_the_fused_block_switches_off(monkeypatch, tmp_path):
+    """The image decoder runs the same fused blocks and has no such options: a video run's switches must not stay."""
+    from minimax_h3_mlx import image_cli
+    from minimax_h3_mlx.image_pipeline import PImagePipeline
+
+    def from_pretrained(*args, **kwargs):
+        raise _Loading
+
+    monkeypatch.setattr(PImagePipeline, "from_pretrained", from_pretrained)
+    lora = tmp_path / "lora.safetensors"
+    mx.save_safetensors(str(lora), {"x": mx.zeros((1,))}, metadata={"source": "p-image"})
+    vae_w8a8.set_one_pass_kernels(True)
+    vae_w8a8.set_decode_gemm_tile("w2:128/64/4/4")
+    with pytest.raises(_Loading):
+        image_cli.main(["--prompt", "x", "--out", str(tmp_path / "x.png"), "--p-image", str(tmp_path), "--checkpoint",
+                        str(tmp_path), "--transformer", str(tmp_path), "--lora", str(lora)])
+    assert not vae_w8a8.one_pass_kernels_enabled() and vae_w8a8._DECODE_TILE is None
+
+
 def test_no_video_vae_prefix_still_means_no_block_eval():
-    """``--no-video-vae-no-block-eval`` is the only ``--no-video-vae-*`` option, so every prefix of it from ``--no-v``
-    on keeps resolving to it: the switches here have no ``--no-`` form."""
+    """``--no-video-vae-no-block-eval`` is the only ``--no-video-vae-*`` option, so every prefix of it from
+    ``--no-video-`` on keeps resolving to it: the switches here have no ``--no-`` form. ``--no-v`` ... ``--no-video``
+    were errors before that option existed and stay errors (the CLI's hidden spellings)."""
     from minimax_h3_mlx import generate_cli
 
     ENV = {generate_cli.CHECKPOINT_ENV_VAR: "models/MiniMax-H3/FL2VA"}
     options = [o for a in generate_cli.build_parser()._actions for o in a.option_strings]
-    assert [o for o in options if o.startswith("--no-v")] == ["--no-video-vae-no-block-eval"]
     full = "--no-video-vae-no-block-eval"
+    refused = [full[:end] for end in range(len("--no-v"), len("--no-video") + 1)]
+    assert [o for o in options if o.startswith("--no-v")] == refused + [full]
     for end in range(len("--no-v"), len(full) + 1):
-        args = generate_cli.parse_args(["x", "--video-vae-no-block-eval", full[:end]], env=ENV)
+        argv = ["x", "--video-vae-no-block-eval", full[:end]]
+        if full[:end] in refused:
+            with pytest.raises(SystemExit):
+                generate_cli.parse_args(argv, env=ENV)
+            continue
+        args = generate_cli.parse_args(argv, env=ENV)
         assert args.video_vae_no_block_eval is False, full[:end]

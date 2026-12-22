@@ -369,6 +369,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_false",
         help="override the selected profile and keep DiT blocks resident when possible",
     )
+    # --no-a ... --no-audio and --no-v ... --no-video were unrecognized before the --no- forms below; argparse
+    # would now read them as abbreviations of those switches, so they stay errors that name the full flag.
+    for short, full in (("--no-audio", "--no-audio-fast-activation"), ("--no-video", "--no-video-vae-no-block-eval")):
+        parser.add_argument(*(short[:end] for end in range(len("--no-a"), len(short) + 1)), action=_NotAnOption,
+                            full=full)
     # --no-s ... --no-stream- were unique abbreviations of --no-stream-blocks until --no-stream-mux existed.
     parser.add_argument(
         *("--no-stream-blocks"[:end] for end in range(len("--no-s"), len("--no-stream-b"))),
@@ -787,6 +792,18 @@ ENV_FOR_DEST = {
 _META_DESTS = frozenset({"preset", "models_dir", "print_argv", "print_argv_json"})
 
 
+class _NotAnOption(argparse.Action):
+    """A hidden spelling that stays an error instead of becoming an abbreviation of a newer flag."""
+
+    def __init__(self, option_strings, dest, full, **kwargs):
+        super().__init__(option_strings, argparse.SUPPRESS, nargs=0, default=argparse.SUPPRESS, help=argparse.SUPPRESS)
+        self.full = full
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        parser.error(f"unrecognized arguments: {option_string} (the only option that starts like this is {self.full}; "
+                     "type it in full)")
+
+
 @dataclass
 class ResolvedCommand:
     """The command that runs once --preset and the environment are applied (what --print-argv shows)."""
@@ -796,7 +813,7 @@ class ResolvedCommand:
     models_dir: str | None = None
     replaced: list[str] = field(default_factory=list)  # preset flags your own flags replaced
     chip: str | None = None  # with --preset: the chip the per-chip flags were picked for
-    chip_flags: list[str] = field(default_factory=list)  # the per-chip flags and their values in argv
+    chip_flags: list[tuple[str, str | None]] = field(default_factory=list)  # (flag, value or None) per chip flag
     from_env: dict[str, str] = field(default_factory=dict)  # flag -> environment variable it came from
 
     @property
@@ -888,13 +905,16 @@ def resolve_args(
     chip = cli_presets.host_chip()
     resolved = ResolvedCommand(argv=[], preset=name, models_dir=models_dir, chip=chip)
     per_chip = {flag for flag, _ in cli_presets.CHIP_FLAGS.get(chip or "", ())}
+    # --w8a8-fused-swiglu-quant needs the fused residual: your --no-w8a8-fused-residual drops the preset's too
+    residual_off = "w8a8_fused_residual" in explicit and not args.w8a8_fused_residual
     for flag, value in cli_presets.preset_flags(name, models_dir, chip):
         dest = dest_of[flag]
-        if dest in explicit or (dest == "resolution" and canvas_given):
+        if (dest in explicit or (dest == "resolution" and canvas_given)
+                or (dest == "w8a8_fused_swiglu_quant" and residual_off)):
             resolved.replaced.append(flag)
             continue
         if flag in per_chip:
-            resolved.chip_flags += [flag] if value is None else [flag, value]
+            resolved.chip_flags.append((flag, value))
         env_var = ENV_FOR_DEST.get(dest)
         if env_var and env_map.get(env_var):
             value = env_map[env_var]
@@ -972,6 +992,8 @@ def _validate(parser: argparse.ArgumentParser, args: argparse.Namespace, env: Ma
             parser.error("--video-vae-gemm-tile applies to --video-vae-w8a8 fused")
     if args.video_vae_one_pass_kernels and args.video_vae_w8a8 != "fused":
         parser.error("--video-vae-one-pass-kernels applies to --video-vae-w8a8 fused")
+    if args.w8a8_fused_swiglu_quant and not args.w8a8_fused_residual:
+        parser.error("--w8a8-fused-swiglu-quant needs --w8a8-fused-residual")
     if args.video_vae_decode_overlap is not None:
         value = args.video_vae_decode_overlap
         if value <= 0 or value >= 256 or value % 16:
@@ -1121,7 +1143,8 @@ def report_resolved(
     print(f"minimax-h3-generate {version}: {what}, seed {args.seed}, {canvas}, {report['frames']} frames, "
           f"--steps {args.steps}", file=err)
     if resolved.chip_flags:
-        print(f"{resolved.chip}: the preset adds {' '.join(resolved.chip_flags)} (same output)", file=err)
+        added = " ".join(flag if value is None else f"{flag} {value}" for flag, value in resolved.chip_flags)
+        print(f"{resolved.chip}: the preset adds {added} (same output)", file=err)
     if resolved.replaced:
         print(f"your flags replace the preset's {' '.join(resolved.replaced)}", file=err)
     for flag, env_var in resolved.from_env.items():
@@ -1178,14 +1201,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     from minimax_h3_mlx.dit import set_fc2_split_k, set_lora_fused_kernels, set_sdpa_serial_heads
 
-    if args.video_vae_no_block_eval:
-        from minimax_h3_mlx.video_vae import set_decoder_block_eval
-
-        set_decoder_block_eval(False)
     # set every run (also to off), so one process running main() twice does not keep the last run's choice
     from minimax_h3_mlx.vae_w8a8 import set_decode_gemm_tile, set_one_pass_kernels
-    from minimax_h3_mlx.video_vae import set_gpu_post
+    from minimax_h3_mlx.video_vae import set_decoder_block_eval, set_gpu_post
 
+    set_decoder_block_eval(not args.video_vae_no_block_eval)
     set_gpu_post(args.video_vae_gpu_post)
     set_decode_gemm_tile(args.video_vae_gemm_tile)
     set_one_pass_kernels(args.video_vae_one_pass_kernels)
@@ -1230,8 +1250,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             set_w8a8_fused_adaln_quant(True)
         if args.w8a8_fused_swiglu_quant:
             if not args.w8a8_fused_residual:
-                raise SystemExit("--w8a8-fused-swiglu-quant needs --w8a8-fused-residual (to turn the residual off "
-                                 "after --preset, also pass --no-w8a8-fused-swiglu-quant)")
+                raise SystemExit("--w8a8-fused-swiglu-quant needs --w8a8-fused-residual")
             from minimax_h3_mlx.w8a8 import set_w8a8_fused_swiglu_quant
 
             set_w8a8_fused_swiglu_quant(True)

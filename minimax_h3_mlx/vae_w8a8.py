@@ -276,7 +276,12 @@ def qrot_norm(x, hb, eps, *, nsgq=8):
 
 
 def qk_norm_rope(qkv, cos, sin, heads, dim_head, eps, batch, tokens):
-    """Per-head interleaved qkv [B*N, H*3*D] -> q, k (RMS-normed, rotary on the first R dims), v as (B, H, N, D)."""
+    """Per-head interleaved qkv [B*N, H*3*D] -> q, k (RMS-normed, rotary on the first R dims), v as (B, H, N, D).
+
+    ``--video-vae-one-pass-kernels`` reads and writes each bf16 head row as ``uint4``, which needs a 16-byte aligned
+    address. Row offsets are multiples of 16 bytes (D % 8 == 0), so ``qkv`` itself must start on 16 bytes: true for
+    the fused block's ``qkv``, a fresh :func:`gemm_ep` output; do not pass a slice that starts elsewhere.
+    ``packed_uint4`` would lift this; its speed has not been measured."""
     rdim = int(cos.shape[-1])
     if _ONE_PASS and qkv.dtype == mx.bfloat16 and dim_head % 8 == 0:
         k = _kernel("vae_qk_norm_rope_v2", ["qkv", "cosv", "sinv"], ["qo", "ko", "vo"], _eps_src(_QK_ROPE_V2_SRC, eps))

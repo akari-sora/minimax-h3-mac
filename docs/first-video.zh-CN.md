@@ -43,7 +43,7 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
   --lora-fused-swiglu --lora-fused-residual --adaln-affine-metal --w8a8-prefetch \
   --dit-cache-mb 6144 --w8a8-tile 128/64/4/2 --w8a8-fc2-split-k 2 --audio-loudness-lufs -16 --require-muxed-mp4 \
   --sdpa-serial-heads-min-rows 8000 --video-vae-no-block-eval --w8a8-fused-residual \
-  --w8a8-fused-swiglu-quant --w8a8-fused-adaln-quant
+  --w8a8-fused-swiglu-quant --w8a8-fused-adaln-quant --audio-fast-activation --stream-mux
 ```
 
 </details>
@@ -51,12 +51,13 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
 <details>
 <summary>测速设置、首次运行、内存与 ffmpeg</summary>
 
-- 最后五个参数是不改变输出的开关：融合的 W8A8 收尾运算、视频解码器不再每个 block 求值一次，以及短序列的注意力
-  一次算完。它们只改变运算调度，MP4 与 WAV 和公开版本相同。在 M5 Ultra 上，预设还会加上
+- 最后七个参数是不改变输出的开关：融合的 W8A8 收尾运算、视频解码器不再每个 block 求值一次、短序列的注意力
+  一次算完、音频解码器的激活函数改用 Metal 内核，以及边解码视频边写 MP4。
+  它们只改变运算调度，MP4 与 WAV 和公开版本相同。在 M5 Ultra 上，预设还会加上
   `--sdpa-serial-heads 0`（所有注意力头一次算完，输出相同），`--print-argv` 会注明。公开测速没有这些开关。
   复现那些场次时，在预设后加上 `--sdpa-serial-heads-min-rows 0 --no-video-vae-no-block-eval
-  --no-w8a8-fused-residual --no-w8a8-fused-swiglu-quant --no-w8a8-fused-adaln-quant`（M5 Ultra 再加
-  `--sdpa-serial-heads 1`），或从展开的命令中删掉它们。各自省多少：[各个开关](optimizations.zh-CN.md#各个开关)。
+  --no-w8a8-fused-residual --no-w8a8-fused-swiglu-quant --no-w8a8-fused-adaln-quant --no-audio-fast-activation
+  --no-stream-mux`（M5 Ultra 再加 `--sdpa-serial-heads 1`），或从展开的命令中删掉它们。各自省多少：[各个开关](optimizations.zh-CN.md#各个开关)。
 - 视频解码器还有几个不改变输出的开关，默认关闭，预设也不包含：`--video-vae-gpu-post`、
   `--video-vae-gemm-tile SPEC` 和 `--video-vae-one-pass-kernels`。用途见[各个开关](optimizations.zh-CN.md#各个开关)。
 - 只有我们测过的芯片才会加上专属参数，目前只有 M5 Ultra 的 `--sdpa-serial-heads 0`。在其他 Mac 上，可以自己试
