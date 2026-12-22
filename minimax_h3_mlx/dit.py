@@ -1094,6 +1094,10 @@ def set_fc2_split_k(chunks: int) -> None:
 # Adopted after an on-device A/B (864x480, n=3 per arm): DiT step -10.3 %, attention -28.7 %, same output.
 SDPA_SERIAL_HEADS_DEFAULT = 1
 _sdpa_serial_heads = SDPA_SERIAL_HEADS_DEFAULT
+# --sdpa-serial-heads-min-rows N: below N rows run one SDPA call over all heads instead (same bits; every head is
+# computed on its own either way). Apple M6 per block: 4,635 rows 43.0 ms one head per call vs 37.3 ms one call;
+# 15,476 rows 459 vs 582 ms (scripts/bench_sdpa_groups.py). 0 = the serial setting at every size (default).
+_sdpa_serial_min_rows = 0
 
 
 # Fused one-pass elementwise kernels for the Turbo-LoRA block path (bit-identical output; see
@@ -1115,6 +1119,44 @@ def set_lora_fused_kernels(*, swiglu: bool = False, residual: bool = False, adal
     _adaln_affine_metal = bool(adaln)
     _lora_fused_qkv = bool(qkv)
     _sdpa_out_concat = bool(sdpa_out_concat)
+
+
+class _PendingResidual:
+    """--w8a8-fused-residual: a W8A8 projection whose output goes straight into the block's gated residual (the
+    GEMM epilogue does both), so the attention / FFN hands back its input instead of the projected tensor."""
+
+    __slots__ = ("proj", "inp", "quantized")
+
+    def __init__(self, proj, inp: mx.array, quantized: tuple[mx.array, mx.array] | None = None) -> None:
+        self.proj, self.inp, self.quantized = proj, inp, quantized
+
+    def project(self) -> mx.array:
+        return self.proj(self.inp)
+
+    def gated_residual(self, base, gate, indices, delta) -> mx.array:
+        return self.proj.gated_residual(self.inp, base, gate, indices, delta, quantized=self.quantized)
+
+
+def _fused_residual_ready(module, attr: str, lora, defer_out_lora: bool) -> bool:
+    from .w8a8 import w8a8_fused_residual_enabled
+
+    return (defer_out_lora and lora is not None and w8a8_fused_residual_enabled()
+            and getattr(module, attr, None) is not None and getattr(module, "linear_capture", None) is None)
+
+
+def _adaln_quant(normed, scale, shift, indices, owner, attr: str):
+    """--w8a8-fused-adaln-quant: the AdaLN affine plus the next W8A8 projection's quantization in one kernel; the codes
+    wait on the projection (used when its input is the returned array). None when not eligible."""
+    from .w8a8 import ADALN_QUANT_MAX_K, quant_adaln_rows_int8_hadamard, w8a8_fused_adaln_quant_enabled
+
+    proj = getattr(owner, attr, None)
+    if (not w8a8_fused_adaln_quant_enabled() or proj is None or getattr(owner, "linear_capture", None) is not None
+            or len(normed.shape) != 3 or int(normed.shape[-1]) > ADALN_QUANT_MAX_K
+            or int(normed.shape[-1]) != int(proj.codes.shape[1]) or int(normed.shape[-1]) % proj.hb):
+        return None
+    q, sx, h = quant_adaln_rows_int8_hadamard(normed, scale, shift, indices, proj.hb)
+    proj.prequant = (h, q, sx)
+    return h
 
 
 _fused_fallback_warned: set[str] = set()
@@ -1152,6 +1194,14 @@ def set_sdpa_serial_heads(heads_per_group: int) -> None:
     if heads_per_group < 0:
         raise ValueError(f"heads per group must be >= 0, got {heads_per_group}")
     _sdpa_serial_heads = heads_per_group
+
+
+def set_sdpa_serial_min_rows(rows: int) -> None:
+    global _sdpa_serial_min_rows
+    rows = int(rows)
+    if rows < 0:
+        raise ValueError(f"rows must be >= 0, got {rows}")
+    _sdpa_serial_min_rows = rows
 
 
 def sdpa_serial_head_groups(
@@ -2032,7 +2082,7 @@ class Attention(nn.Module):
                 lambda: sdpa_head_batch_rank3(q, k, v, scale=self.scale, mask=None),
                 metadata={"sequence_length": S, "heads": self.heads},
             )
-        elif 0 < _sdpa_serial_heads < self.heads:
+        elif 0 < _sdpa_serial_heads < self.heads and S >= _sdpa_serial_min_rows:
             merged = _sdpa_out_concat and B == 1
             out = profiled_call(
                 "attention.sdpa_serial_heads",
@@ -2066,6 +2116,9 @@ class Attention(nn.Module):
                 lambda: out.transpose(0, 2, 1, 3).reshape(B, S, self.heads * self.head_dim),
                 metadata={"sequence_length": S},
             )
+        if _fused_residual_ready(self, "w8a8_out", lora, defer_out_lora) and not self.use_pre_out_proj_contiguous_candidate:
+            target = "attn.out_proj" if lora.has("attn.out_proj") else "attn.to_out.0"
+            return _PendingResidual(self.w8a8_out, out.astype(x.dtype)), lora.apply(target, out)
         projected = profiled_call(
             "attention.out_projection",
             "linear_projection",
@@ -2675,6 +2728,37 @@ class FeedForward(nn.Module):
             return linear_rank3_input_as_rank2(self.fc2, hidden)
         return project_linear(self.fc2, hidden)
 
+    def _fused_swiglu_quant(self, fused: mx.array, x: mx.array, lora, defer_out_lora: bool):
+        """--w8a8-fused-swiglu-quant (with --w8a8-fused-residual and --lora-fused-swiglu): the LoRA SwiGLU and fc2's
+        rotate-and-quantize in one kernel; returns the pending fc2 residual and its LoRA delta, or None (not eligible:
+        the usual path runs)."""
+        from .w8a8 import LORA_SWIGLU_MAX_F, quant_lora_swiglu_rows_int8_hadamard, w8a8_fused_swiglu_quant_enabled
+
+        if not (w8a8_fused_swiglu_quant_enabled() and _lora_fused_swiglu
+                and _fused_residual_ready(self, "w8a8_fc2", lora, defer_out_lora)
+                and not self.use_ffn_pre_fc2_contiguous_candidate and self._ffn <= LORA_SWIGLU_MAX_F):
+            return None
+        native = lora.has("mlp.fc1")
+        proj = self.w8a8_fc2
+
+        def run():
+            delta = lora.apply("mlp.fc1" if native else "ff.net.0.proj", x)
+            if delta.shape != fused.shape or not _same_dtype(fused, delta) or self._ffn % proj.hb:
+                return None
+            lead = fused.shape[:-1]
+            q, sx, h = quant_lora_swiglu_rows_int8_hadamard(fused.reshape(-1, 2 * self._ffn),
+                                                            delta.reshape(-1, 2 * self._ffn), proj.hb,
+                                                            diffusers_order=not native)
+            return q, sx, h.reshape(*lead, self._ffn)
+
+        out = profiled_call("ffn.swiglu", "ffn_swiglu", run,
+                            metadata={"sequence_length": x.shape[-2], "ffn_hidden_size": self._ffn, "fused_quant": True})
+        if out is None:
+            return None
+        q, sx, hidden = out
+        target = "mlp.fc2" if lora.has("mlp.fc2") else "ff.net.2"
+        return _PendingResidual(proj, hidden, quantized=(q, sx)), lora.apply(target, hidden)
+
     def _swiglu_hidden(self, fused: mx.array, x: mx.array | None = None, lora=None) -> mx.array:
         if self.use_ffn_metal_swiglu_candidate and lora is None and not self.use_mx_split_swiglu_candidate:
             return swiglu_from_fused_metal(fused, self._ffn)
@@ -2828,12 +2912,18 @@ class FeedForward(nn.Module):
                 lambda: self._fc1_project(x, lora=lora),
                 metadata={"sequence_length": x.shape[-2], "hidden_size": self._hidden, "ffn_hidden_size": self._ffn},
             )
+            pending = self._fused_swiglu_quant(fused, x, lora, defer_out_lora)
+            if pending is not None:
+                return pending
             hidden = profiled_call(
                 "ffn.swiglu",
                 "ffn_swiglu",
                 lambda: self._swiglu_hidden(fused, x=x, lora=lora),
                 metadata={"sequence_length": x.shape[-2], "ffn_hidden_size": self._ffn},
             )
+        if _fused_residual_ready(self, "w8a8_fc2", lora, defer_out_lora) and not self.use_ffn_pre_fc2_contiguous_candidate:
+            target = "mlp.fc2" if lora.has("mlp.fc2") else "ff.net.2"
+            return _PendingResidual(self.w8a8_fc2, hidden), lora.apply(target, hidden)
         projected = profiled_call(
             "ffn.fc2_projection",
             "linear_projection",
@@ -2990,6 +3080,9 @@ class TransformerBlock(nn.Module):
         def norm1_adaln() -> mx.array:
             h = self.norm1(x)
             if _adaln_affine_metal and _same_dtype(h, scale_msa, shift_msa, flag="--adaln-affine-metal"):
+                fused_quant = _adaln_quant(h, scale_msa, shift_msa, adaln_indices, self.attn, "w8a8_qkv")
+                if fused_quant is not None:
+                    return fused_quant
                 return adaln_affine(h, scale_msa, shift_msa, adaln_indices)
             if self.use_indexed_adaln_affine_metal_candidate and lora is None:
                 return indexed_adaln_affine_metal(h, scale_msa, shift_msa, adaln_indices)
@@ -3006,6 +3099,21 @@ class TransformerBlock(nn.Module):
             attn_out, attn_delta = self.attn(h, rotary, mask, lora, defer_out_lora=True)
         else:
             attn_out = self.attn(h, rotary, mask, lora)
+        if getattr(self.attn, "w8a8_qkv", None) is not None:
+            self.attn.w8a8_qkv.prequant = None
+
+        if isinstance(attn_out, _PendingResidual):
+            if _same_dtype(x, gate_msa, attn_out.inp, attn_delta):
+                pending = attn_out
+                x = profiled_call(
+                    "attention.out_projection",
+                    "linear_projection",
+                    lambda: pending.gated_residual(x, gate_msa, adaln_indices, attn_delta),
+                    metadata={"sequence_length": x.shape[-2], "fused_residual": True},
+                )
+                attn_out = None
+            else:
+                attn_out = attn_out.project()
 
         def msa_residual() -> mx.array:
             if fuse_residual:
@@ -3016,16 +3124,20 @@ class TransformerBlock(nn.Module):
                 return indexed_gated_residual_metal(x, gate_msa, adaln_indices, attn_out)
             return x + gate_msa[adaln_indices] * attn_out
 
-        x = profiled_call(
-            "block.msa_gated_residual",
-            "adaln_norm_residual",
-            msa_residual,
-            metadata={"sequence_length": x.shape[-2], "hidden_size": x.shape[-1]},
-        )
+        if attn_out is not None:
+            x = profiled_call(
+                "block.msa_gated_residual",
+                "adaln_norm_residual",
+                msa_residual,
+                metadata={"sequence_length": x.shape[-2], "hidden_size": x.shape[-1]},
+            )
 
         def norm2_adaln() -> mx.array:
             h = self.norm2(x)
             if _adaln_affine_metal and _same_dtype(h, scale_mlp, shift_mlp, flag="--adaln-affine-metal"):
+                fused_quant = _adaln_quant(h, scale_mlp, shift_mlp, adaln_indices, self.mlp, "w8a8_fc1")
+                if fused_quant is not None:
+                    return fused_quant
                 return adaln_affine(h, scale_mlp, shift_mlp, adaln_indices)
             if self.use_indexed_adaln_affine_metal_candidate and lora is None:
                 return indexed_adaln_affine_metal(h, scale_mlp, shift_mlp, adaln_indices)
@@ -3041,6 +3153,19 @@ class TransformerBlock(nn.Module):
             mlp_out, mlp_delta = self.mlp(h, lora, defer_out_lora=True)
         else:
             mlp_out = self.mlp(h, lora)
+        if getattr(self.mlp, "w8a8_fc1", None) is not None:
+            self.mlp.w8a8_fc1.prequant = None
+
+        if isinstance(mlp_out, _PendingResidual):
+            if _same_dtype(x, gate_mlp, mlp_out.inp, mlp_delta):
+                pending = mlp_out
+                return profiled_call(
+                    "ffn.fc2_projection",
+                    "linear_projection",
+                    lambda: pending.gated_residual(x, gate_mlp, adaln_indices, mlp_delta),
+                    metadata={"sequence_length": x.shape[-2], "fused_residual": True},
+                )
+            mlp_out = mlp_out.project()
 
         def mlp_residual() -> mx.array:
             if fuse_residual:

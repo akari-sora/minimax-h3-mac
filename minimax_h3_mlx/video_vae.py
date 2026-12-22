@@ -519,7 +519,8 @@ class ViTDecoder3d(nn.Module):
         if profiler is None or not getattr(profiler, "video_vae_stage_profile", False) or w8a8_active:
             for block in self.transformer_blocks:
                 tokens = block(tokens, rotary)
-                mx.eval(tokens)
+                if _DECODER_BLOCK_EVAL:
+                    mx.eval(tokens)
         else:
             category = "video_vae_stage_diagnostic"
             metadata = {"diagnostic_only": True, "not_headline_timing": True}
@@ -542,6 +543,16 @@ class ViTDecoder3d(nn.Module):
         out = tokens.reshape(b, d, h, w, self.out_channels, pt, p, p)
         out = out.transpose(0, 1, 5, 2, 6, 3, 7, 4)
         return out.reshape(b, d * pt, h * p, w * p, self.out_channels)
+
+
+# --video-vae-no-block-eval: the ViT decoder runs its 36 blocks as one graph per tile (evaluated when the tile is),
+# not one mx.eval per block (36 per tile, 2,016 per 5 s fox clip). Same kernels, same output bits; default: per block.
+_DECODER_BLOCK_EVAL = True
+
+
+def set_decoder_block_eval(enabled: bool) -> None:
+    global _DECODER_BLOCK_EVAL
+    _DECODER_BLOCK_EVAL = bool(enabled)
 
 
 class VideoVAE(nn.Module):

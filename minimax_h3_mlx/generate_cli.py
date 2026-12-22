@@ -548,6 +548,11 @@ def build_parser() -> argparse.ArgumentParser:
         "path, bit-identical and no faster at full length with --video-vae-w8a8 fused)",
     )
     parser.add_argument(
+        "--video-vae-no-block-eval", action="store_true",
+        help="run the ViT video decoder's blocks as one graph per tile instead of one evaluation per block (same "
+        "output; default off)",
+    )
+    parser.add_argument(
         "--dump-video-latent", default=None, metavar="PATH.npy",
         help="save the final VAE-space video latent (float32 .npy) right before decoding (diagnostic, default off)",
     )
@@ -625,6 +630,38 @@ def build_parser() -> argparse.ArgumentParser:
             "the GPU cache (same output; default 1, fastest on Apple M6; 0 = one call over all heads)"
         ),
     )
+    # --sdpa-s ... --sdpa-serial-head were unique abbreviations of --sdpa-serial-heads until
+    # --sdpa-serial-heads-min-rows existed; these hidden spellings keep them working.
+    parser.add_argument(
+        *("--sdpa-serial-heads"[:end] for end in range(len("--sdpa-s"), len("--sdpa-serial-heads"))),
+        dest="sdpa_serial_heads", type=int, default=argparse.SUPPRESS, help=argparse.SUPPRESS,
+    )
+    parser.add_argument(
+        "--w8a8-fused-residual",
+        action="store_true",
+        help="with --w8a8-weights, a Turbo LoRA and --lora-fused-residual: the out / fc2 GEMM epilogue does the gated "
+        "residual, so the projection output is never written and read back (same output; default off)",
+    )
+    parser.add_argument(
+        "--w8a8-fused-swiglu-quant",
+        action="store_true",
+        help="with --w8a8-fused-residual and --lora-fused-swiglu: the LoRA SwiGLU and fc2's int8 quantization in one "
+        "kernel, so the SwiGLU output is never read back (same output; default off)",
+    )
+    parser.add_argument(
+        "--w8a8-fused-adaln-quant",
+        action="store_true",
+        help="with --w8a8-weights and --adaln-affine-metal: the AdaLN affine and the next projection's int8 "
+        "quantization (qkv, fc1) in one kernel (same output; default off)",
+    )
+    parser.add_argument(
+        "--sdpa-serial-heads-min-rows",
+        type=int,
+        default=0,
+        metavar="N",
+        help="with --sdpa-serial-heads > 0: below N packed rows run one SDPA call over all heads instead (same output; "
+        "Apple M6: one call is faster below about 8,000 rows; default 0 = serial at every size)",
+    )
     parser.add_argument(
         "--lora-fused-swiglu",
         action="store_true",
@@ -679,6 +716,10 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="S",
         help="with --w8a8-weights: run fc2 as S K-slices plus one exact reduction (2 or 4; same output bits; Apple M6 "
         "fc2 1.6x at 15k rows; default 0 = one pass)",
+    )
+    # --w8a8-f was the unique abbreviation of --w8a8-fc2-split-k until the --w8a8-fused-* switches existed.
+    parser.add_argument(
+        "--w8a8-f", dest="w8a8_fc2_split_k", type=int, default=argparse.SUPPRESS, metavar="S", help=argparse.SUPPRESS
     )
     parser.add_argument(
         "--lora-fused-qkv",
@@ -1080,7 +1121,15 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     from minimax_h3_mlx.dit import set_fc2_split_k, set_lora_fused_kernels, set_sdpa_serial_heads
 
+    if args.video_vae_no_block_eval:
+        from minimax_h3_mlx.video_vae import set_decoder_block_eval
+
+        set_decoder_block_eval(False)
     set_sdpa_serial_heads(args.sdpa_serial_heads)
+    if args.sdpa_serial_heads_min_rows:
+        from minimax_h3_mlx.dit import set_sdpa_serial_min_rows
+
+        set_sdpa_serial_min_rows(args.sdpa_serial_heads_min_rows)
     set_fc2_split_k(args.fc2_split_k)
     set_lora_fused_kernels(
         swiglu=args.lora_fused_swiglu, residual=args.lora_fused_residual, adaln=args.adaln_affine_metal,
@@ -1107,6 +1156,20 @@ def main(argv: Sequence[str] | None = None) -> int:
                 set_w8a8_tile(args.w8a8_tile)
             except ValueError as exc:
                 raise SystemExit(str(exc)) from None
+        if args.w8a8_fused_residual:
+            from minimax_h3_mlx.w8a8 import set_w8a8_fused_residual
+
+            set_w8a8_fused_residual(True)
+        if args.w8a8_fused_adaln_quant:
+            from minimax_h3_mlx.w8a8 import set_w8a8_fused_adaln_quant
+
+            set_w8a8_fused_adaln_quant(True)
+        if args.w8a8_fused_swiglu_quant:
+            if not args.w8a8_fused_residual:
+                raise SystemExit("--w8a8-fused-swiglu-quant needs --w8a8-fused-residual")
+            from minimax_h3_mlx.w8a8 import set_w8a8_fused_swiglu_quant
+
+            set_w8a8_fused_swiglu_quant(True)
         if args.w8a8_fc2_split_k:
             from minimax_h3_mlx.w8a8 import set_w8a8_fc2_split_k
 

@@ -202,6 +202,136 @@ _QROT_SWIGLU_SRC = (
 )
 assert _QROT_SWIGLU_SRC.count("x_shape[1] / 2") == 1 and "metal::exp(-g)" in _QROT_SWIGLU_SRC
 
+# --w8a8-fused-swiglu-quant: the Turbo-LoRA SwiGLU (lora_fused.lora_swiglu: silu(g + dg) * (v + dv), bf16 after
+# every op, MLX's sigmoid) computed inside fc2's rotate-and-quantize, staged in threadgroup memory between the two
+# passes, so the SwiGLU output is written once (the fc2 LoRA still needs it) and never read back for the
+# quantization. Same rotation and rounding as _QROT_SRC: the same codes and scales as quantizing lora_swiglu's output.
+_QROT_LORA_SWIGLU_SRC = (
+    _QROT_SRC.replace("const int K = x_shape[1];", "const int K = F;\n  threadgroup T hs[F];")
+    .replace("const device T* xr = x + (size_t)row * K;",
+             "const device T* fr = fused + (size_t)row * 2 * K;\n  const device T* dr = delta + (size_t)row * 2 * K;")
+    .replace("for (int j = 0; j < EPL; ++j) v[j] = float(xr[base + j]);",
+             "if (pass == 0) {\n"
+             "        for (int j = 0; j < EPL; ++j) {\n"
+             "          const int c = base + j;\n"
+             "          const int gd = ORDER == 0 ? c : K + c;\n"
+             "          const int vd = ORDER == 0 ? K + c : c;\n"
+             "          T g = fr[c] + dr[gd];\n"
+             "          T up = fr[K + c] + dr[vd];\n"
+             "          T sg = H3Sigmoid()(g);\n"
+             "          T act = g * sg;\n"
+             "          T o = act * up;\n"
+             "          hs[c] = o;\n"
+             "          h[(size_t)row * K + c] = o;\n"
+             "          v[j] = float(o);\n"
+             "        }\n"
+             "      } else {\n"
+             "        for (int j = 0; j < EPL; ++j) v[j] = float(hs[base + j]);\n"
+             "      }")
+)
+assert _QROT_LORA_SWIGLU_SRC.count("threadgroup T hs[F];") == 1 and "H3Sigmoid()(g)" in _QROT_LORA_SWIGLU_SRC
+# --w8a8-fused-adaln-quant: the block's AdaLN affine (lora_fused.adaln_affine: normed * (1 + scale[idx]) + shift[idx],
+# bf16 after every op) computed inside the next projection's rotate-and-quantize (qkv after norm1, fc1 after norm2).
+# The modulated tensor is still written once (the LoRA down-projections read it) but not read back to quantize.
+_QROT_ADALN_SRC = (
+    _QROT_SRC.replace("const int K = x_shape[1];", "const int K = KK;\n  threadgroup T hs[KK];")
+    .replace("const device T* xr = x + (size_t)row * K;",
+             "const device T* nr = normed + (size_t)row * K;\n"
+             "  const uint mrow = static_cast<uint>(indices[row % SEQ]);")
+    .replace("for (int j = 0; j < EPL; ++j) v[j] = float(xr[base + j]);",
+             "if (pass == 0) {\n"
+             "        for (int j = 0; j < EPL; ++j) {\n"
+             "          const int c = base + j;\n"
+             "          T one_plus = static_cast<T>(1.0f) + scale[mrow * K + c];\n"
+             "          T scaled = nr[c] * one_plus;\n"
+             "          T o = scaled + shift[mrow * K + c];\n"
+             "          hs[c] = o;\n"
+             "          h[(size_t)row * K + c] = o;\n"
+             "          v[j] = float(o);\n"
+             "        }\n"
+             "      } else {\n"
+             "        for (int j = 0; j < EPL; ++j) v[j] = float(hs[base + j]);\n"
+             "      }")
+)
+assert _QROT_ADALN_SRC.count("threadgroup T hs[KK];") == 1
+_qrot_adaln_kernel = None
+ADALN_QUANT_MAX_K = 16384
+
+
+def quant_adaln_rows_int8_hadamard(normed: mx.array, scale: mx.array, shift: mx.array, indices: mx.array, hb: int,
+                                   nsgq: int = 8) -> tuple[mx.array, mx.array, mx.array]:
+    """adaln_affine(normed, scale, shift, indices) rotated by H and quantized per row: (codes [M, K], scale [M],
+    the bf16 modulated rows [B, S, K]). ``normed``: [B, S, K]; ``scale``/``shift``: [rows, K]; ``indices``: [S]."""
+    global _qrot_adaln_kernel
+    if _qrot_adaln_kernel is None:
+        _qrot_adaln_kernel = mx.fast.metal_kernel(
+            name="w8a8_qrot_adaln", input_names=["normed", "scale", "shift", "indices"], output_names=["q", "sx", "h"],
+            source=_QROT_ADALN_SRC, ensure_row_contiguous=True)
+    b, seq, k = normed.shape
+    if k % hb or hb % 32 or k > ADALN_QUANT_MAX_K:
+        raise ValueError(f"AdaLN quantization needs K % {hb} == 0 and K <= {ADALN_QUANT_MAX_K}, got K={k}")
+    idx = indices if indices.dtype in (mx.int32, mx.uint32) else indices.astype(mx.int32)
+    m = b * seq
+    q, s, h = _qrot_adaln_kernel(
+        inputs=[normed, scale, shift, idx],
+        template=[("T", normed.dtype), ("EPL", hb // 32), ("NSGQ", nsgq), ("KK", k), ("SEQ", int(seq))],
+        grid=(m * nsgq * 32, 1, 1), threadgroup=(nsgq * 32, 1, 1),
+        output_shapes=[(m, k), (m,), (b, seq, k)], output_dtypes=[mx.int8, mx.float32, normed.dtype])
+    return q, s, h
+
+
+_FUSED_ADALN_QUANT = False
+
+
+def set_w8a8_fused_adaln_quant(enabled: bool) -> None:
+    global _FUSED_ADALN_QUANT
+    _FUSED_ADALN_QUANT = bool(enabled)
+
+
+def w8a8_fused_adaln_quant_enabled() -> bool:
+    return _FUSED_ADALN_QUANT
+
+
+_qrot_lora_swiglu_kernel = None
+LORA_SWIGLU_MAX_F = 16384  # threadgroup staging of one bf16 row: 32 KB
+
+
+def quant_lora_swiglu_rows_int8_hadamard(fused: mx.array, delta: mx.array, hb: int, *, diffusers_order: bool,
+                                         nsgq: int = 8) -> tuple[mx.array, mx.array, mx.array]:
+    """lora_swiglu(fused, delta) rotated by H (block hb) and quantized per row: (codes [M, F], scale [M], the bf16
+    SwiGLU output [M, F]). ``fused``/``delta``: [M, 2F] (delta in diffusers [value; gate] order when
+    ``diffusers_order``)."""
+    global _qrot_lora_swiglu_kernel
+    if _qrot_lora_swiglu_kernel is None:
+        from .lora_fused import _HEADER as _LORA_HEADER
+
+        _qrot_lora_swiglu_kernel = mx.fast.metal_kernel(
+            name="w8a8_qrot_lora_swiglu", input_names=["fused", "delta"], output_names=["q", "sx", "h"],
+            source=_QROT_LORA_SWIGLU_SRC, header=_LORA_HEADER, ensure_row_contiguous=True)
+    m, k2 = fused.shape
+    f = k2 // 2
+    if f % hb or hb % 32 or f > LORA_SWIGLU_MAX_F:
+        raise ValueError(f"LoRA SwiGLU quantization needs F % {hb} == 0 and F <= {LORA_SWIGLU_MAX_F}, got F={f}")
+    q, s, h = _qrot_lora_swiglu_kernel(
+        inputs=[fused, delta],
+        template=[("T", fused.dtype), ("EPL", hb // 32), ("NSGQ", nsgq), ("F", f), ("ORDER", 1 if diffusers_order else 0)],
+        grid=(m * nsgq * 32, 1, 1), threadgroup=(nsgq * 32, 1, 1),
+        output_shapes=[(m, f), (m,), (m, f)], output_dtypes=[mx.int8, mx.float32, fused.dtype])
+    return q, s, h
+
+
+_FUSED_SWIGLU_QUANT = False
+
+
+def set_w8a8_fused_swiglu_quant(enabled: bool) -> None:
+    global _FUSED_SWIGLU_QUANT
+    _FUSED_SWIGLU_QUANT = bool(enabled)
+
+
+def w8a8_fused_swiglu_quant_enabled() -> bool:
+    return _FUSED_SWIGLU_QUANT
+
+
 _gemm_kernel = None
 _gemm_splitk_kernel = None
 _splitk_reduce_kernel = None
@@ -341,6 +471,95 @@ def int8_gemm_splitk(a, b, sa, sb, *, splits, tm=128, tn=64, nsg=4, swz=1, out_d
         output_shapes=[(m, n)], output_dtypes=[out_dtype])[0]
 
 
+# --w8a8-fused-residual: the gated residual of the Turbo-LoRA block (lora_fused.lora_gated_residual,
+# ``base + gate[idx] * (proj + delta)``, each op rounded to bf16) done in the GEMM epilogue, so the projection output is
+# never written and read back. The epilogue first rounds ``proj`` exactly as int8_gemm writes it, then repeats the
+# residual kernel's ops in the same order and type: the same bits.
+_RES_EPILOGUE = (
+    "OT proj_v = static_cast<OT>(float(cT[i]) * float(sa[m]) * float(sb[n]));\n"
+    "        const size_t e = (size_t)m * N + n;\n"
+    "        const uint grow = static_cast<uint>(indices[m % SEQ]);\n"
+    "        OT branch = proj_v + delta[e];\n"
+    "        OT gated = gate[grow * N + n] * branch;\n"
+    "        y[e] = base[e] + gated;"
+)
+_GEMM_RES_SRC = _GEMM_SRC.replace(
+    "y[(size_t)m * N + n] = static_cast<OT>(float(cT[i]) * float(sa[m]) * float(sb[n]));", _RES_EPILOGUE)
+_SPLITK_RES_REDUCE_SRC = r"""
+  const uint e = thread_position_in_grid.x;
+  const uint N = sb_shape[0];
+  const uint MN = part_shape[0] / KS;
+  if (e >= MN) return;
+  int acc = part[e];
+  for (int s = 1; s < KS; ++s) acc += part[(size_t)s * MN + e];
+  const uint m = e / N, n = e - m * N;
+  OT proj_v = static_cast<OT>(float(acc) * float(sa[m]) * float(sb[n]));
+  const uint grow = static_cast<uint>(indices[m % SEQ]);
+  OT branch = proj_v + delta[e];
+  OT gated = gate[grow * N + n] * branch;
+  y[e] = base[e] + gated;
+"""
+_gemm_res_kernel = None
+_splitk_res_reduce_kernel = None
+
+
+def int8_gemm_gated_residual(a, b, sa, sb, base, gate, indices, delta, *, seq, splits=0, tile=None):
+    """``base + gate[indices[row % seq]] * (int8_gemm(a, b, sa, sb) + delta)`` with ``int8_gemm``'s and the residual
+    kernel's rounding (bf16 after every op). ``base``/``delta``: [M, N]; ``gate``: [rows, N]; ``indices``: [seq] int32.
+    ``splits`` > 1 runs the split-K kernel (same bits)."""
+    global _gemm_res_kernel, _splitk_res_reduce_kernel
+    m, k = a.shape
+    n = b.shape[0]
+    out_dtype = base.dtype
+    if splits > 1:
+        global _gemm_splitk_kernel
+        if _gemm_splitk_kernel is None:
+            int8_gemm_splitk(a[:1], b, sa[:1], sb, splits=splits, **_SPLIT_K_TILE)  # builds the slice kernel
+        if _splitk_res_reduce_kernel is None:
+            _splitk_res_reduce_kernel = mx.fast.metal_kernel(
+                name="w8a8_splitk_res_reduce", input_names=["part", "sa", "sb", "base", "gate", "indices", "delta"],
+                output_names=["y"], source=_SPLITK_RES_REDUCE_SRC, ensure_row_contiguous=True)
+        t = _SPLIT_K_TILE
+        tiles = ((m + t["tm"] - 1) // t["tm"]) * ((n + t["tn"] - 1) // t["tn"])
+        part = _gemm_splitk_kernel(
+            inputs=[a, b],
+            template=[("AT", mx.int8), ("BT", mx.int8), ("CT", mx.int32), ("TM", t["tm"]), ("TN", t["tn"]),
+                      ("NSG", t["nsg"]), ("SWZ", t["swz"]), ("KS", splits), ("RELAX", False)],
+            grid=(tiles * splits * t["nsg"] * 32, 1, 1), threadgroup=(t["nsg"] * 32, 1, 1),
+            output_shapes=[(splits * m * n,)], output_dtypes=[mx.int32])[0]
+        return _splitk_res_reduce_kernel(
+            inputs=[part, sa, sb, base, gate, indices, delta],
+            template=[("OT", out_dtype), ("KS", splits), ("SEQ", int(seq))],
+            grid=(m * n, 1, 1), threadgroup=(256, 1, 1), output_shapes=[(m, n)], output_dtypes=[out_dtype])[0]
+    if _gemm_res_kernel is None:
+        _gemm_res_kernel = mx.fast.metal_kernel(
+            name="w8a8_gemm_res", input_names=["a", "b", "sa", "sb", "base", "gate", "indices", "delta"],
+            output_names=["y"], source=_GEMM_RES_SRC, header=_HEADER, ensure_row_contiguous=True)
+    t = tile or pick_tile(k, n)
+    tm, tn, nsg, swz = t["tm"], t["tn"], t["nsg"], t["swz"]
+    if n % tn or k % 32:
+        raise ValueError(f"W8A8 GEMM needs N % {tn} == 0 and K % 32 == 0, got N={n} K={k}")
+    tiles = ((m + tm - 1) // tm) * ((n + tn - 1) // tn)
+    return _gemm_res_kernel(
+        inputs=[a, b, sa, sb, base, gate, indices, delta],
+        template=[("AT", mx.int8), ("BT", mx.int8), ("CT", mx.int32), ("OT", out_dtype), ("TM", tm), ("TN", tn),
+                  ("NSG", nsg), ("SWZ", swz), ("RELAX", False), ("SEQ", int(seq))],
+        grid=(tiles * nsg * 32, 1, 1), threadgroup=(nsg * 32, 1, 1),
+        output_shapes=[(m, n)], output_dtypes=[out_dtype])[0]
+
+
+_FUSED_RESIDUAL = False
+
+
+def set_w8a8_fused_residual(enabled: bool) -> None:
+    global _FUSED_RESIDUAL
+    _FUSED_RESIDUAL = bool(enabled)
+
+
+def w8a8_fused_residual_enabled() -> bool:
+    return _FUSED_RESIDUAL
+
+
 def quant_rows_int8_hadamard(x: mx.array, hb: int, nsgq: int = 8) -> tuple[mx.array, mx.array]:
     """Rotate each row by H (block hb) and quantize symmetric int8 per row: (codes [M, K], scale [M])."""
     global _qrot_kernel
@@ -388,6 +607,9 @@ class W8A8Projection:
         n, k = codes.shape
         self.tile = pick_tile(int(k), int(n))
         self.split_k = 0  # set on fc2 by attach_block when --w8a8-fc2-split-k is on
+        # --w8a8-fused-adaln-quant: (the modulated input array, its codes, its scales), made by the AdaLN kernel and
+        # used by the next call whose input is that very array
+        self.prequant: tuple[mx.array, mx.array, mx.array] | None = None
 
     def _gemm(self, q: mx.array, sx: mx.array, out_dtype) -> mx.array:
         m, n = int(q.shape[0]), int(self.codes.shape[0])
@@ -400,12 +622,30 @@ class W8A8Projection:
         if int(x.shape[-1]) != int(self.codes.shape[1]):
             raise ValueError(f"W8A8 projection expects {int(self.codes.shape[1])} input features, got {x.shape[-1]}")
         lead = x.shape[:-1]
-        x2 = x.reshape(-1, x.shape[-1])
-        q, sx = quant_rows_int8_hadamard(x2, self.hb)
+        pre, self.prequant = self.prequant, None
+        if pre is not None and pre[0] is x:
+            q, sx = pre[1], pre[2]
+        else:
+            q, sx = quant_rows_int8_hadamard(x.reshape(-1, x.shape[-1]), self.hb)
         y = self._gemm(q, sx, x.dtype)
         if self.bias is not None:
             y = y + self.bias.astype(y.dtype)
         return y.reshape(*lead, y.shape[-1])
+
+    def gated_residual(self, x: mx.array | None, base: mx.array, gate: mx.array, indices: mx.array,
+                       delta: mx.array, quantized: tuple[mx.array, mx.array] | None = None) -> mx.array:
+        """``base + gate[indices] * (self(x) + delta)`` in one GEMM (``--w8a8-fused-residual``; same bits as the
+        projection followed by lora_fused.lora_gated_residual). ``x``/``base``/``delta``: [B, S, *]; ``quantized``:
+        x's codes and scales already made (``--w8a8-fused-swiglu-quant``)."""
+        k, n = int(self.codes.shape[1]), int(self.codes.shape[0])
+        q, sx = quantized if quantized is not None else quant_rows_int8_hadamard(x.reshape(-1, k), self.hb)
+        m = int(q.shape[0])
+        idx = indices if indices.dtype in (mx.int32, mx.uint32) else indices.astype(mx.int32)
+        s = self.split_k
+        splits = s if s > 1 and k % (32 * s) == 0 and s * m * n * 4 <= _SPLIT_K_MAX_BYTES else 0
+        y = int8_gemm_gated_residual(q, self.codes, sx, self.scale, base.reshape(-1, n), gate, idx,
+                                     delta.reshape(-1, n), seq=int(base.shape[-2]), splits=splits, tile=self.tile)
+        return y.reshape(base.shape)
 
     def swiglu(self, fused: mx.array) -> mx.array:
         """This projection applied to SiLU(gate) * up, where ``fused`` = [gate | up] (width 2K)."""

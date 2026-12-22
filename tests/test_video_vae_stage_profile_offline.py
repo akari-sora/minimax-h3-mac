@@ -16,7 +16,8 @@ def test_decoder_stage_opt_in_preserves_block_result():
     # the branch reads ``w8a8_active``, computed just before it in __call__; pass it in as an argument
     fn = ast.FunctionDef(name="run", args=ast.arguments(posonlyargs=[], args=[ast.arg(arg=x) for x in ("self", "tokens", "rotary", "profiler", "mx", "w8a8_active")], kwonlyargs=[], kw_defaults=[], defaults=[]), body=[branch, ast.Return(value=ast.Name(id="tokens", ctx=ast.Load()))], decorator_list=[])
     module = ast.fix_missing_locations(ast.Module(body=[fn], type_ignores=[]))
-    scope = {}; exec(compile(module, "<decoder branch>", "exec"), scope)
+    # module globals the branch reads (the default of --video-vae-no-block-eval: evaluate per block)
+    scope = {"_DECODER_BLOCK_EVAL": True}; exec(compile(module, "<decoder branch>", "exec"), scope)
 
     class Value:
         dtype = "fake"
