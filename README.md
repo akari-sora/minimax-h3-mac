@@ -2,7 +2,7 @@
 
 English | [繁體中文](README.zh-TW.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
-Generate video with stereo sound locally on Apple Silicon. [v0.2.0 release](https://github.com/akari-sora/minimax-h3-mac/releases/tag/v0.2.0)
+Generate video with stereo sound locally on Apple Silicon. [v0.3.0 release](https://github.com/akari-sora/minimax-h3-mac/releases/tag/v0.3.0)
 
 <p align="center">
   <a href="https://cdn.jsdelivr.net/gh/akari-sora/minimax-h3-mac@v0.1.0/examples/m6-24gb-fox-fast/fox-864x480-fast.mp4"><img src="docs/img/m6-fox-fast-teaser.webp" width="100%" alt="A silver-white fox in an autumn forest, made with the fast path on a 24 GB Apple M6"></a>

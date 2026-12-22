@@ -2,7 +2,7 @@
 
 [English](README.md) | [繁體中文](README.zh-TW.md) | [简体中文](README.zh-CN.md) | 日本語
 
-Apple Silicon の Mac で、ステレオ音声付きの動画をローカル生成します。 [v0.2.0 リリース](https://github.com/akari-sora/minimax-h3-mac/releases/tag/v0.2.0)
+Apple Silicon の Mac で、ステレオ音声付きの動画をローカル生成します。 [v0.3.0 リリース](https://github.com/akari-sora/minimax-h3-mac/releases/tag/v0.3.0)
 
 <p align="center">
   <a href="https://cdn.jsdelivr.net/gh/akari-sora/minimax-h3-mac@v0.1.0/examples/m6-24gb-fox-fast/fox-864x480-fast.mp4"><img src="docs/img/m6-fox-fast-teaser.webp" width="100%" alt="秋の森にいる銀白色のキツネ。24 GB の Apple M6 で高速パスを使って生成"></a>

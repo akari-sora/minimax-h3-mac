@@ -2,7 +2,7 @@
 
 [English](README.md) | [繁體中文](README.zh-TW.md) | 简体中文 | [日本語](README.ja.md)
 
-在 Apple Silicon Mac 本地生成视频和立体声。 [v0.2.0 发行说明](https://github.com/akari-sora/minimax-h3-mac/releases/tag/v0.2.0)
+在 Apple Silicon Mac 本地生成视频和立体声。 [v0.3.0 发行说明](https://github.com/akari-sora/minimax-h3-mac/releases/tag/v0.3.0)
 
 <p align="center">
   <a href="https://cdn.jsdelivr.net/gh/akari-sora/minimax-h3-mac@v0.1.0/examples/m6-24gb-fox-fast/fox-864x480-fast.mp4"><img src="docs/img/m6-fox-fast-teaser.webp" width="100%" alt="秋天森林里的银白色狐狸，24 GB Apple M6 以快速路径生成"></a>
