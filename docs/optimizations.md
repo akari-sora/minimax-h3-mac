@@ -174,6 +174,25 @@ timings: the last row of the table.
   `qkv:256/64/8/2,w2:128/64/4/4`, `default` for the built-in table, or `off`. A tile that does not fit a projection is
   skipped with a message. `scripts/vae_exact_probe.py` checks every tile on your Mac and prints the fastest spec.
 
+**Fused DiT kernels for a run without a LoRA.** Off by default and not part of the preset. `--lora-fused-*`,
+`--w8a8-fused-residual` and `--w8a8-fused-swiglu-quant` do nothing when no LoRA is loaded, for example with the base model at
+20 steps. `--base-fused-kernels LIST` turns on the same passes without the LoRA terms; the output keeps the same bits. No
+timing is published yet.
+
+| Name in `LIST` | What becomes one pass |
+|---|---|
+| `qkv` | q/k RMSNorm, RoPE and the SDPA layout of q, k and v |
+| `swiglu` | the SwiGLU of the feed-forward |
+| `residual` | both gated residuals |
+| `w8a8-residual` | the same residuals, written by the out / fc2 int8 GEMM (needs `--w8a8-weights`) |
+| `w8a8-swiglu-quant` | the SwiGLU and fc2's int8 quantization (needs `w8a8-residual`) |
+
+Use `all`, which turns on every kernel that fits the weights; the single names are there to compare kernels. On its own,
+`w8a8-residual` raises the peak memory more than any other choice. The log says how often each one ran, and how often one was not eligible.
+With `all` and `--w8a8-weights`, `residual` shows 0 and `swiglu` counts only the text refiner, because the `w8a8-*` kernels
+do their work in the DiT blocks. `scripts/base_fused_probe.py` compares the bits on your Mac and times each kernel; it needs
+no model files.
+
 ---
 
 ← Prev: [Benchmarks and method](bench-method.md) · Next: [Quality](quality.md) → · [Troubleshooting](troubleshooting.md)

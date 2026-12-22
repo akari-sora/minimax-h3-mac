@@ -22,6 +22,11 @@ pip install -U huggingface_hub
 brew install ffmpeg
 ```
 
+**MLX and mlx-vlm versions.** `requirements.txt` installs MLX 0.32.0 and mlx-vlm 0.6.10, the versions the M6 times on these
+pages were measured with. On the M6, MLX 0.32.5 was 12 % slower and gave a different picture from the same seed
+([PSNR 26 dB against 0.32.0](apple-m6-24gb.md)). mlx-vlm runs the text encoder; newer versions have not been compared. The
+package itself accepts newer versions of both (`pyproject.toml`); if you upgrade, expect other times and other pictures.
+
 **Weights** from their official sources at pinned revisions (this repository mirrors none), then the 4-bit text
 encoder and the W8A8 DiT store, built once on your Mac:
 

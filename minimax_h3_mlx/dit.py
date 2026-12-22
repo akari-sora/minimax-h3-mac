@@ -33,6 +33,7 @@ import sys
 import mlx.core as mx
 import mlx.nn as nn
 
+from . import base_fused, lora_fused
 from .activation_quant import project_linear
 from .block_cache import BlockResidualCache
 from .config import MODALITY_NUM, DiTConfig
@@ -1176,6 +1177,14 @@ def _warn_fused_fallback(flag: str, why: str) -> None:
         print(f"warning: {flag} requested but not used here ({why}); running the MLX ops", file=sys.stderr, flush=True)
 
 
+def _fused_silu_ok(flag: str) -> bool:
+    """Whether the fused kernels' SiLU has the bits of this MLX's ``nn.silu`` (checked once per process)."""
+    if lora_fused.silu_exp() is not None:
+        return True
+    _warn_fused_fallback(flag, "neither form of its SiLU gives this MLX version's bits")
+    return False
+
+
 # --block-async-eval: when every block of the streamed DiT is loaded at once (one group spanning all blocks, e.g.
 # --stream-block-group-size 50 on a Mac with the memory), no slot is rebound inside a step, so the per-block
 # mx.eval that protects rebinding is not needed: mx.async_eval lets the CPU encode block i+1 while the GPU runs
@@ -1990,6 +1999,42 @@ class Attention(nn.Module):
             _warn_fused_fallback("--lora-fused-qkv", f"lora targets/shape/dtype: x {x.shape} {x.dtype}")
         return ok
 
+    def _base_fused_qkv_applies(self, x: mx.array, rotary, lora) -> bool:
+        """``--base-fused-kernels qkv``: a rotary attention without a LoRA and without a q/k/v layout probe."""
+        if lora is not None or rotary is None or not base_fused.enabled("qkv"):
+            return False
+        ok = (
+            int(x.shape[0]) == 1
+            and self.head_dim == 128
+            and int(rotary[0].shape[-1]) == 96
+            and x.dtype == mx.bfloat16
+            and self.q_norm.weight.dtype == x.dtype
+            and self.k_norm.weight.dtype == x.dtype
+            and not (self.use_qkv_rmsnorm_rotary_sdpa_metal_candidate or self.use_qkv_rmsnorm_sdpa_metal_candidate
+                     or self.use_qkv_pretranspose_layout_candidate or self.use_rotary_qk_metal_candidate)
+        )
+        if not ok:
+            base_fused.FALLBACKS["qkv"] += 1
+        return ok
+
+    def _base_fused_qkv_tensors(self, x: mx.array, rotary) -> tuple[mx.array, mx.array, mx.array]:
+        """``--base-fused-kernels qkv``: one pass for q/k RMSNorm, RoPE and the SDPA layout."""
+        B, S, _ = x.shape
+        qkv = profiled_call(
+            "attention.qkv_projection",
+            "linear_projection",
+            lambda: self._qkv_project(x).reshape(B, S, self.heads, 3, self.head_dim),
+            metadata={"heads": self.heads, "head_dim": self.head_dim, "sequence_length": S},
+        )
+        base_fused.CALLS["qkv"] += 1
+        return profiled_call(
+            "attention.base_qkv_glue",
+            "attention_sdpa",
+            lambda: base_fused.qkv_glue(qkv, self.q_norm.weight, self.k_norm.weight, rotary[0], rotary[1],
+                                        self.qk_norm_eps),
+            metadata={"sequence_length": S},
+        )
+
     def _lora_fused_qkv_tensors(self, x: mx.array, rotary, lora) -> tuple[mx.array, mx.array, mx.array]:
         """``--lora-fused-qkv``: one pass for the q/k/v LoRA adds, q/k RMSNorm, RoPE and SDPA layout."""
         B, S, _ = x.shape
@@ -2032,7 +2077,8 @@ class Attention(nn.Module):
         mask: mx.array | None = None,
         lora=None,
         defer_out_lora: bool = False,
-    ) -> mx.array | tuple[mx.array, mx.array]:
+        defer_out: bool = False,
+    ) -> mx.array | tuple[mx.array, mx.array] | base_fused.PendingProjection:
         B, S, _ = x.shape
         fused_rotary = False
         if rotary is not None and self.use_qkv_rmsnorm_rotary_sdpa_metal_candidate and lora is None:
@@ -2040,6 +2086,9 @@ class Attention(nn.Module):
             fused_rotary = True
         elif self._lora_fused_qkv_applies(x, rotary, lora):
             q, k, v = self._lora_fused_qkv_tensors(x, rotary, lora)
+            fused_rotary = True
+        elif self._base_fused_qkv_applies(x, rotary, lora):
+            q, k, v = self._base_fused_qkv_tensors(x, rotary)
             fused_rotary = True
         else:
             q, k, v = self._qkv_sdpa_tensors(x, lora=lora)
@@ -2119,6 +2168,10 @@ class Attention(nn.Module):
         if _fused_residual_ready(self, "w8a8_out", lora, defer_out_lora) and not self.use_pre_out_proj_contiguous_candidate:
             target = "attn.out_proj" if lora.has("attn.out_proj") else "attn.to_out.0"
             return _PendingResidual(self.w8a8_out, out.astype(x.dtype)), lora.apply(target, out)
+        if defer_out and lora is None:  # the caller's gated residual goes into the GEMM epilogue
+            if base_fused.projection_ready(self, "w8a8_out") and not self.use_pre_out_proj_contiguous_candidate:
+                return base_fused.PendingProjection(self.w8a8_out, out.astype(x.dtype), x.dtype)
+            base_fused.FALLBACKS["w8a8-residual"] += 1
         projected = profiled_call(
             "attention.out_projection",
             "linear_projection",
@@ -2736,7 +2789,8 @@ class FeedForward(nn.Module):
 
         if not (w8a8_fused_swiglu_quant_enabled() and _lora_fused_swiglu
                 and _fused_residual_ready(self, "w8a8_fc2", lora, defer_out_lora)
-                and not self.use_ffn_pre_fc2_contiguous_candidate and self._ffn <= LORA_SWIGLU_MAX_F):
+                and not self.use_ffn_pre_fc2_contiguous_candidate and self._ffn <= LORA_SWIGLU_MAX_F
+                and _fused_silu_ok("--w8a8-fused-swiglu-quant")):
             return None
         native = lora.has("mlp.fc1")
         proj = self.w8a8_fc2
@@ -2759,9 +2813,35 @@ class FeedForward(nn.Module):
         target = "mlp.fc2" if lora.has("mlp.fc2") else "ff.net.2"
         return _PendingResidual(proj, hidden, quantized=(q, sx)), lora.apply(target, hidden)
 
+    def _base_swiglu_quant(self, fused: mx.array):
+        """``--base-fused-kernels w8a8-swiglu-quant`` (with ``w8a8-residual``): SwiGLU and fc2's rotate-and-quantize in
+        one kernel; the pending fc2 residual, or None when not eligible (the usual path runs)."""
+        if not (base_fused.enabled("w8a8-swiglu-quant") and base_fused.enabled("w8a8-residual")):
+            return None
+        if not (base_fused.projection_ready(self, "w8a8_fc2") and fused.dtype == mx.bfloat16
+                and self._ffn <= base_fused.LORA_SWIGLU_MAX_F and self._ffn % self.w8a8_fc2.hb == 0
+                and self._ffn == int(self.w8a8_fc2.codes.shape[1])
+                and lora_fused.silu_exp() is not None
+                and not (self.use_ffn_pre_fc2_contiguous_candidate or self.use_ffn_metal_swiglu_candidate)):
+            base_fused.FALLBACKS["w8a8-swiglu-quant"] += 1
+            return None
+        base_fused.CALLS["w8a8-swiglu-quant"] += 1
+        quantized = profiled_call(
+            "ffn.swiglu",
+            "ffn_swiglu",
+            lambda: base_fused.quant_swiglu_rows(fused.reshape(-1, 2 * self._ffn), self.w8a8_fc2.hb),
+            metadata={"sequence_length": fused.shape[-2], "ffn_hidden_size": self._ffn, "fused_quant": True},
+        )
+        return base_fused.PendingProjection(self.w8a8_fc2, None, fused.dtype, quantized=quantized)
+
     def _swiglu_hidden(self, fused: mx.array, x: mx.array | None = None, lora=None) -> mx.array:
         if self.use_ffn_metal_swiglu_candidate and lora is None and not self.use_mx_split_swiglu_candidate:
             return swiglu_from_fused_metal(fused, self._ffn)
+        if lora is None and base_fused.enabled("swiglu"):
+            if fused.dtype == mx.bfloat16 and lora_fused.silu_exp() is not None:
+                base_fused.CALLS["swiglu"] += 1
+                return base_fused.swiglu(fused, self._ffn)
+            base_fused.FALLBACKS["swiglu"] += 1
         if self.use_mx_split_swiglu_candidate:
             gate, value = mx.split(fused, 2, axis=-1)
         else:
@@ -2769,7 +2849,8 @@ class FeedForward(nn.Module):
         if lora is not None and _lora_fused_swiglu and x is not None:
             native = lora.has("mlp.fc1")
             delta = lora.apply("mlp.fc1" if native else "ff.net.0.proj", x)
-            if delta.shape == fused.shape and _same_dtype(fused, delta, flag="--lora-fused-swiglu"):
+            if (delta.shape == fused.shape and _same_dtype(fused, delta, flag="--lora-fused-swiglu")
+                    and _fused_silu_ok("--lora-fused-swiglu")):
                 return lora_swiglu(fused, delta, self._ffn, diffusers_order=not native)
             if native:
                 gate_delta, value_delta = mx.split(delta, 2, axis=-1)
@@ -2884,7 +2965,13 @@ class FeedForward(nn.Module):
         out = mx.concatenate(chunks, axis=1)
         return out.reshape(batch, sequence, out.shape[-1])
 
-    def __call__(self, x: mx.array, lora=None, defer_out_lora: bool = False) -> mx.array | tuple[mx.array, mx.array]:
+    def __call__(
+        self,
+        x: mx.array,
+        lora=None,
+        defer_out_lora: bool = False,
+        defer_out: bool = False,
+    ) -> mx.array | tuple[mx.array, mx.array] | base_fused.PendingProjection:
         if self.use_ffn_subgraph_compile_candidate and lora is None:
             return profiled_call("ffn.subgraph_compiled", "ffn_swiglu", lambda: self._ffn_subgraph_compiled()(x))
         if self.use_ffn_sequence_chunk_candidate and lora is None:
@@ -2912,7 +2999,10 @@ class FeedForward(nn.Module):
                 lambda: self._fc1_project(x, lora=lora),
                 metadata={"sequence_length": x.shape[-2], "hidden_size": self._hidden, "ffn_hidden_size": self._ffn},
             )
-            pending = self._fused_swiglu_quant(fused, x, lora, defer_out_lora)
+            if defer_out and lora is None:
+                pending = self._base_swiglu_quant(fused)
+            else:
+                pending = self._fused_swiglu_quant(fused, x, lora, defer_out_lora)
             if pending is not None:
                 return pending
             hidden = profiled_call(
@@ -2924,6 +3014,10 @@ class FeedForward(nn.Module):
         if _fused_residual_ready(self, "w8a8_fc2", lora, defer_out_lora) and not self.use_ffn_pre_fc2_contiguous_candidate:
             target = "mlp.fc2" if lora.has("mlp.fc2") else "ff.net.2"
             return _PendingResidual(self.w8a8_fc2, hidden), lora.apply(target, hidden)
+        if defer_out and lora is None:  # the caller's gated residual goes into the GEMM epilogue
+            if base_fused.projection_ready(self, "w8a8_fc2") and not self.use_ffn_pre_fc2_contiguous_candidate:
+                return base_fused.PendingProjection(self.w8a8_fc2, hidden, hidden.dtype)
+            base_fused.FALLBACKS["w8a8-residual"] += 1
         projected = profiled_call(
             "ffn.fc2_projection",
             "linear_projection",
@@ -3049,6 +3143,29 @@ class TransformerBlock(nn.Module):
         self.use_indexed_adaln_affine_metal_candidate = False
         self.use_indexed_gated_residual_metal_candidate = False
 
+    @staticmethod
+    def _base_pending_residual(label: str, pending, x: mx.array, gate: mx.array, adaln_indices: mx.array):
+        """Run a pending projection: (None, the gated residual) from one GEMM, or (the projection, None) when the
+        dtypes rule that out."""
+        if not (x.dtype == gate.dtype == pending.dtype):
+            base_fused.FALLBACKS["w8a8-residual"] += 1
+            return pending.project(x), None
+        base_fused.CALLS["w8a8-residual"] += 1
+        return None, profiled_call(
+            label,
+            "linear_projection",
+            lambda: pending.gated_residual(x, gate, adaln_indices),
+            metadata={"sequence_length": x.shape[-2], "fused_residual": True},
+        )
+
+    @staticmethod
+    def _base_residual_applies(x: mx.array, gate: mx.array, projected: mx.array, lora) -> bool:
+        if lora is not None or not base_fused.enabled("residual"):
+            return False
+        ok = len(x.shape) == 3 and x.dtype == mx.bfloat16 and gate.dtype == projected.dtype == x.dtype
+        (base_fused.CALLS if ok else base_fused.FALLBACKS)["residual"] += 1
+        return ok
+
     def __call__(
         self,
         x: mx.array,
@@ -3095,8 +3212,11 @@ class TransformerBlock(nn.Module):
             metadata={"sequence_length": x.shape[-2], "hidden_size": x.shape[-1]},
         )
         fuse_residual = _lora_fused_residual and lora is not None
+        defer_base = lora is None and base_fused.enabled("w8a8-residual")
         if fuse_residual:
             attn_out, attn_delta = self.attn(h, rotary, mask, lora, defer_out_lora=True)
+        elif defer_base:
+            attn_out = self.attn(h, rotary, mask, None, defer_out=True)
         else:
             attn_out = self.attn(h, rotary, mask, lora)
         if getattr(self.attn, "w8a8_qkv", None) is not None:
@@ -3114,6 +3234,9 @@ class TransformerBlock(nn.Module):
                 attn_out = None
             else:
                 attn_out = attn_out.project()
+        elif isinstance(attn_out, base_fused.PendingProjection):
+            attn_out, done = self._base_pending_residual("attention.out_projection", attn_out, x, gate_msa, adaln_indices)
+            x = done if attn_out is None else x
 
         def msa_residual() -> mx.array:
             if fuse_residual:
@@ -3122,6 +3245,8 @@ class TransformerBlock(nn.Module):
                 return x + gate_msa[adaln_indices] * (attn_out + attn_delta)
             if self.use_indexed_gated_residual_metal_candidate and lora is None:
                 return indexed_gated_residual_metal(x, gate_msa, adaln_indices, attn_out)
+            if self._base_residual_applies(x, gate_msa, attn_out, lora):
+                return base_fused.gated_residual(x, gate_msa, adaln_indices, attn_out)
             return x + gate_msa[adaln_indices] * attn_out
 
         if attn_out is not None:
@@ -3151,6 +3276,8 @@ class TransformerBlock(nn.Module):
         )
         if fuse_residual:
             mlp_out, mlp_delta = self.mlp(h, lora, defer_out_lora=True)
+        elif defer_base:
+            mlp_out = self.mlp(h, None, defer_out=True)
         else:
             mlp_out = self.mlp(h, lora)
         if getattr(self.mlp, "w8a8_fc1", None) is not None:
@@ -3166,6 +3293,10 @@ class TransformerBlock(nn.Module):
                     metadata={"sequence_length": x.shape[-2], "fused_residual": True},
                 )
             mlp_out = mlp_out.project()
+        elif isinstance(mlp_out, base_fused.PendingProjection):
+            mlp_out, done = self._base_pending_residual("ffn.fc2_projection", mlp_out, x, gate_mlp, adaln_indices)
+            if mlp_out is None:
+                return done
 
         def mlp_residual() -> mx.array:
             if fuse_residual:
@@ -3174,6 +3305,8 @@ class TransformerBlock(nn.Module):
                 return x + gate_mlp[adaln_indices] * (mlp_out + mlp_delta)
             if self.use_indexed_gated_residual_metal_candidate and lora is None:
                 return indexed_gated_residual_metal(x, gate_mlp, adaln_indices, mlp_out)
+            if self._base_residual_applies(x, gate_mlp, mlp_out, lora):
+                return base_fused.gated_residual(x, gate_mlp, adaln_indices, mlp_out)
             return x + gate_mlp[adaln_indices] * mlp_out
 
         return profiled_call(

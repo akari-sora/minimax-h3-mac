@@ -719,6 +719,14 @@ def build_parser() -> argparse.ArgumentParser:
         "(bit-identical output; off by default)",
     )
     parser.add_argument(
+        "--base-fused-kernels",
+        default="off",
+        metavar="LIST",
+        help="without a LoRA: fused Metal kernels for the DiT blocks, as the --lora-fused-* and --w8a8-fused-* ones do "
+        "with a Turbo LoRA. all, off (default) or a comma-separated list of qkv, swiglu, residual, w8a8-residual, "
+        "w8a8-swiglu-quant; the w8a8-* ones need --w8a8-weights (same output)",
+    )
+    parser.add_argument(
         "--adaln-affine-metal",
         action="store_true",
         help="one Metal pass for the AdaLN gather + affine after each block norm, also with a Turbo LoRA "
@@ -1053,6 +1061,13 @@ def _check_keyframes(parser: argparse.ArgumentParser, args: argparse.Namespace) 
 def _validate(parser: argparse.ArgumentParser, args: argparse.Namespace, env: Mapping[str, str]) -> None:
     """Fill environment and --profile defaults and check the combination (the CLI's checks before --preset)."""
 
+    if args.base_fused_kernels != "off":
+        from minimax_h3_mlx.base_fused import base_fused_choice
+
+        try:
+            base_fused_choice(args.base_fused_kernels, w8a8=bool(args.w8a8_weights))
+        except ValueError as exc:
+            parser.error(str(exc))
     if args.video_vae_stage_profile and not args.forward_profile_json:
         parser.error("--video-vae-stage-profile requires --forward-profile-json")
     if args.video_vae_stage_profile and args.video_vae_w8a8 != "off":
@@ -1277,6 +1292,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if code is not None:
             return code
 
+    from minimax_h3_mlx.base_fused import active_kernels, base_fused_choice, set_base_fused_kernels
     from minimax_h3_mlx.dit import set_fc2_split_k, set_lora_fused_kernels, set_sdpa_serial_heads
 
     # set every run (also to off), so one process running main() twice does not keep the last run's choice
@@ -1297,6 +1313,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         swiglu=args.lora_fused_swiglu, residual=args.lora_fused_residual, adaln=args.adaln_affine_metal,
         qkv=args.lora_fused_qkv, sdpa_out_concat=args.sdpa_out_concat,
     )
+    set_base_fused_kernels(base_fused_choice(args.base_fused_kernels, w8a8=bool(args.w8a8_weights)))
+    if active_kernels() and args.turbo_lora:
+        print("note: --base-fused-kernels does nothing where a LoRA applies; with --turbo-lora use --lora-fused-* and "
+              "--w8a8-fused-*", file=sys.stderr, flush=True)
     from minimax_h3_mlx.streaming import set_dit_buffer_cache_mb, set_dit_resident_gb
 
     set_dit_buffer_cache_mb(args.dit_cache_mb)

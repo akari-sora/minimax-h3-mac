@@ -9,24 +9,58 @@ bf16 rounding after every op, so the output is bit-identical (checked by researc
 * ``lora_gated_residual``: ``x + gate[idx] * (proj + delta)`` (``--lora-fused-residual``)
 * ``adaln_affine``: ``normed * (1 + scale[idx]) + shift[idx]`` (``--adaln-affine-metal``)
 
-``silu`` repeats ``mlx.nn.silu`` (``x * sigmoid(x)``) with MLX's own ``Sigmoid`` formula.
+``silu`` repeats ``mlx.nn.silu`` (``x * sigmoid(x)``) with MLX's own ``Sigmoid`` formula. That formula depends on the MLX
+version, so :func:`silu_exp` checks which form this MLX has before a kernel with a SiLU is used.
 """
 from __future__ import annotations
 
 from functools import lru_cache
 
 import mlx.core as mx
+import mlx.nn as nn
 import numpy as np
 
-_HEADER = r"""
+_SIGMOID_HEADER = r"""
 struct H3Sigmoid {
   template <typename U>
   U operator()(U x) {
-    auto y = 1 / (1 + metal::exp(metal::abs(x)));
+    auto y = 1 / (1 + H3_EXP(metal::abs(x)));
     return (x < 0) ? y : 1 - y;
   }
 };
 """
+# The exp inside MLX's Sigmoid: metal::exp in 0.32.0, metal::precise::exp in 0.32.4 and later.
+_SILU_EXPS = ("metal::exp", "metal::precise::exp")
+_SILU_SRC = "uint e = thread_position_in_grid.x; T g = x[e]; T sg = H3Sigmoid()(g); y[e] = g * sg;"
+SAFE_MATH = {"math_mode": "safe"}  # what MLX uses when nothing is passed; the bits of these kernels depend on it
+
+
+def sigmoid_header(exp: str | None = None) -> str:
+    """``H3Sigmoid`` for the kernels, with ``exp`` or the form :func:`silu_exp` found."""
+    exp = exp or silu_exp()
+    if exp is None:
+        raise RuntimeError("no form of the fused SiLU gives this MLX version's bits")
+    return _SIGMOID_HEADER.replace("H3_EXP", exp)
+
+
+@lru_cache(maxsize=1)
+def silu_exp() -> str | None:
+    """The exp that gives the fused kernels the bits of this MLX's ``nn.silu``; None when neither form does, and then
+    the callers keep the MLX ops. Compares all 65,536 bf16 values (NaN counts as equal to NaN), once per process, on
+    the GPU whatever the default device is: the kernels run there, and the CPU's SiLU has other bits."""
+    with mx.stream(mx.gpu):
+        x = mx.view(mx.arange(65536).astype(mx.uint16), mx.bfloat16)
+        want = nn.silu(x)
+        for number, exp in enumerate(_SILU_EXPS):
+            got = mx.fast.metal_kernel(
+                name=f"h3_silu_check_{number}", input_names=["x"], output_names=["y"], source=_SILU_SRC,
+                header=sigmoid_header(exp), compile_options=SAFE_MATH,
+            )(inputs=[x], template=[("T", x.dtype)], grid=(x.size, 1, 1), threadgroup=(256, 1, 1),
+              output_shapes=[x.shape], output_dtypes=[x.dtype])[0]
+            same = (mx.view(got, mx.uint16) == mx.view(want, mx.uint16)) | (mx.isnan(got) & mx.isnan(want))
+            if mx.all(same).item():
+                return exp
+    return None
 
 # ORDER 0: native H3 delta [gate; value]; ORDER 1: diffusers ``ff.net.0.proj`` delta [value; gate].
 _SWIGLU_SRC = r"""
@@ -84,17 +118,20 @@ def _ept(width: int) -> int:
 
 
 @lru_cache(maxsize=None)
+def _swiglu_kernel(header: str):
+    return mx.fast.metal_kernel(name="h3_lora_swiglu", input_names=["fused", "delta"], output_names=["out"],
+                                source=_SWIGLU_SRC, header=header, compile_options=SAFE_MATH)
+
+
+@lru_cache(maxsize=None)
 def _kernel(name: str):
-    if name == "swiglu":
-        return mx.fast.metal_kernel(name="h3_lora_swiglu", input_names=["fused", "delta"], output_names=["out"],
-                                    source=_SWIGLU_SRC, header=_HEADER)
     if name == "residual":
         return mx.fast.metal_kernel(name="h3_lora_gated_residual",
                                     input_names=["base", "gate", "indices", "proj", "delta"], output_names=["out"],
-                                    source=_RESIDUAL_SRC)
+                                    source=_RESIDUAL_SRC, compile_options=SAFE_MATH)
     if name == "adaln":
         return mx.fast.metal_kernel(name="h3_adaln_affine", input_names=["normed", "scale", "shift", "indices"],
-                                    output_names=["out"], source=_ADALN_SRC)
+                                    output_names=["out"], source=_ADALN_SRC, compile_options=SAFE_MATH)
     raise KeyError(name)
 
 
@@ -107,7 +144,7 @@ def lora_swiglu(fused: mx.array, delta: mx.array, ffn: int, *, diffusers_order: 
         raise ValueError(f"fused/delta dtype mismatch: {fused.dtype} vs {delta.dtype}")
     out_shape = (*fused.shape[:-1], ffn)
     rows = fused.size // (2 * ffn)
-    return _kernel("swiglu")(
+    return _swiglu_kernel(sigmoid_header())(
         inputs=[fused, delta], template=[("T", fused.dtype), ("F", ffn), ("ORDER", 1 if diffusers_order else 0), ("EPT", _ept(ffn))],
         grid=(rows * ffn // _ept(ffn), 1, 1), threadgroup=(256, 1, 1), output_shapes=[out_shape], output_dtypes=[fused.dtype])[0]
 
@@ -211,7 +248,7 @@ def _qkv_kernel():
     return mx.fast.metal_kernel(
         name="h3_lora_qkv_glue",
         input_names=["qkv", "dq", "dk", "dv", "q_weight", "k_weight", "cosv", "sinv"],
-        output_names=["q_out", "k_out", "v_out"], source=_QKV_SRC)
+        output_names=["q_out", "k_out", "v_out"], source=_QKV_SRC, compile_options=SAFE_MATH)
 
 
 def lora_qkv_glue(qkv: mx.array, dq: mx.array, dk: mx.array, dv: mx.array, q_weight: mx.array,

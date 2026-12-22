@@ -164,6 +164,21 @@ python scripts/generate.py "$PROMPT" "${BASE[@]}" "${PDMD[@]}" "${AUDIO[@]}" "${
   `qkv:256/64/8/2,w2:128/64/4/4`；或用 `default` 採用內建表，用 `off` 關閉。不適用於某個投影的 tile 會略過並印出訊息。
   `scripts/vae_exact_probe.py` 會在你的 Mac 上檢查每種 tile，並印出最快的設定。
 
+**沒有 LoRA 時的融合 DiT 核心。** 預設關閉，也不在 preset 裡。沒有載入 LoRA 時（例如基礎模型跑 20 步），`--lora-fused-*`、
+`--w8a8-fused-residual` 和 `--w8a8-fused-swiglu-quant` 都不會作用。`--base-fused-kernels LIST` 開啟同樣的合併、但不含 LoRA 項；輸出位元不變。目前還沒有公布計時。
+
+| `LIST` 裡的名稱 | 合併成一次的運算 |
+|---|---|
+| `qkv` | q/k RMSNorm、RoPE，以及 q、k、v 的 SDPA 版面配置 |
+| `swiglu` | 前饋層的 SwiGLU |
+| `residual` | 兩個帶閘殘差 |
+| `w8a8-residual` | 同樣的殘差，由 out / fc2 的 int8 GEMM 直接寫出（需要 `--w8a8-weights`） |
+| `w8a8-swiglu-quant` | SwiGLU 加上 fc2 的 int8 量化（需要 `w8a8-residual`） |
+
+請用 `all`，它會開啟所有適用於目前權重的核心；單獨的名稱是用來比較各個核心的。只開 `w8a8-residual` 時，記憶體峰值增加得最多。紀錄會寫出每個核心執行了幾次，以及有幾次不符合條件。同時使用 `all` 和 `--w8a8-weights` 時，
+`residual` 會顯示 0，`swiglu` 只計入文字 refiner，因為 DiT 區塊裡的工作已由 `w8a8-*` 核心完成。
+`scripts/base_fused_probe.py` 會在你的 Mac 上比對位元並替每個核心計時，不需要模型檔。
+
 ---
 
 ← 上一步：[測速與方法](bench-method.zh-TW.md) · 下一步：[品質](quality.zh-TW.md) → · [排錯](troubleshooting.zh-TW.md)

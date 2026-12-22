@@ -163,6 +163,21 @@ python scripts/generate.py "$PROMPT" "${BASE[@]}" "${PDMD[@]}" "${AUDIO[@]}" "${
   `qkv:256/64/8/2,w2:128/64/4/4`；或用 `default` 采用内置表，用 `off` 关闭。不适用于某个投影的 tile 会跳过并打印消息。
   `scripts/vae_exact_probe.py` 会在你的 Mac 上检查每种 tile，并打印最快的设置。
 
+**没有 LoRA 时的融合 DiT 内核。** 默认关闭，也不在 preset 里。没有加载 LoRA 时（例如基础模型跑 20 步），`--lora-fused-*`、
+`--w8a8-fused-residual` 和 `--w8a8-fused-swiglu-quant` 都不起作用。`--base-fused-kernels LIST` 打开同样的合并、但不含 LoRA 项；输出比特不变。目前还没有公布计时。
+
+| `LIST` 里的名称 | 合并成一次的运算 |
+|---|---|
+| `qkv` | q/k RMSNorm、RoPE，以及 q、k、v 的 SDPA 布局 |
+| `swiglu` | 前馈层的 SwiGLU |
+| `residual` | 两个带门控的残差 |
+| `w8a8-residual` | 同样的残差，由 out / fc2 的 int8 GEMM 直接写出（需要 `--w8a8-weights`） |
+| `w8a8-swiglu-quant` | SwiGLU 加上 fc2 的 int8 量化（需要 `w8a8-residual`） |
+
+请用 `all`，它会打开所有适用于当前权重的内核；单独的名称是用来比较各个内核的。只开 `w8a8-residual` 时，内存峰值增加得最多。日志会写出每个内核执行了几次，以及有几次不符合条件。同时使用 `all` 和 `--w8a8-weights` 时，
+`residual` 显示 0，`swiglu` 只计入文本 refiner，因为 DiT 块里的工作已由 `w8a8-*` 内核完成。
+`scripts/base_fused_probe.py` 会在你的 Mac 上比对比特并给每个内核计时，不需要模型文件。
+
 ---
 
 ← 上一步：[测速与方法](bench-method.zh-CN.md) · 下一步：[质量](quality.zh-CN.md) → · [排错](troubleshooting.zh-CN.md)

@@ -21,6 +21,10 @@ pip install -U huggingface_hub
 brew install ffmpeg
 ```
 
+**MLX 與 mlx-vlm 版本。** `requirements.txt` 會安裝 MLX 0.32.0 和 mlx-vlm 0.6.10，也就是這些頁面上 M6 計時所用的版本。在 M6 上，MLX 0.32.5 慢了 12 %，
+而且同一個種子會產生不同的畫面（與 0.32.0 相比 PSNR 26 dB，見 [apple-m6-24gb.md](apple-m6-24gb.md)（英文））。文字編碼器由 mlx-vlm 執行，
+更新的版本還沒有比較過。套件本身接受這兩者的更新版本（`pyproject.toml`）；如果你升級，時間和畫面都會不同。
+
 **權重**：從官方來源下載固定版本（本儲存庫不鏡像任何權重），再在你的 Mac 上建構一次 4-bit 文字編碼器與 W8A8 DiT 權重檔：
 
 ```bash

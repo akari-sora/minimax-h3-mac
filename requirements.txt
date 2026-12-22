@@ -1,5 +1,7 @@
-mlx>=0.32.0
-mlx-vlm>=0.6.10
+# The measured versions: a newer MLX was slower here and gives other pictures, and mlx-vlm runs the text encoder
+# (docs/install.md).
+mlx==0.32.0
+mlx-vlm==0.6.10
 numpy>=1.26
 pillow>=10
 safetensors>=0.4

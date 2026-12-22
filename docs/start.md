@@ -11,7 +11,7 @@ What to check before you install anything: which Macs were measured, memory, dis
 - **Disk:** the fast path downloads about 117 GB (67 GB of it the BF16 text encoder that the 4-bit one is built
   from), then builds two stores locally, which need space of their own ([Install](install.md)). Voice lines,
   lip-sync and images need further weights ([Voice lines](voice.md), [Images](image.md)).
-- **Software:** Python 3.12, MLX 0.32 or later and ffmpeg; measured on macOS 27.
+- **Software:** Python 3.12, MLX 0.32.0 ([why this version](install.md)) and ffmpeg; measured on macOS 27.
 - **Model licence:** the weights are under the
   [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE). It applies only in
   its Applicable Territory, which excludes the European Union, the United Kingdom, the Republic of Korea and the

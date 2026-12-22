@@ -10,7 +10,7 @@
   原版 4 步命令的峰值是 7.9-8.5 GB。
 - **磁盘：** 快速路径要下载约 117 GB（其中 67 GB 是用来构建 4-bit 版本的 BF16 文本编码器），之后在本地构建两个权重，
   它们另外占空间（[安装](install.zh-CN.md)）。配音、对口型和图片还需要其他权重（[配音](voice.zh-CN.md)、[图片](image.zh-CN.md)）。
-- **软件：** Python 3.12、MLX 0.32 以上和 ffmpeg；在 macOS 27 上测量。
+- **软件：** Python 3.12、MLX 0.32.0（[为什么是这个版本](install.zh-CN.md)）和 ffmpeg；在 macOS 27 上测量。
 - **模型许可：** 权重受 [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)
   约束。它只在“Applicable Territory”（适用地区）内有效，适用地区不包括欧盟、英国、大韩民国和美国；公开分享的生成内容
   必须清楚标明是 AI 生成。下载前请先阅读。

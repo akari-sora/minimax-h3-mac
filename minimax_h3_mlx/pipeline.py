@@ -23,6 +23,7 @@ from pathlib import Path
 import mlx.core as mx
 import numpy as np
 
+from . import base_fused
 from .adaln import ModulationCache, drop_adaln_weights
 from .block_cache import BlockCacheConfig, BlockResidualCache
 from .config import DiTConfig, PipelineConfig
@@ -1765,6 +1766,8 @@ class MiniMaxH3Pipeline:
         self._prewarm_pending = False
         if getattr(self._block_provider, "load_hook", None) is not None:
             self._block_provider.load_hook = None  # threshold never reached: nothing left to time
+        if verbose and base_fused.active_kernels():
+            print(f"  {base_fused.summary()}", flush=True)
         if self._low_memory:
             video_rows = mx.array(np.array(video_rows[n_cond_v:]), dtype=mx.float32)
             audio_rows = mx.array(np.array(audio_rows[n_cond_a:]), dtype=mx.float32)
