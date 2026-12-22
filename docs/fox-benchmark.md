@@ -8,6 +8,38 @@ How long does one local text-to-video request take, including stereo audio? Both
 [fox prompt](../examples/int8-turbo-768x448/prompt.txt), seed 43 and 864×480 canvas. A 5 s request produces
 124 frames at 24 fps (5.17 s). The fox clip has ambience and music, with no dialogue.
 
+## v0.3.0, profiler off
+
+| Machine | Stock Turbo-v4, 4 video evaluations | v0.2.0 preset | v0.3.0 preset | Stock / v0.3.0 |
+|---|---:|---:|---:|---:|
+| Apple M6 Mac mini, 24 GB | 427.84 s | not measured in this session | 85.20 s | **5.0×** |
+| Apple M5 Ultra, 256 GB | 118.86 s | 23.63 s | 18.19 s | **6.5×** |
+
+Medians of three runs per command, interleaved in one session per Mac on 2026-12-22, after one warm-up each. Fresh
+process per clip; the clock runs from model loading through MP4 mux. The preset is `--preset fast-24gb`, and v0.3.0's
+gives the same MP4 and WAV as v0.2.0's, byte for byte. It makes **a different clip** from the stock command.
+
+| Machine | Command | Runs (s) | Peak footprint (GB) |
+|---|---|---|---|
+| M6 ([data](data/m6-release.json)) | stock | 431.81, 427.84, 427.80 | 8.40, 8.19, 7.98 |
+| M6 | v0.3.0 preset | 85.00, 85.20, 85.31 | 9.32, 9.33, 9.33 |
+| M5 Ultra | stock | 119.44, 118.81, 118.86 | 8.66, 8.59, 8.49 |
+| M5 Ultra | v0.2.0 preset | 23.62, 23.63, 23.66 | 10.08, 10.09, 10.09 |
+| M5 Ultra | v0.3.0 preset | 18.19, 18.23, 18.19 | 9.32, 9.35, 9.32 |
+
+- **M6**, macOS 27.3, MLX 0.32.0. The weights do not fit in 24 GB: every stock run read 132.5 GB from disk and every
+  preset run 81.8 GB. Light work of another project, without the GPU, ran on the same Mac from the first timed stock
+  run on; the stock warm-up before it took 428.9 s.
+- **M5 Ultra**, macOS 27.2.1, MLX 0.32.0. Every weight file was in memory before each run, so this is not a cold start.
+  The ratio depends a little on the session: with the times of an earlier session that day (stock 115.03 s, a build of
+  the fast path with the same switches 18.04 s) it is 6.4×.
+- **Code:** stock and the v0.2.0 preset ran v0.2.0 (`8cc70bc7a1`); the v0.3.0 preset ran commit `251a029d94`, which the
+  v0.3.0 tag changes in one line, the version number.
+
+## v0.2.0, profiler on
+
+These are the first published times. The profiler was on in both commands, so do not compare them with the tables above.
+
 | Machine | Stock Turbo-v4, 4 video evaluations | Fast pDMD, 2 video evaluations | Stock time / fast time |
 |---|---:|---:|---:|
 | Apple M6 Mac mini, 24 GB | 441.29 s | 91.46 s | **4.82×** |
@@ -27,7 +59,7 @@ whole recipe. It does not isolate the kernels or establish equivalent quality.
 [Fast MP4](../examples/m6-24gb-fox-fast/fox-864x480-fast.mp4) ·
 [SHA-256](../examples/m6-24gb-fox-fast/SHA256SUMS) · AI-generated with MiniMax H3.
 
-## Individual runs in seconds
+### Individual runs in seconds
 
 | Machine | Stock | Fast |
 |---|---|---|

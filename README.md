@@ -14,13 +14,13 @@ Generate video with stereo sound locally on Apple Silicon. [v0.3.0 release](http
 
 ## Speed
 
-| Mac | Stock 4-step command | Fast path (opt-in) | Stock / fast |
+| Mac | Stock 4-step command | Fast path (opt-in), v0.3.0 | Stock / fast |
 |---|---:|---:|---:|
-| Apple M6 Mac mini, 24 GB | 441.3 s | 91.5 s | 4.82× |
-| Apple M5 Ultra, 256 GB | 148.88 s | 25.10 s | 5.93× |
+| Apple M6 Mac mini, 24 GB | 427.8 s | **85.2 s** | 5.0× |
+| Apple M5 Ultra, 256 GB | 118.9 s | **18.2 s** | 6.5× |
 
 The fox clip is 864×480 with 5.17 s of stereo audio (seed 43). Each row gives the median of three interleaved
-runs per configuration on that Mac. Caches were warm and profiling was on. The two-step pDMD recipe uses INT8
+runs per configuration on that Mac, 2026-12-22, with warm caches and the profiler off. The two-step pDMD recipe uses INT8
 and W8A8 weights. Even with the same seed, it produces a different clip. We have no comparable timings for
 M1–M4 chips or Macs with less than 24 GB. [Raw runs, commands and
 checksums](docs/fox-benchmark.md) · [where the speed comes from](docs/optimizations.md) · [quality

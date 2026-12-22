@@ -7,8 +7,8 @@ Commands on this page run from the repository root.
 After [installation](install.md), run the command below to make the AI-generated fox clip with MiniMax H3.
 It writes 864×480 video with 5.17 s of stereo audio to `out/fox-fast.mp4` (seed 43). Keep the AI label when sharing.
 
-The [published benchmark](fox-benchmark.md) used profiling on both Macs. The warm medians were 91.5 s
-on the 24 GB M6 and 25.10 s on the 256 GB M5 Ultra. The preset leaves profiling off for normal use.
+The [published benchmark](fox-benchmark.md) has warm medians of 85.2 s on the 24 GB M6 and 18.2 s on the 256 GB
+M5 Ultra (v0.3.0). Your first run takes longer: it builds two caches.
 
 [The example folder](../examples/m6-24gb-fox-fast/) holds this clip, the stock clip of the same seed and their checksums.
 

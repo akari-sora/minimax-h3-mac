@@ -1,0 +1,126 @@
+{
+ "schema_version": 1,
+ "date": "2026-12-22",
+ "machine": "Apple M6, 24 GB unified memory, 12 GPU cores, macOS 27.3",
+ "about": "v0.3.0's fast path against the stock command on the 24 GB M6, profiler off, one session.",
+ "prompt": "examples/int8-turbo-768x448/prompt.txt",
+ "seed": 43,
+ "resolution": "864x480",
+ "frames": 124,
+ "fps": 24,
+ "requested_s": 5,
+ "timing": "Fresh process per clip, wall clock around scripts/generate.py, model loading through MP4 mux, profiler off. The weights do not fit in 24 GB, so every run reads them from disk (disk_read_bytes). One warm-up per arm; the fast path's own VAE parameter and AdaLN caches were built in its warm-up. Every run gave the mp4 and WAV listed (sha256); the machine has no ffprobe, so no other media check was made there.",
+ "order": [
+  "warm-up stock",
+  "warm-up fast",
+  "stock",
+  "fast",
+  "fast",
+  "stock",
+  "stock",
+  "fast"
+ ],
+ "other_work": "Light work of another project (adb, short Python parsing; no GPU) ran on the same Mac from the first timed stock run on. Stock took 428.9 s in its warm-up before that work began and 427.8 s in two runs during it.",
+ "engine_note": "engine is the public commit with the code of the run. source_digest is the digest of the code that ran: sha256 over every .py file under scripts/ and minimax_h3_mlx/, sorted by path, each as its path, a NUL byte and its content.",
+ "mlx": "0.32.0",
+ "arms": {
+  "stock": {
+   "name": "stock command: Turbo-v4, 4 video evaluations",
+   "engine": "8cc70bc7a1ea28582aafcb57629c0dc4369938f2",
+   "source_digest": "260ce45be198d50455b9ab6040f7a27fc35ff0cdfc7971911a223c2893988e78",
+   "flags": [
+    "--checkpoint",
+    "models/MiniMax-H3/FL2VA",
+    "--transformer",
+    "models/MiniMax-H3-MLX-Argus-Calibrated-INT8",
+    "--text-encoder",
+    "models/MiniMax-H3-MLX-TextEncoder-4bit",
+    "--turbo-lora",
+    "models/MiniMax-H3-Turbo-v4-step600-EMA-MLX",
+    "--turbo-lora-scale",
+    "1.0",
+    "--steps",
+    "5",
+    "--profile",
+    "quality",
+    "--low-memory",
+    "--stream-blocks",
+    "--stream-block-group-size",
+    "1",
+    "--no-block-cache",
+    "--memory-limit-gb",
+    "16",
+    "--memory-pressure-guard",
+    "--dense-dequant-profile",
+    "off",
+    "--video-vae-dtype",
+    "bfloat16",
+    "--require-muxed-mp4",
+    "--resolution",
+    "864x480",
+    "--duration",
+    "5",
+    "--seed",
+    "43"
+   ],
+   "warmup_s": 428.916,
+   "runs_s": [
+    431.807,
+    427.843,
+    427.798
+   ],
+   "median_s": 427.843,
+   "peak_footprint_bytes": [
+    8400767880,
+    8190888624,
+    7980927616
+   ],
+   "disk_read_bytes": [
+    132503576576,
+    132503384064,
+    132521267200
+   ],
+   "swap_delta_bytes": [
+    0,
+    0,
+    0
+   ],
+   "mp4_sha256": "5bce8d5f5d0bf9da727831ce2b9014c561293cb4ff05ad89d9a05e6997b453f5",
+   "wav_sha256": "cf516accdf4af7040538b88754a570a774f845c38c82042abe0bcafab46dccf3"
+  },
+  "fast": {
+   "name": "--preset fast-24gb (lossy relative to stock)",
+   "engine": "251a029d941c6dfc441654f0efa769f7c54e12d5",
+   "source_digest": "8aae1e7d39777a5e47d8e75ad28ef70190352ba1b2742949474f426504f4ac0c",
+   "flags": [
+    "--preset",
+    "fast-24gb"
+   ],
+   "warmup_s": 89.993,
+   "runs_s": [
+    85.004,
+    85.202,
+    85.306
+   ],
+   "median_s": 85.202,
+   "peak_footprint_bytes": [
+    9324923136,
+    9329133968,
+    9329068360
+   ],
+   "disk_read_bytes": [
+    81819299840,
+    81771307008,
+    81796091904
+   ],
+   "swap_delta_bytes": [
+    0,
+    0,
+    0
+   ],
+   "mp4_sha256": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+   "wav_sha256": "ebb23a3c1f65fa74569972e3284be3a5062542d63a51e03b318a75aeff93a152"
+  }
+ },
+ "stock_over_fast": 5.02
+}
