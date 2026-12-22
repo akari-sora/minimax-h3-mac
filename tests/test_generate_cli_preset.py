@@ -37,11 +37,14 @@ from minimax_h3_mlx import license_gate  # noqa: E402
 GOLDEN = json.loads((ROOT / "tests" / "data" / "generate_cli_golden.json").read_text())
 FOX = json.loads((ROOT / "docs" / "data" / "m5-ultra-fox.json").read_text())
 F_FLAGS: list[str] = FOX["arms"]["F"]["flags"]
-# the exact switches the preset adds to arm F on every chip, and the M5 Ultra's own
+# the exact switches the preset adds to arm F on every chip, and the ones of the M5 Ultra and the base M6
 EXACT = ["--sdpa-serial-heads-min-rows", "8000", "--video-vae-no-block-eval", "--w8a8-fused-residual",
          "--w8a8-fused-swiglu-quant", "--w8a8-fused-adaln-quant", "--audio-fast-activation", "--stream-mux"]
 ULTRA = ["--sdpa-serial-heads", "0", "--video-vae-gpu-post", "--video-vae-batch-tiles", "4",
          "--video-vae-one-pass-kernels"]
+BASE_M6 = ["--video-vae-one-pass-kernels", "--video-vae-gemm-tile",
+           "qkv:256/64/8/2,out:128/64/8/4,w1:256/64/8/2,w2:128/64/4/2", "--video-vae-gpu-post"]
+PLAIN_CHIP = "Apple M4 Pro"  # a chip without flags of its own
 P = "A fox runs through a forest."
 PROJECT_VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
 NEW_KEYS = {"preset": None, "models_dir": None, "print_argv": False, "print_argv_json": False,
@@ -60,8 +63,8 @@ NEW_KEYS = {"preset": None, "models_dir": None, "print_argv": False, "print_argv
 
 @pytest.fixture(autouse=True)
 def _chip(monkeypatch):
-    """The preset's per-chip flags depend on the host; these tests run as on the Apple M6 unless they say so."""
-    monkeypatch.setattr(cli_presets, "host_chip", lambda: "Apple M6")
+    """The preset's per-chip flags depend on the host; these tests run as on a chip without any unless they say so."""
+    monkeypatch.setattr(cli_presets, "host_chip", lambda: PLAIN_CHIP)
 
 
 def jsonable(value):
@@ -182,7 +185,7 @@ def test_preset_expands_to_the_published_fast_command():
     args, resolved = resolve([P, "--preset", "fast-24gb"])
     assert resolved.argv == F_FLAGS + EXACT + [P]
     assert resolved.replaced == [] and resolved.from_env == {}
-    assert (resolved.chip, resolved.chip_flags) == ("Apple M6", [])
+    assert (resolved.chip, resolved.chip_flags) == (PLAIN_CHIP, [])
     direct = namespace(g.parse_args([P] + F_FLAGS + EXACT, env={}))
     got = namespace(args)
     assert (got.pop("preset"), got.pop("models_dir")) == ("fast-24gb", "models")
@@ -194,9 +197,10 @@ def test_preset_expands_to_the_published_fast_command():
     assert args.w8a8_fused_residual and args.w8a8_fused_swiglu_quant and args.w8a8_fused_adaln_quant
 
 
-@pytest.mark.parametrize("chip", [None, "Apple M6", "Apple M5 Max", "Apple M4 Pro", "Apple M5 Ultra (Virtual)"])
+@pytest.mark.parametrize("chip", [None, "Apple M6 Pro", "Apple M6 Max", "Apple M6 (Virtual)", "Apple M5",
+                                  "Apple M5 Max", PLAIN_CHIP, "Apple M5 Ultra (Virtual)"])
 def test_other_chips_get_no_flags_of_their_own(monkeypatch, chip):
-    """The chip name has to match exactly: a virtual machine on an M5 Ultra was not measured."""
+    """The chip name has to match exactly: an M6 Pro, an M6 Max or a virtual machine was not measured."""
 
     monkeypatch.setattr(cli_presets, "host_chip", lambda: chip)
     args, resolved = resolve([P, "--preset", "fast-24gb"])
@@ -220,6 +224,52 @@ def test_m5_ultra_adds_its_own_flags_and_yours_win(monkeypatch):
         assert code == 0 and "Apple M5 Ultra: the preset adds " + " ".join(ULTRA) + " (same output)" in err
         code, out, _ = run_main([P, "--preset", "fast-24gb", "--print-argv-json"], Path(tmp))
         assert code == 0 and json.loads(out)["chip_flags"] == [list(flag) for flag in chip_flags]
+
+
+def test_the_base_m6_adds_its_own_flags_and_yours_win(monkeypatch):
+    monkeypatch.setattr(cli_presets, "host_chip", lambda: "Apple M6")
+    args, resolved = resolve([P, "--preset", "fast-24gb"])
+    assert resolved.argv == F_FLAGS + EXACT + BASE_M6 + [P]
+    assert (resolved.chip, resolved.chip_flags) == (
+        "Apple M6", [(BASE_M6[0], None), (BASE_M6[1], BASE_M6[2]), (BASE_M6[3], None)])
+    assert args.video_vae_one_pass_kernels and args.video_vae_gpu_post and args.video_vae_gemm_tile == BASE_M6[2]
+    assert args.video_vae_batch_tiles == 1 and args.sdpa_serial_heads == 1  # not the M5 Ultra's
+    for yours, dest, value in (
+        (["--video-vae-gemm-tile", "off"], "video_vae_gemm_tile", None),
+        (["--video-vae-gemm-tile", "128/64/4/2"], "video_vae_gemm_tile", "128/64/4/2"),
+        (["--no-video-vae-one-pass-kernels"], "video_vae_one_pass_kernels", False),
+        (["--no-video-vae-gpu-post"], "video_vae_gpu_post", False),
+    ):
+        got, changed = resolve([P, "--preset", "fast-24gb", *yours])
+        assert getattr(got, dest) == value
+        others = {**namespace(args), dest: value}
+        assert namespace(got) == others  # nothing else moves
+        assert changed.replaced == [next(f for f in BASE_M6 if f[2:].replace("-", "_") == dest)]
+        assert len(changed.chip_flags) == 2
+    with tempfile.TemporaryDirectory() as tmp:
+        code, _, err = run_main([P, "--preset", "fast-24gb", "--print-argv"], Path(tmp))
+    assert code == 0 and "Apple M6: the preset adds " + " ".join(BASE_M6) + " (same output)" in err
+
+
+@pytest.mark.parametrize("yours", [["--video-vae-w8a8", "off"], ["--video-vae-decode-overlap", "64"],
+                                   ["--video-vae-decoder", "pruned.safetensors"]])
+def test_another_decoder_setting_on_the_m6_keeps_only_the_gpu_conversion(monkeypatch, yours):
+    monkeypatch.setattr(cli_presets, "host_chip", lambda: "Apple M6")
+    args, resolved = resolve([P, "--preset", "fast-24gb", *yours])
+    assert args.video_vae_gemm_tile is None and not args.video_vae_one_pass_kernels and args.video_vae_gpu_post
+    assert resolved.chip_flags == [("--video-vae-gpu-post", None)]
+
+
+def test_the_m6_flags_are_the_measured_arm():
+    """The record behind the row: the flags of its fastest arm, the published files in every arm, and its medians."""
+
+    record = json.loads((ROOT / "docs" / "data" / "m6-video-decoder.json").read_text())
+    arms = record["sessions"]["video_decoder"]["arms"]
+    assert arms["Cotg"]["flags"] == ["--preset", "fast-24gb", *BASE_M6]
+    assert {(arm["mp4_sha256"], arm["wav_sha256"]) for arm in arms.values()} == {
+        (FOX["arms"]["F"]["mp4_sha256"], FOX["arms"]["F"]["wav_sha256"])}
+    assert min(arms, key=lambda name: arms[name]["median_s"]) == "Cotg"
+    assert [f"{arms[name]['median_s']:.2f}" for name in ("C", "Cotg")] == ["84.57", "83.72"]
 
 
 @pytest.mark.parametrize("flag,other,same", [("--video-vae-w8a8", "off", "fused"), ("--video-vae-w8a8", "all", "fused"),
@@ -252,7 +302,7 @@ def test_your_own_decoder_switch_wins_over_the_drop(monkeypatch):
     assert message == "--video-vae-one-pass-kernels applies to --video-vae-w8a8 fused"
 
 
-@pytest.mark.parametrize("chip", ["Apple M6", *(c for c in cli_presets.CHIP_FLAGS if c != "Apple M6")])
+@pytest.mark.parametrize("chip", [PLAIN_CHIP, *cli_presets.CHIP_FLAGS])
 def test_the_off_forms_give_arm_f_back(monkeypatch, chip):
     """Every switch the preset adds to arm F has an off form, so arm F needs no hand-edited command."""
 
@@ -745,7 +795,7 @@ def test_print_argv_prints_the_command_and_round_trips():
         report = json.loads(out)
         assert code == 0 and err == ""
         assert report["argv"] == F_FLAGS + EXACT + [P] and report["preset"] == "fast-24gb" and report["seed"] == 43
-        assert (report["chip"], report["chip_flags"]) == ("Apple M6", [])
+        assert (report["chip"], report["chip_flags"]) == (PLAIN_CHIP, [])
         assert report["version"] == PROJECT_VERSION and report["canvas"] == "864x480" and report["frames"] == 124
         assert report["disk"]["estimate"] is True and report["disk"]["to_download_or_build_bytes"] > 100e9
         assert {item["flag"] for item in report["missing"]} >= {"--checkpoint", "--transformer", "--turbo-lora"}
@@ -903,7 +953,7 @@ raise SystemExit(generate_cli.main(sys.argv[2:]))
 """
 
 
-@pytest.mark.parametrize("chip", ["Apple M6", *cli_presets.CHIP_FLAGS])
+@pytest.mark.parametrize("chip", [PLAIN_CHIP, *cli_presets.CHIP_FLAGS])
 def test_an_existing_install_generates_without_a_record_a_terminal_or_a_network(chip, tmp_path):
     """Only downloads and store builders check the licence; generating and printing never ask, fetch or record."""
 

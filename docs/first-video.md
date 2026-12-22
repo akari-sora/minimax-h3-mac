@@ -56,16 +56,19 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
   the video decodes. They change only how the work is scheduled; the MP4 and WAV are the
   published ones. On an M5 Ultra the preset also passes `--sdpa-serial-heads 0` (one attention call over all heads)
   and three switches for the video decoder, `--video-vae-gpu-post --video-vae-batch-tiles 4
-  --video-vae-one-pass-kernels`, with the same output; `--print-argv` says so. The published timings were measured
-  without these switches. To match those sessions, add `--sdpa-serial-heads-min-rows 0
-  --no-video-vae-no-block-eval --no-w8a8-fused-residual --no-w8a8-fused-swiglu-quant --no-w8a8-fused-adaln-quant
-  --no-audio-fast-activation --no-stream-mux` to the preset (on an M5 Ultra also `--sdpa-serial-heads 1
-  --no-video-vae-gpu-post --video-vae-batch-tiles 1 --no-video-vae-one-pass-kernels`), or remove them from the
+  --video-vae-one-pass-kernels`, with the same output. On an M6 it also passes three for the video decoder,
+  `--video-vae-one-pass-kernels --video-vae-gemm-tile qkv:256/64/8/2,out:128/64/8/4,w1:256/64/8/2,w2:128/64/4/2
+  --video-vae-gpu-post`: about 1% faster (84.57 -> 83.72 s on the 24 GB M6, n=3), same output files. `--print-argv`
+  says what was added. The published timings were measured without these switches. To match those sessions, add
+  `--sdpa-serial-heads-min-rows 0 --no-video-vae-no-block-eval --no-w8a8-fused-residual --no-w8a8-fused-swiglu-quant
+  --no-w8a8-fused-adaln-quant --no-audio-fast-activation --no-stream-mux` to the preset (on an M5 Ultra also
+  `--sdpa-serial-heads 1 --no-video-vae-gpu-post --video-vae-batch-tiles 1 --no-video-vae-one-pass-kernels`, on an M6 also
+  `--no-video-vae-one-pass-kernels --video-vae-gemm-tile off --no-video-vae-gpu-post`), or remove them from the
   expanded command. Their timings: [the switches](optimizations.md#the-switches).
-- On other chips the three video decoder switches are off, also in the preset. A fourth, `--video-vae-gemm-tile SPEC`,
-  is off on every chip. What they do: [the switches](optimizations.md#the-switches).
-- A chip gets its own flags only after we have measured them on that chip; today only the M5 Ultra has
-  its own, the four above. On another Mac, try `--preset fast-24gb --sdpa-serial-heads 0` yourself and compare the
+- On other chips, M6 Pro and M6 Max included, these video decoder switches are off, also in the preset. What they do:
+  [the switches](optimizations.md#the-switches).
+- A chip gets its own flags only after we have measured them on that chip; today those are
+  the M5 Ultra and the M6. On another Mac, try `--preset fast-24gb --sdpa-serial-heads 0` yourself and compare the
   time: the MP4 and WAV stay the same either way. Your own flag always wins over the preset's, `--sdpa-serial-heads 1`
   included.
 - To match the published fast settings, add `--forward-profile-json out/fox-fast.profile.json` to the expanded

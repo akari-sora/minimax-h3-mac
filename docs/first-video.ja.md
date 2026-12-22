@@ -56,14 +56,19 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
   変わるのは計算の進め方だけで、MP4 と WAV は公開したものと同じです。M5 Ultra では、プリセットはさらに
   `--sdpa-serial-heads 0`（全ヘッドを 1 回の attention 呼び出しで処理）と、映像デコーダーの 3 つのスイッチ
   `--video-vae-gpu-post --video-vae-batch-tiles 4 --video-vae-one-pass-kernels` を付けます。出力は同じです。
+  M6 では、プリセットはさらに、映像デコーダーの 3 つのスイッチ
+  `--video-vae-one-pass-kernels --video-vae-gemm-tile qkv:256/64/8/2,out:128/64/8/4,w1:256/64/8/2,w2:128/64/4/2
+  --video-vae-gpu-post` を付けます。時間は約 1 % 短くなり（24 GB の M6 で 84.57 秒から 83.72 秒、n=3）、
+  出力ファイルは同じです。
   付いたフラグは `--print-argv` で確認できます。公開した時間は、これらのスイッチなしで計測しました。そのときの設定に合わせるには、プリセットに
   `--sdpa-serial-heads-min-rows 0 --no-video-vae-no-block-eval --no-w8a8-fused-residual --no-w8a8-fused-swiglu-quant
   --no-w8a8-fused-adaln-quant --no-audio-fast-activation --no-stream-mux` を加えます（M5 Ultra ではさらに
-  `--sdpa-serial-heads 1 --no-video-vae-gpu-post --video-vae-batch-tiles 1 --no-video-vae-one-pass-kernels`）。
+  `--sdpa-serial-heads 1 --no-video-vae-gpu-post --video-vae-batch-tiles 1 --no-video-vae-one-pass-kernels`、M6 ではさらに
+  `--no-video-vae-one-pass-kernels --video-vae-gemm-tile off --no-video-vae-gpu-post`）。
   または、展開したコマンドからこれらを外します。それぞれの時間：[スイッチ](optimizations.md#the-switches)（英語）。
-- ほかのチップでは、映像デコーダーの 3 つのスイッチはプリセットでもオフです。4 つ目の `--video-vae-gemm-tile SPEC` は、
-  どのチップでもオフです。働きの説明：[スイッチ](optimizations.md#the-switches)（英語）。
-- チップ専用のフラグは、そのチップで計測したものだけを付けます。今あるのは M5 Ultra 用の、上の 4 つだけです。ほかの Mac では、
+- ほかのチップ（M6 Pro と M6 Max を含む）では、映像デコーダーのこれらのスイッチはプリセットでもオフです。
+  働きの説明：[スイッチ](optimizations.md#the-switches)（英語）。
+- チップ専用のフラグは、そのチップで計測したものだけを付けます。今あるのは M5 Ultra 用と M6 用だけです。ほかの Mac では、
   `--preset fast-24gb --sdpa-serial-heads 0` を試して時間を比べてください。どちらでも MP4 と WAV は同じです。
   自分で付けたフラグは、`--sdpa-serial-heads 1` も含めて、常にプリセットより優先されます。
 - 公開した高速設定に合わせるには、展開したコマンドに `--forward-profile-json out/fox-fast.profile.json` を加えます。

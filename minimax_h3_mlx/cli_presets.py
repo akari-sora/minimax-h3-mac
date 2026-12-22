@@ -14,10 +14,11 @@ profiler on in both arms of the comparison); add it to time a run the same way.
 On top of arm F the preset passes the exact switches (``EXACT_FLAGS``: fused W8A8 epilogues, the ViT decoder without
 per-block evaluation, one SDPA call below 8,000 rows, the audio decoder's activations as Metal kernels and the mp4
 muxed while the video decodes) and, per chip, ``CHIP_FLAGS``: on the M5 Ultra one SDPA call
-over all heads and three switches for the video decoder. Each changes only the schedule: the mp4 and WAV are arm F's,
-byte for byte. A chip gets a flag only after a run on that chip showed the gain; on the Apple M6 one head per SDPA
-call stays the fastest. Arm F's own flags: ``arm_f_off(chip)`` turns every one of them off again (``ARM_F_OFF`` for
-the switches every chip gets, ``chip_off(chip)`` for the chip's own).
+over all heads and three switches for the video decoder, on the Apple M6 three switches for the video decoder. Each
+changes only the schedule: the mp4 and WAV are arm F's, byte for byte. A chip gets a flag only after a run on that
+chip showed the gain; on the Apple M6 one head per SDPA call stays the fastest. Arm F's own flags:
+``arm_f_off(chip)`` turns every one of them off again (``ARM_F_OFF`` for the switches every chip gets,
+``chip_off(chip)`` for the chip's own).
 
 A preset is added only for a measured command. Low-memory, quality and automatic presets wait for their
 own measurements.
@@ -29,7 +30,9 @@ frame range and, for every cell except the text-to-video 864x480 5 s one (measur
 passed gate against the stock 4-step Turbo-v4 run at the same canvas and conditioning. A cell without evidence is
 never looked up.
 
-This module imports nothing heavy: ``--print-argv`` and the file checks run before MLX loads.
+This module imports nothing heavy: ``--print-argv`` and the file checks run before MLX loads, unless a flag needs a
+module that imports it to check its value: ``--video-vae-gemm-tile``, which the preset gives on a base M6, and
+``--base-fused-kernels``.
 """
 
 from __future__ import annotations
@@ -126,6 +129,14 @@ CHIP_FLAGS: dict[str, tuple[tuple[str, str | None], ...]] = {
         # memory check is needed
         ("--video-vae-batch-tiles", "4"),
         ("--video-vae-one-pass-kernels", None),
+    ),
+    # The base M6, measured with 24 GB (docs/data/m6-video-decoder.json). An M6 Pro or M6 Max has another name and gets
+    # none of these: nobody has measured them there. Most of the gain is the GEMM tiles; the kernels and the GPU
+    # conversion are each close to run-to-run noise.
+    "Apple M6": (
+        ("--video-vae-one-pass-kernels", None),
+        ("--video-vae-gemm-tile", "qkv:256/64/8/2,out:128/64/8/4,w1:256/64/8/2,w2:128/64/4/2"),
+        ("--video-vae-gpu-post", None),
     ),
 }
 # The video decoder settings, as the preset gives them, that the decoder switches in DECODER_SWITCHES were checked with,

@@ -150,14 +150,16 @@ python scripts/generate.py "$PROMPT" "${BASE[@]}" "${PDMD[@]}" "${AUDIO[@]}" "${
 | `--audio-fast-activation`（預設組合，所有晶片） | 音訊解碼器的 127 個抗混疊 SnakeBeta 激活（2 倍上取樣、激活、2 倍下取樣）改用 Metal 核心，結果與原本的卷積逐位元相同 | M5 Ultra：音訊解碼 1.27 -> 0.22 s（profiler 開啟的一次執行） | md5 相同 |
 | `--stream-mux`（預設組合，所有晶片） | 音訊解碼完就啟動 ffmpeg，每段影片解碼完就送進去，同時解碼下一段；mux 完成後檔案才換成正式檔名 | M5 Ultra：影片解碼 + mux 6.68 -> 5.67 s（profiler 開啟的一次執行）。兩個開關合計：在 arm F 的參數上 -2.16 s（23.95 -> 21.79 s），在其他 exact 開關之上 -1.81 s（20.29 -> 18.49 s），各為同一工作階段，n=3。M6 尚未量測 | md5 相同 |
 | `--sdpa-serial-heads 0`（只在 M5 Ultra 的預設組合） | 所有 head 一次 SDPA 呼叫，而不是每個 head 一次 | M5 Ultra：再 -1.91 s（22.18 -> 20.26 s，同一工作階段，n=3）；峰值 10.1 -> 9.4 GB。M6：+5.45 s（92.73 -> 98.18 s），所以 M6 的預設組合不加 | md5 相同 |
-| `--video-vae-gpu-post --video-vae-batch-tiles 4 --video-vae-one-pass-kernels`（只在 M5 Ultra 的預設組合） | 影片解碼器：在 GPU 上把影格轉成 uint8、每次解碼四個畫面分塊、量化 kernel 每列只讀一次 | M5 Ultra，在以上各列的基礎上：GPU 轉換約 -0.04 s（18.54 -> 18.50 s），接近逐次波動；四個分塊 -0.33 s（18.50 -> 18.16 s），同一工作階段，n=3；kernel -0.07 s（18.11 -> 18.04 s，另一工作階段，n=3）；峰值仍是 9.4 GB。M6 的耗時尚未公布 | md5 相同 |
+| `--video-vae-gpu-post --video-vae-batch-tiles 4 --video-vae-one-pass-kernels`（M5 Ultra 的預設組合） | 影片解碼器：在 GPU 上把影格轉成 uint8、每次解碼四個畫面分塊、量化 kernel 每列只讀一次 | M5 Ultra，在以上各列的基礎上：GPU 轉換約 -0.04 s（18.54 -> 18.50 s），接近逐次波動；四個分塊 -0.33 s（18.50 -> 18.16 s），同一工作階段，n=3；kernel -0.07 s（18.11 -> 18.04 s，另一工作階段，n=3）；峰值仍是 9.4 GB | md5 相同 |
+| `--video-vae-one-pass-kernels --video-vae-gemm-tile qkv:256/64/8/2,out:128/64/8/4,w1:256/64/8/2,w2:128/64/4/2 --video-vae-gpu-post`（M6 的預設組合） | 影片解碼器：同樣的 kernel 與 GPU 轉換，再加上逐投影指定的 int8 GEMM tile | M6，在以上所有晶片共用的各列之上：約 1%（84.57 -> 83.72 s，同一工作階段，n=3），大部分來自 GEMM tile（84.48 -> 83.91 s）；kernel 與 GPU 轉換各自都接近逐次波動 | md5 相同 |
 
 「md5 相同」指在相同 seed 下，MP4 與 WAV 檔案的 md5 與不開該開關時相同。
 
-最後五列：profiler 關閉，先熱機一次再輪轉三輪（M5 Ultra [exact 開關](data/m5-ultra-exact-switches.json)、[音訊和 mux](data/m5-ultra-audio-mux.json)與[影片解碼器](data/m5-ultra-video-decoder.json)、M6 [數據](data/m6-exact-switches.json)）；各階段耗時取自每組一次 profiler 開啟的執行。M6 各組都沒用 VAE 參數與 AdaLN 快取，所以只能彼此比較，不能和上面的 91.5 s 比。
+最後六列：profiler 關閉，先熱機一次再輪轉三輪（M5 Ultra [exact 開關](data/m5-ultra-exact-switches.json)、[音訊和 mux](data/m5-ultra-audio-mux.json)與[影片解碼器](data/m5-ultra-video-decoder.json)、M6 [exact 開關](data/m6-exact-switches.json)與[影片解碼器](data/m6-video-decoder.json)）；各階段耗時取自每組一次 profiler 開啟的執行。M6 的 exact 開關場次沒用 VAE 參數與 AdaLN 快取，影片解碼器場次有用，所以只能在同一場次內比較，不能跨場次比，也不能和上面的 91.5 s 比。
 
 **影片解碼器另有幾個不改輸出的開關。** 預設關閉。在 M5 Ultra 上，預設組合會打開前三個（`--video-vae-batch-tiles 4`），
-在其他晶片上都不加。影格逐位元組相同。M5 Ultra 的耗時見上表最後一列。
+在 M6 上會打開 `--video-vae-batch-tiles` 以外的三個，在其他晶片上（包括 M6 Pro 和 M6 Max）都不加。影格逐位元組相同。
+耗時見上表最後兩列。
 
 - `--video-vae-gpu-post`：在 GPU 上把解碼後的影格轉成 uint8，只複製這些位元組回來，是 float32 影格的四分之一。
   也可以搭配 `--stream-mux`。

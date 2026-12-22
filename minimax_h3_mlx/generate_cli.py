@@ -593,8 +593,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--video-vae-batch-tiles", type=int, default=1, metavar="N",
-        help="decode up to N spatial tiles of a clip as one batch (default 1; on M6 at 864x480: slower on the float "
-        "path, bit-identical and no faster at full length with --video-vae-w8a8 fused)",
+        help="decode up to N spatial tiles of a clip as one batch (default 1; same output with --video-vae-w8a8 "
+        "fused; on the float path slower on an M6 at 864x480)",
     )
     parser.add_argument(
         "--video-vae-no-block-eval", action=argparse.BooleanOptionalAction, default=False,
@@ -1224,7 +1224,7 @@ def report_resolved(
     args: argparse.Namespace, resolved: ResolvedCommand, *, env: Mapping[str, str] | None = None
 ) -> int | None:
     """Handle --print-argv / --print-argv-json and, for a --preset run, the header, the model file check and the
-    output folder (created if missing, so the one-line command needs no mkdir), all before MLX loads.
+    output folder (created if missing, so the one-line command needs no mkdir), all before the first weight loads.
 
     Returns an exit code to stop with, or None to go on and generate.
     """

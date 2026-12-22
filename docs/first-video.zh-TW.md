@@ -55,14 +55,17 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
   一次算完、音訊解碼器的激活函數改用 Metal 核心，以及邊解碼影片邊寫 MP4。
   它們只改變運算排程，MP4 與 WAV 和公開版本相同。在 M5 Ultra 上，預設組合還會加上
   `--sdpa-serial-heads 0`（所有注意力頭一次算完）和影片解碼器的三個開關 `--video-vae-gpu-post
-  --video-vae-batch-tiles 4 --video-vae-one-pass-kernels`，輸出相同，`--print-argv` 會註明。公開測速沒有這些開關。
+  --video-vae-batch-tiles 4 --video-vae-one-pass-kernels`，輸出相同。在 M6 上則會加上影片解碼器的三個開關
+  `--video-vae-one-pass-kernels --video-vae-gemm-tile qkv:256/64/8/2,out:128/64/8/4,w1:256/64/8/2,w2:128/64/4/2
+  --video-vae-gpu-post`：約快 1%（24GB 的 M6，84.57 -> 83.72 s，n=3），輸出檔案相同。`--print-argv` 會註明加了哪些。
+  公開測速沒有這些開關。
   重現那些場次時，在預設組合後加上 `--sdpa-serial-heads-min-rows 0 --no-video-vae-no-block-eval
   --no-w8a8-fused-residual --no-w8a8-fused-swiglu-quant --no-w8a8-fused-adaln-quant --no-audio-fast-activation
   --no-stream-mux`（M5 Ultra 再加 `--sdpa-serial-heads 1 --no-video-vae-gpu-post
-  --video-vae-batch-tiles 1 --no-video-vae-one-pass-kernels`），或從展開的指令刪掉它們。各自省多少：[開關](optimizations.zh-TW.md#開關)。
-- 在其他晶片上，影片解碼器的這三個開關預設關閉，預設組合也不會加上。第四個開關 `--video-vae-gemm-tile SPEC`
-  在所有晶片上都預設關閉。用途見[開關](optimizations.zh-TW.md#開關)。
-- 只有我們量測過的晶片才會加上專屬參數，目前只有 M5 Ultra 有，就是上面四個。在其他 Mac 上，可以自己試
+  --video-vae-batch-tiles 1 --no-video-vae-one-pass-kernels`，M6 再加 `--no-video-vae-one-pass-kernels
+  --video-vae-gemm-tile off --no-video-vae-gpu-post`），或從展開的指令刪掉它們。各自省多少：[開關](optimizations.zh-TW.md#開關)。
+- 在其他晶片上（包括 M6 Pro 和 M6 Max），影片解碼器的這些開關預設關閉，預設組合也不會加上。用途見[開關](optimizations.zh-TW.md#開關)。
+- 只有我們量測過的晶片才會加上專屬參數，目前只有 M5 Ultra 和 M6 有。在其他 Mac 上，可以自己試
   `--preset fast-24gb --sdpa-serial-heads 0` 並比較耗時，兩種設定的 MP4 與 WAV 都相同。你自己加的參數一律優先於預設
   組合，包括 `--sdpa-serial-heads 1`。
 - 要重現公開測速，請在展開的指令加上 `--forward-profile-json out/fox-fast.profile.json`。M6 當時還少了

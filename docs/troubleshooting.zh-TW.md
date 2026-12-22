@@ -19,9 +19,12 @@ attention，這樣每個工程開關都能用 md5 對照不開它的輸出。這
 24GB 的 Apple M6 上反而變慢（92.73 -> 98.18 s，[數據](data/m6-exact-switches.json)），所以維持每個 head 各算一次。
 M5 Ultra 還會加上影片解碼器的 `--video-vae-gpu-post --video-vae-batch-tiles 4 --video-vae-one-pass-kernels`，
 分別省約 0.04 s（接近逐次波動）、0.33 s 和 0.07 s（[數據](data/m5-ultra-video-decoder.json)）。
-其他晶片只加共通參數；macOS 虛擬機回報的晶片名稱可能和主機不同，這時也只加共通參數。想在自己的機器上試，加上
+M6 會加上 `--video-vae-one-pass-kernels`、`--video-vae-gemm-tile` 和 `--video-vae-gpu-post`：約快 1%（84.57 -> 83.72 s，n=3，
+[數據](data/m6-video-decoder.json)），輸出檔案相同。其他晶片（包括 M6 Pro 和 M6 Max）只加共通參數；
+macOS 虛擬機回報的晶片名稱可能和主機不同，這時也只加共通參數。想在自己的機器上試，加上
 `--sdpa-serial-heads 0` 並比較耗時，兩種設定的 MP4 與 WAV 都相同。預設組合加的任何參數都能用你自己的參數關掉（開關用
-`--no-…`，另有 `--sdpa-serial-heads 1`、`--sdpa-serial-heads-min-rows 0`、`--video-vae-batch-tiles 1`），`--print-argv` 會顯示結果。
+`--no-…`，另有 `--sdpa-serial-heads 1`、`--sdpa-serial-heads-min-rows 0`、`--video-vae-batch-tiles 1`、
+`--video-vae-gemm-tile off`），`--print-argv` 會顯示結果。
 `--no-w8a8-fused-residual` 會連預設組合的 `--w8a8-fused-swiglu-quant` 一起拿掉，因為後者需要融合殘差。
 
 **這是怎麼開發和驗證的？** 用 AI 程式代理開發，就像上游主要由 Argus agent 打造。檢查方法是固定的：4.82x（24GB M6）來自同一工作階段的

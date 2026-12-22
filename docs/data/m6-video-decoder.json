@@ -1,0 +1,185 @@
+{
+ "schema_version": 1,
+ "date": "2026-12-22",
+ "machine": "Apple M6, 24 GB unified memory, 12 GPU cores, macOS 27.3",
+ "prompt": "examples/int8-turbo-768x448/prompt.txt",
+ "seed": 43,
+ "resolution": "864x480",
+ "frames": 124,
+ "fps": 24,
+ "requested_s": 5,
+ "timing": "Fresh process per clip, wall clock around scripts/generate.py, model loading through MP4 mux, profiler off, warm VAE parameter and AdaLN caches. One warm-up run of C, then three rounds in changing order. Every run gave the mp4 and WAV listed (sha256); no other media check was made.",
+ "engine_note": "engine is the public commit with the code of the run, unless the session says otherwise. source_digest is the digest of the code that ran: sha256 over every .py file under scripts/ and minimax_h3_mlx/, sorted by path, each as its path, a NUL byte and its content.",
+ "sessions": {
+  "video_decoder": {
+   "about": "On this engine --preset fast-24gb had no flags of its own for this chip, so each arm gives them. Cotg is what the preset now adds. The peak is the whole run's.",
+   "order": [
+    "wC",
+    "1C",
+    "1Co",
+    "1Cot",
+    "1Cotg",
+    "1Cob",
+    "2Cob",
+    "2Cotg",
+    "2Cot",
+    "2Co",
+    "2C",
+    "3Cot",
+    "3Cotg",
+    "3Cob",
+    "3C",
+    "3Co"
+   ],
+   "arms": {
+    "C": {
+     "name": "--preset fast-24gb",
+     "engine": "0cdbab4b5402fd73fa7c47302e734eb644c6b18c",
+     "source_digest": "251d2bd16966f7438a639cd40fb8d99790245f064e3ef2286513f94ebfc30130",
+     "flags": [
+      "--preset",
+      "fast-24gb"
+     ],
+     "warmup_s": 89.32,
+     "runs_s": [
+      84.944,
+      84.569,
+      84.424
+     ],
+     "median_s": 84.569,
+     "peak_footprint_bytes": [
+      9324087672,
+      9274903192,
+      9324185976
+     ],
+     "swap_delta_bytes": [
+      0,
+      0,
+      0
+     ],
+     "mp4_sha256": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+     "wav_sha256": "ebb23a3c1f65fa74569972e3284be3a5062542d63a51e03b318a75aeff93a152"
+    },
+    "Co": {
+     "name": "C + --video-vae-one-pass-kernels",
+     "engine": "0cdbab4b5402fd73fa7c47302e734eb644c6b18c",
+     "source_digest": "251d2bd16966f7438a639cd40fb8d99790245f064e3ef2286513f94ebfc30130",
+     "flags": [
+      "--preset",
+      "fast-24gb",
+      "--video-vae-one-pass-kernels"
+     ],
+     "runs_s": [
+      84.476,
+      84.515,
+      84.341
+     ],
+     "median_s": 84.476,
+     "peak_footprint_bytes": [
+      9282423400,
+      9325349264,
+      9276082840
+     ],
+     "swap_delta_bytes": [
+      0,
+      0,
+      0
+     ],
+     "mp4_sha256": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+     "wav_sha256": "ebb23a3c1f65fa74569972e3284be3a5062542d63a51e03b318a75aeff93a152"
+    },
+    "Cot": {
+     "name": "Co + --video-vae-gemm-tile",
+     "engine": "0cdbab4b5402fd73fa7c47302e734eb644c6b18c",
+     "source_digest": "251d2bd16966f7438a639cd40fb8d99790245f064e3ef2286513f94ebfc30130",
+     "flags": [
+      "--preset",
+      "fast-24gb",
+      "--video-vae-one-pass-kernels",
+      "--video-vae-gemm-tile",
+      "qkv:256/64/8/2,out:128/64/8/4,w1:256/64/8/2,w2:128/64/4/2"
+     ],
+     "runs_s": [
+      83.857,
+      83.914,
+      83.929
+     ],
+     "median_s": 83.914,
+     "peak_footprint_bytes": [
+      9324267992,
+      9317894448,
+      9277999792
+     ],
+     "swap_delta_bytes": [
+      0,
+      0,
+      0
+     ],
+     "mp4_sha256": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+     "wav_sha256": "ebb23a3c1f65fa74569972e3284be3a5062542d63a51e03b318a75aeff93a152"
+    },
+    "Cotg": {
+     "name": "Cot + --video-vae-gpu-post",
+     "engine": "0cdbab4b5402fd73fa7c47302e734eb644c6b18c",
+     "source_digest": "251d2bd16966f7438a639cd40fb8d99790245f064e3ef2286513f94ebfc30130",
+     "flags": [
+      "--preset",
+      "fast-24gb",
+      "--video-vae-one-pass-kernels",
+      "--video-vae-gemm-tile",
+      "qkv:256/64/8/2,out:128/64/8/4,w1:256/64/8/2,w2:128/64/4/2",
+      "--video-vae-gpu-post"
+     ],
+     "runs_s": [
+      83.586,
+      83.913,
+      83.721
+     ],
+     "median_s": 83.721,
+     "peak_footprint_bytes": [
+      9322957224,
+      9277065880,
+      9277115008
+     ],
+     "swap_delta_bytes": [
+      0,
+      0,
+      0
+     ],
+     "mp4_sha256": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+     "wav_sha256": "ebb23a3c1f65fa74569972e3284be3a5062542d63a51e03b318a75aeff93a152"
+    },
+    "Cob": {
+     "name": "Co + --video-vae-batch-tiles 2",
+     "engine": "0cdbab4b5402fd73fa7c47302e734eb644c6b18c",
+     "source_digest": "251d2bd16966f7438a639cd40fb8d99790245f064e3ef2286513f94ebfc30130",
+     "flags": [
+      "--preset",
+      "fast-24gb",
+      "--video-vae-one-pass-kernels",
+      "--video-vae-batch-tiles",
+      "2"
+     ],
+     "runs_s": [
+      83.681,
+      83.877,
+      83.904
+     ],
+     "median_s": 83.877,
+     "peak_footprint_bytes": [
+      9324120464,
+      9277033088,
+      9276918304
+     ],
+     "swap_delta_bytes": [
+      0,
+      0,
+      0
+     ],
+     "mp4_sha256": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+     "wav_sha256": "ebb23a3c1f65fa74569972e3284be3a5062542d63a51e03b318a75aeff93a152"
+    }
+   }
+  }
+ }
+}
