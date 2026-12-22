@@ -117,6 +117,8 @@ class LoudnessGain:
     target_lufs: float
     ceiling_db: float
     peak_limited: bool
+    max_gain_db: float | None = None
+    gain_limited: bool = False
 
     @property
     def gain(self) -> float:
@@ -126,6 +128,8 @@ class LoudnessGain:
         after_lufs = self.measured_lufs + self.gain_db
         after_peak = self.true_peak_db + self.gain_db
         note = f", capped by the {self.ceiling_db:+.1f} dBTP ceiling" if self.peak_limited else ""
+        if self.gain_limited:
+            note = f", limited to the {self.max_gain_db:+.1f} dB maximum gain"
         return (
             f"audio loudness {self.measured_lufs:.2f} LUFS, true peak {self.true_peak_db:+.2f} dBTP -> "
             f"gain {self.gain_db:+.2f} dB{note} -> {after_lufs:.2f} LUFS, {after_peak:+.2f} dBTP "
@@ -133,14 +137,24 @@ class LoudnessGain:
         )
 
 
-def loudness_gain(audio: np.ndarray, sample_rate: int, target_lufs: float, ceiling_db: float = -1.0) -> LoudnessGain:
-    """One static gain that brings ``audio`` to ``target_lufs`` with its true peak at most ``ceiling_db``."""
+def loudness_gain(
+    audio: np.ndarray, sample_rate: int, target_lufs: float, ceiling_db: float = -1.0, max_gain_db: float | None = None
+) -> LoudnessGain:
+    """One static gain that brings ``audio`` to ``target_lufs`` with its true peak at most ``ceiling_db``.
+
+    ``max_gain_db`` limits how far a quiet clip is raised, because its noise floor rises by the same gain.
+    """
     measured = integrated_loudness(audio, sample_rate)
     peak = true_peak_db(audio)
     if not math.isfinite(measured) or not math.isfinite(peak):
-        return LoudnessGain(0.0, measured, peak, target_lufs, ceiling_db, False)
+        return LoudnessGain(0.0, measured, peak, target_lufs, ceiling_db, False, max_gain_db)
     gain_db = target_lufs - measured
     limited = peak + gain_db > ceiling_db
     if limited:
         gain_db = ceiling_db - peak
-    return LoudnessGain(gain_db, measured, peak, target_lufs, ceiling_db, limited)
+    gain_limited = max_gain_db is not None and gain_db > max_gain_db
+    if gain_limited:
+        gain_db = max_gain_db
+    return LoudnessGain(
+        gain_db, measured, peak, target_lufs, ceiling_db, limited and not gain_limited, max_gain_db, gain_limited
+    )

@@ -472,6 +472,21 @@ def build_parser() -> argparse.ArgumentParser:
         help="with --audio-loudness-lufs: lower the gain so the 4x-oversampled true peak stays at or below this (dBTP)",
     )
     parser.add_argument(
+        "--audio-loudness-max-gain-db",
+        type=float,
+        default=None,
+        help="with --audio-loudness-lufs: raise a quiet clip by at most this many dB, e.g. 20, because its noise floor "
+        "rises by the same gain; the clip then stays below the loudness target (default: no limit)",
+    )
+    # --audio-l to --audio-loudness- were abbreviations of --audio-loudness-lufs until --audio-loudness-max-gain-db.
+    parser.add_argument(
+        *("--audio-loudness-"[:end] for end in range(len("--audio-l"), len("--audio-loudness-") + 1)),
+        dest="audio_loudness_lufs",
+        type=float,
+        default=argparse.SUPPRESS,
+        help=argparse.SUPPRESS,
+    )
+    parser.add_argument(
         "--video-vae-fast-qk-norm",
         action="store_true",
         help="fused mx.fast.rms_norm for the video VAE decoder's Q/K norm (not bit-identical: in bfloat16 "
@@ -1169,6 +1184,11 @@ def _validate(parser: argparse.ArgumentParser, args: argparse.Namespace, env: Ma
                 _validate_canvas_dimension(name, int(value))
             except argparse.ArgumentTypeError as exc:
                 parser.error(str(exc))
+    if args.audio_loudness_max_gain_db is not None:
+        if args.audio_loudness_lufs is None:
+            parser.error("--audio-loudness-max-gain-db needs --audio-loudness-lufs")
+        if not 0.0 <= args.audio_loudness_max_gain_db < math.inf:
+            parser.error("--audio-loudness-max-gain-db must be zero or a positive number")
     if args.memory_limit_gb <= 0:
         parser.error("--memory-limit-gb must be positive")
     for name in ("sigma_shift_video", "sigma_shift_audio"):
@@ -1448,6 +1468,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             video_vae_decoder=args.video_vae_decoder,
             audio_loudness_lufs=args.audio_loudness_lufs,
             audio_true_peak_db=args.audio_true_peak_db,
+            audio_loudness_max_gain_db=args.audio_loudness_max_gain_db,
             vision_encoder_dir=args.vision_encoder,
         )
         motion_context = None

@@ -6,7 +6,9 @@ resolution parsing, legacy width/height compatibility, and --steps semantics.
 """
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import sys
 from pathlib import Path
 
@@ -125,6 +127,20 @@ def test_profile_presets_parse_and_explicit_flags_win() -> None:
         env={},
     )
     assert_case("audio loudness target can be requested", loud.audio_loudness_lufs == -16.0 and loud.audio_true_peak_db == -1.5)
+    assert_case("the loudness gain has no limit by default", loud.audio_loudness_max_gain_db is None)
+    limited = module.parse_args(
+        ["a safe prompt", "--checkpoint", "models/upstream", "--audio-loudness-lufs", "-16", "--audio-loudness-max-gain-db", "20"],
+        env={},
+    )
+    assert_case("the loudness gain can be limited", limited.audio_loudness_max_gain_db == 20.0)
+    for bad in (["--audio-loudness-max-gain-db", "20"],
+                *(["--audio-loudness-lufs", "-16", f"--audio-loudness-max-gain-db={v}"] for v in ("-1", "nan", "inf"))):
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            try:
+                module.parse_args(["a safe prompt", "--checkpoint", "models/upstream", *bad], env={})
+            except SystemExit:
+                pass
+        assert_case(f"{' '.join(bad)} is refused", "--audio-loudness-max-gain-db" in err.getvalue().splitlines()[-1])
     assert_case("vision encoder defaults to the checkpoint's", bf16_vae.vision_encoder is None)
     keyframes = module.parse_args(
         ["a safe prompt", "--checkpoint", "models/upstream", "--low-memory", "--image", "a.png", "--anchor", "first",

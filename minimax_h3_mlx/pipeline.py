@@ -238,6 +238,7 @@ class MiniMaxH3Pipeline:
         self._dump_video_latent: Path | None = None
         self._audio_loudness_lufs: float | None = None
         self._audio_true_peak_db = -1.0
+        self._audio_loudness_max_gain_db: float | None = None
         self._prewarm_pending = False
         self._prewarm_thread = None
 
@@ -272,6 +273,7 @@ class MiniMaxH3Pipeline:
         video_vae_decoder: str | Path | None = None,
         audio_loudness_lufs: float | None = None,
         audio_true_peak_db: float = -1.0,
+        audio_loudness_max_gain_db: float | None = None,
         vision_encoder_dir: str | Path | None = None,
         verbose: bool = True,
         video_vae_tight_tiles: bool = False,
@@ -353,6 +355,7 @@ class MiniMaxH3Pipeline:
             pipeline._video_vae_decoder_path = Path(video_vae_decoder) if video_vae_decoder else None
             pipeline._audio_loudness_lufs = audio_loudness_lufs
             pipeline._audio_true_peak_db = float(audio_true_peak_db)
+            pipeline._audio_loudness_max_gain_db = audio_loudness_max_gain_db
             pipeline._low_memory = True
             pipeline._checkpoint_root = root
             pipeline._dit_path = dit_path
@@ -430,6 +433,7 @@ class MiniMaxH3Pipeline:
         pipeline._video_vae_decoder_path = decoder_path
         pipeline._audio_loudness_lufs = audio_loudness_lufs
         pipeline._audio_true_peak_db = float(audio_true_peak_db)
+        pipeline._audio_loudness_max_gain_db = audio_loudness_max_gain_db
         pipeline._block_provider = block_provider
         pipeline._stream_block_group_size = stream_block_group_size
         pipeline.set_dense_dequant_profile(
@@ -2052,6 +2056,8 @@ class MiniMaxH3Pipeline:
         from .loudness import loudness_gain
 
         raw = np.array(self.audio_vae.decode(latents.astype(mx.float32), clamp=False))[:, 0, :].astype(np.float32)
-        gain = loudness_gain(raw, cfg.sampling_rate, self._audio_loudness_lufs, self._audio_true_peak_db)
+        gain = loudness_gain(
+            raw, cfg.sampling_rate, self._audio_loudness_lufs, self._audio_true_peak_db, self._audio_loudness_max_gain_db
+        )
         print(f"  {gain.describe()}", flush=True)
         return np.clip(raw * np.float32(gain.gain), -1.0, 1.0).astype(np.float32)

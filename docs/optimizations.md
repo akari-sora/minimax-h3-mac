@@ -123,6 +123,14 @@ cache key depends on the preset, not on the prompt, so every later run with the 
 timings above.
 `--forward-profile-json FILE` writes the stage profile used for the charts.
 
+`--audio-loudness-lufs -16` applies one gain to the whole sound track, held so the true peak stays at or below
+-1 dBTP. A quiet track needs a large gain, and its noise floor rises by the same amount.
+`--audio-loudness-max-gain-db 20` limits that gain; the clip then stays below the target, and the log line says
+that the limit applied. Without the flag there is no limit. Three quiet clips made without this LoRA (-44 to -55 LUFS
+as decoded) would have been raised by 28 to 34 dB, with their noise floor above 5 kHz at -37 to -45 dBFS. With a
+limit of 20 dB the floor is -46 to -58 dBFS and the clips end at -24 to -35 LUFS (computed from the finished tracks;
+floor = 10th percentile of the 50 ms levels).
+
 **Faster preset.** Adding `--dit-cache-mb 6144` and replacing `--video-vae-w8a8 all` with `--video-vae-w8a8 fused` gives
 about 104 s on the fox prompt (104.14 s profiled, about 4.25x; 104.84 s and 106.49 s unprofiled, about 4.06x), with
 peak memory about 10 GB instead of 6.1 GB. This is n = 1 and not part of the n = 3 claim.

@@ -51,7 +51,9 @@ NEW_KEYS = {"preset": None, "models_dir": None, "print_argv": False, "print_argv
             "video_vae_gemm_tile": None, "video_vae_gpu_post": False,
             "video_vae_one_pass_kernels": False,
             # the fused DiT kernels for a run without a LoRA (default off)
-            "base_fused_kernels": "off"}
+            "base_fused_kernels": "off",
+            # the limit on the loudness gain (default: none)
+            "audio_loudness_max_gain_db": None}
 
 
 @pytest.fixture(autouse=True)
