@@ -397,7 +397,9 @@ def check_report(full_check=False):
         except subprocess.TimeoutExpired:
             text = "!! the full check did not finish in 10 minutes"
         lines += ["", "skill check:", text]
-    lines += ["", "Install or update the engine and models (about 185 GB the first time; run it in a terminal):",
+    lines += ["", "Before setup, read the MiniMax H3 Community License and go on only if you accept it:",
+              f"  {skill.LICENSE_PAGE}",
+              "", "Install or update the engine and models (about 185 GB the first time; run it in a terminal):",
               f"  {skill.setup_command(root)}",
               f"Everything goes under {os.environ.get('H3MAC_HOME', '~/h3')} (H3MAC_HOME)."]
     return "\n".join(lines)

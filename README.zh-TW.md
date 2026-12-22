@@ -1,6 +1,6 @@
 # ComfyUI-MiniMax-H3-Mac
 
-[English](README.md) · 繁體中文 · [简体中文](README.zh-CN.md)
+[English](README.md) · 繁體中文 · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
 
 在 ComfyUI 裡用 Apple Silicon Mac 跑 MiniMax-H3。這個節點包提供：文字生成有聲影片、首尾格生成影片、配音、
 對錄音對嘴，以及 P-Image-OSS 生圖。全部用 MLX 在 GPU 上跑，引擎不用 PyTorch。
@@ -70,7 +70,8 @@ setup 會替換版本不符的 `$H3MAC_HOME/minimax-h3-mac` 目錄（預設為 `
    `ComfyUI/custom_nodes/` 下並命名為 `ComfyUI-MiniMax-H3-Mac`。打開該資料夾應該就能看到 `__init__.py`。
 2. 重新啟動 ComfyUI，開啟該資料夾裡的 `example_workflows/h3_mac_check.json` 並執行。首次執行會下載約 2 MB
    的 skill，逐檔比對 `skill-manifest.sha256` 後安裝至 `skill/`。也可能下載 uv 和 Python 3.12。
-3. 下載權重前，請先閱讀[模型授權與使用政策](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)。
+3. 請先閱讀[模型授權與使用政策](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE)，
+   同意後才繼續（[義務摘要](#模型授權)）；setup 會下載權重。
    在終端機執行 **H3 Mac Check** 顯示的 setup 指令。使用預設位置時，可在 ComfyUI 的上一層目錄執行
 
    ```
@@ -162,3 +163,18 @@ ComfyUI 寫在檔案開頭的說明。`tools/make_workflows.py` 在真的前端�
 
 GPL-3.0（見 `LICENSE`）：這個節點包在 ComfyUI 裡跑，用的是 ComfyUI 的 GPL-3.0 節點 API。skill（MIT）、引擎
 （Apache-2.0）和模型權重都不在這個節點包裡，是在安裝或 setup 時依各自的授權下載的（見 `NOTICE`）。
+
+### 模型授權
+
+權重適用 [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE)。以下是摘要，以英文全文為準。
+這份授權只在它的 Applicable Territory（適用地區）內授予權利，也就是全世界扣掉歐盟、英國、南韓和美國；在這些地區使用不在授權範圍內。
+執行這些權重或分享產出的人，同意下面幾點：
+
+- **地區與產出（第 I.3、V.4 條）：** 不得在適用地區以外使用、重製、修改、散布或展示 MiniMax H3 Works 或它們的產出。
+- **商業產品標示「MiniMax H3」（第 IV.2 條）；年營收超過 2,000 萬美元（第 IV.1 條）：** 使用 MiniMax H3 或 MiniMax H3 Works（含衍生模型）的商業產品或服務，介面上要顯著標示「MiniMax H3」。商業產品和服務的年營收超過 2,000 萬美元（或等值的其他貨幣）時，必須另外事先取得 MiniMax 的書面授權（聯絡 api@minimax.io）。
+- **你讓誰使用（第 III.1、V.2 條）：** 把 MiniMax H3 Works 或包含它們的產品、服務給別人用之前，要先用可執行、至少和第 V 條及 Exhibit A 一樣嚴格的條款約束每一位接收者或使用者，並告知這些限制適用。凡是收到 MiniMax H3 Works，或使用你的相關產品、服務的第三方，都必須給他們一份這份授權合約。
+- **讓別人用它生成的產品或服務（第 V.5 條）：** 提供給任何第三方的產品、服務或 Hosted Service，只要能用 MiniMax H3 或任何衍生模型生成產出，在開放之前和整個營運期間，必須實施、維持、測試並定期檢討合理且相稱的技術與組織防護措施，用來防止和減輕違反第 V 條或 Exhibit A 的存取、使用和產出；不得明知而停用、實質削弱這些措施或容許繞過；必須維持一個合理可及的管道讓人舉報疑似違規。收到善意舉報或實際得知違規時，必須盡快調查，並在能控制的範圍內採取合理步驟制止或減輕。
+- **你交給別人的檔案（第 III.2、III.4 條）：** 改過的檔案必須有顯著的聲明，說明你改過。散布給第三方時（透過 Hosted Services 的除外），必須附上「NOTICE」文字檔，內容是：「MiniMax H3 is licensed under the MiniMax H3 Community License Agreement, Copyright © 2026 MiniMax. All Rights Reserved.」
+- **不得改進其他模型（第 V.3 條）：** 不得用 MiniMax H3 Works 或它們的產出改進其他 AI 模型（MiniMax H3 和它的衍生模型除外）。
+- **AI 生成標示（可接受使用政策第 12 條）：** 在任何公開場合分享的內容，必須清楚、顯著地標明是機器生成。
+- **不得冒充他人（可接受使用政策第 13 條）：** 沒有本人同意、授權或合法權利，不得冒充他人。聲音參考、配音和對嘴只用你有權使用的臉和聲音。

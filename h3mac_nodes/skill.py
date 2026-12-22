@@ -68,6 +68,11 @@ def runner(root=None):
     return Path(root or skill_dir()) / "scripts" / "h3mac.sh"
 
 
+# the model licence at the revision NOTICE lists (sha256 59b99642...); H3 Mac Check names it before the setup command
+LICENSE_PAGE = ("https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/"
+                "LICENSE")
+
+
 def setup_command(root=None):
     """The one terminal command that installs the engine and models for this skill, with H3MAC_HOME when set."""
     cmd = f"sh {shlex.quote(str(runner(root)))} setup"

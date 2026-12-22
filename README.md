@@ -1,6 +1,6 @@
 # ComfyUI-MiniMax-H3-Mac
 
-English · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md)
+English · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
 
 MiniMax-H3 on an Apple Silicon Mac, in ComfyUI. This pack adds nodes for text to video with sound, keyframes to video,
 voice lines, lip-sync to a recording and P-Image-OSS images. They run on the GPU with MLX, and the engine uses no
@@ -78,8 +78,8 @@ before starting it. Setup replaces a mismatched `$H3MAC_HOME/minimax-h3-mac` dir
 2. Restart ComfyUI, open `example_workflows/h3_mac_check.json` from that folder and queue it. The first run
    fetches the skill (about 2 MB), checks every file against `skill-manifest.sha256` and installs it in
    `skill/`. It may also fetch uv and Python 3.12.
-3. Review the [model license and use policy](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)
-   before downloading the weights. Run the setup command printed by **H3 Mac Check** in a terminal.
+3. Read the [model license and use policy](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE)
+   and go on only if you accept them ([your obligations in short](#model-license)); setup downloads the weights. Run the setup command printed by **H3 Mac Check** in a terminal.
    For the default location, from the parent directory of ComfyUI, run
 
    ```
@@ -180,3 +180,42 @@ frontend.
 GPL-3.0 (see `LICENSE`); the pack runs inside ComfyUI and uses its GPL-3.0 node API. The skill (MIT), the engine
 (Apache-2.0) and the model weights are not part of this pack; they are fetched at install or setup time under their
 own licenses (see `NOTICE`).
+
+### Model license
+
+The weights are under the [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE).
+This is a summary; the full text governs. The license grants rights only inside its Applicable Territory: worldwide
+except the European Union, the United Kingdom, the Republic of Korea and the United States of America. It does not
+license use inside those territories. Whoever runs the weights or shares what they make agrees to:
+
+- **Territory and outputs (§I.3, §V.4):** no use, reproduction, modification, distribution or display of the
+  MiniMax H3 Works or their Outputs outside the Applicable Territory.
+- **"MiniMax H3" on a commercial product (§IV.2); revenue above US$20 million (§IV.1):** a commercial product or
+  service that uses MiniMax H3 or the MiniMax H3 Works (Model Derivatives included) shows "MiniMax H3" prominently
+  in its user interface. "You shall obtain a separate, prior written authorization from MiniMax by contacting
+  api@minimax.io […] if your commercial products and services generate more than 20 million US dollars (or
+  equivalent in other currencies) in yearly revenue."
+- **People you give access to (§III.1, §V.2):** before giving anyone access to the Works or to a product or
+  service that includes them, bind each recipient or user to enforceable terms at least as protective as §V and
+  Exhibit A, and tell them those restrictions apply. "You must provide a copy of this Agreement to all such Third
+  Parties who receive the MiniMax H3 Works or use your products or services related thereto."
+- **A product or service others generate with (§V.5):** "If you provide or make available to any Third Party a
+  product, service, or Hosted Service that permits the generation of Outputs using MiniMax H3 or any Model
+  Derivative, you must, before making that product or service available and throughout its operation, implement,
+  maintain, test, and periodically review reasonable and proportionate technical and organizational safeguards
+  designed to prevent and mitigate access, uses, and Outputs that violate this Section V or Exhibit A". "You must
+  not knowingly disable, materially weaken, or permit the circumvention of those safeguards. You must maintain a
+  reasonably accessible mechanism for reporting suspected violations." After a good-faith report or actual
+  knowledge of a violation, "you must promptly investigate and take reasonable steps within your control to stop
+  or mitigate the violation".
+- **Files you pass on (§III.2, §III.4):** "You must cause any modified files to carry prominent notices stating
+  that you have modified such files", and "All distributions to Third Parties (other than through Hosted Services)
+  must be accompanied by a 'NOTICE' text file containing the following notice: 'MiniMax H3 is licensed under the
+  MiniMax H3 Community License Agreement, Copyright © 2026 MiniMax. All Rights Reserved.'"
+- **No improving other models (§V.3):** the Works and their Outputs may not be used to improve any other AI model
+  (other than MiniMax H3 or its Model Derivatives).
+- **AI-generated label (Acceptable Use Policy item 12):** content shared in any public environment is clearly and
+  prominently disclosed as machine-generated.
+- **No impersonation (Acceptable Use Policy item 13):** do not impersonate another person without that person's
+  consent, authorization or lawful right. For voice references, voice lines and lip-sync, use only faces and voices
+  you have the right to use.
