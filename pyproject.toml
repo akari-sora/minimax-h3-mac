@@ -1,7 +1,7 @@
 [project]
 name = "comfyui-minimax-h3-mac"
 description = "MiniMax-H3 on Apple Silicon (MLX) in ComfyUI: text and keyframes to video with sound, voice lines, lip-sync to a recording and P-Image-OSS images, through the pinned h3-colab-skill Mac runner. No PyTorch in the engine."
-version = "0.2.0"
+version = "0.3.0"
 license = { file = "LICENSE" }
 readme = "README.md"
 requires-python = ">=3.10"

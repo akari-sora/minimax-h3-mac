@@ -9,7 +9,7 @@ Apple Silicon の Mac で、ComfyUI から MiniMax-H3 を使います。この�
 ノードは薄い層です。各ノードは [h3-colab-skill](https://github.com/akari-sora/h3-colab-skill) の Mac ランナー
 （`h3mac.sh`）にジョブを書き、その出力を ComfyUI の VIDEO、AUDIO、IMAGE として返します。計画はすべてスキルが行います。
 タスクの選択、サイズ、2 ステップの高速パス、エンジンのすべてのスイッチを含むので、ノードはスキルのコマンドラインと同じ速さに
-なります。このパックはスキルを通じて [エンジン v0.2.0](https://github.com/akari-sora/minimax-h3-mac/tree/v0.2.0) を固定しています。
+なります。このパックはスキルを通じて [エンジン v0.3.0](https://github.com/akari-sora/minimax-h3-mac/tree/v0.3.0) を固定しています。
 録音がサンプルの端数ぶん早く終わるときの、最後の映像フレームの修正を含みます。
 
 ## ノード
@@ -37,7 +37,7 @@ Apple Silicon の Mac で、ComfyUI から MiniMax-H3 を使います。この�
 - **リップシンク。** 動画はあなたの録音を使います。フレームの区切りによって動画が少し長くなり、最後に無音が入ることがあります。ref モードでは、
   プロンプトで各画像を名指ししてください（`<Picture 1>` または `@圖片1`）。プロンプトが名指ししない画像は使いません。
 - **プロンプト。** スキルのプロンプトガイド（`skill/references/prompt-guide.md`、
-  [固定したコミットの GitHub 上](https://github.com/akari-sora/h3-colab-skill/blob/be12f6c33799fa702e1b2008ad525e6d05a2fef2/h3-multimodal-colab/references/prompt-guide.md)にもあります）
+  [固定したコミットの GitHub 上](https://github.com/akari-sora/h3-colab-skill/blob/0a87b130d7065b14c7d0eb20f480d40634d9b673/h3-multimodal-colab/references/prompt-guide.md)にもあります）
   のとおりに書いてください。画像は `<Picture 1>` または `@圖片1`（1 つのプロンプトではどちらか一方の書き方）、録音は
   `<Audio 1>` と呼びます。画像ノードは、プロンプトが最初に名指しした画像を編集します。
 
