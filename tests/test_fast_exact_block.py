@@ -1,4 +1,4 @@
-"""The --w8a8-fused-* switches and --sdpa-serial-heads-min-rows inside one DiT block: a bf16 block with W8A8
+"""The --w8a8-fused-* switches and the SDPA call grouping inside one DiT block: a bf16 block with W8A8
 projections (head_dim 128 and a 96-wide RoPE, as in the model), a Turbo-LoRA stand-in in both namings and the fast
 path's --lora-fused-* kernels, run with each switch off and on. The output bits must not change, and the kernel calls
 are counted so that a switch whose eligibility check quietly sends it down the unfused path fails the test.
@@ -182,3 +182,31 @@ def test_sdpa_min_rows_one_call_below_the_threshold_same_block_bits(fast_path, m
         before = calls[0]
         assert mx.array_equal(_run(block, inputs, lora), ref).item(), rows
         assert (calls[0] - before == 1) is serial, rows
+
+
+@pytest.mark.parametrize("naming", ["diffusers", "native"])
+def test_one_sdpa_call_over_all_heads_same_block_bits(fast_path, monkeypatch, naming):
+    """--sdpa-serial-heads 0 (the M5 Ultra preset): one SDPA call over all heads instead of one per head, with and
+    without the --w8a8-fused-* switches and the min-rows threshold."""
+    block, inputs, lora = _block_case(naming, 2)
+    calls = [0]
+    real = dit.sdpa_serial_head_groups
+
+    def counted(*args, **kwargs):
+        calls[0] += 1
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(dit, "sdpa_serial_head_groups", counted)
+    ref = _run(block, inputs, lora)
+    assert calls[0] == 1
+    for fused in (False, True):
+        w8a8.set_w8a8_fused_residual(fused)
+        w8a8.set_w8a8_fused_swiglu_quant(fused)
+        w8a8.set_w8a8_fused_adaln_quant(fused)
+        for min_rows in (0, 8000):
+            dit.set_sdpa_serial_min_rows(min_rows)
+            dit.set_sdpa_serial_heads(0)
+            before = calls[0]
+            assert mx.array_equal(_run(block, inputs, lora), ref).item(), (fused, min_rows)
+            assert calls[0] == before  # the one-call path ran
+            dit.set_sdpa_serial_heads(dit.SDPA_SERIAL_HEADS_DEFAULT)

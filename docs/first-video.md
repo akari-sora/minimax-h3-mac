@@ -41,7 +41,9 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
   --video-vae-decoder-only --video-vae-param-cache cache/vae-params \
   --text-encoder-fast-stream --adaln-disk-cache cache/adaln --lora-fused-qkv --sdpa-out-concat \
   --lora-fused-swiglu --lora-fused-residual --adaln-affine-metal --w8a8-prefetch \
-  --dit-cache-mb 6144 --w8a8-tile 128/64/4/2 --w8a8-fc2-split-k 2 --audio-loudness-lufs -16 --require-muxed-mp4
+  --dit-cache-mb 6144 --w8a8-tile 128/64/4/2 --w8a8-fc2-split-k 2 --audio-loudness-lufs -16 --require-muxed-mp4 \
+  --sdpa-serial-heads-min-rows 8000 --video-vae-no-block-eval --w8a8-fused-residual \
+  --w8a8-fused-swiglu-quant --w8a8-fused-adaln-quant
 ```
 
 </details>
@@ -49,6 +51,11 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
 <details>
 <summary>How the published timings were measured, cache, memory and ffmpeg</summary>
 
+- The last five flags are exact switches: fused W8A8 epilogues, the video decoder without one evaluation per block
+  and one attention call for short sequences. They change only how the work is scheduled; the MP4 and WAV are the
+  published ones. On an M5 Ultra the preset also passes `--sdpa-serial-heads 0` (one attention call over all heads,
+  same output); `--print-argv` says so. The published timings were measured without these switches: remove them
+  to match those sessions.
 - To match the published fast settings, add `--forward-profile-json out/fox-fast.profile.json` to the expanded
   command. For the original M6 session only, also remove `--w8a8-fc2-split-k 2`. The M5 Ultra session included it.
   A later M6 check found identical MP4 and WAV files with that flag and no gain beyond run-to-run variation.

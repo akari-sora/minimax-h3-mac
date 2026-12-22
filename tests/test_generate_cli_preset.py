@@ -3,7 +3,8 @@ weights or generates.
 
 - Without --preset the CLI gives exactly what it gave before presets existed (tests/data/generate_cli_golden.json,
   dumped from the parser at 8338da8 by tests/data/golden_dump.py).
-- `--preset fast-24gb` expands to the published fast command, arm F of docs/data/m5-ultra-fox.json.
+- `--preset fast-24gb` expands to the published fast command, arm F of docs/data/m5-ultra-fox.json, plus the exact
+  switches (same mp4 and WAV) and, on an M5 Ultra, one SDPA call over all heads.
 - Your own flags and the model-path environment variables win over the preset.
 - Settings outside what the preset was measured with are refused with a fix.
 - Missing model files are named with the command that fetches or builds them.
@@ -21,6 +22,8 @@ import tempfile
 import tomllib
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
@@ -30,12 +33,22 @@ from minimax_h3_mlx import generate_cli as g  # noqa: E402
 GOLDEN = json.loads((ROOT / "tests" / "data" / "generate_cli_golden.json").read_text())
 FOX = json.loads((ROOT / "docs" / "data" / "m5-ultra-fox.json").read_text())
 F_FLAGS: list[str] = FOX["arms"]["F"]["flags"]
+# the exact switches the preset adds to arm F on every chip, and the M5 Ultra's own
+EXACT = ["--sdpa-serial-heads-min-rows", "8000", "--video-vae-no-block-eval", "--w8a8-fused-residual",
+         "--w8a8-fused-swiglu-quant", "--w8a8-fused-adaln-quant"]
+ULTRA = ["--sdpa-serial-heads", "0"]
 P = "A fox runs through a forest."
 PROJECT_VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
 NEW_KEYS = {"preset": None, "models_dir": None, "print_argv": False, "print_argv_json": False,
             # the exact fast-path switches (default off)
             "sdpa_serial_heads_min_rows": 0, "video_vae_no_block_eval": False, "w8a8_fused_residual": False,
             "w8a8_fused_swiglu_quant": False, "w8a8_fused_adaln_quant": False}
+
+
+@pytest.fixture(autouse=True)
+def _chip(monkeypatch):
+    """The preset's per-chip flags depend on the host; these tests run as on the Apple M6 unless they say so."""
+    monkeypatch.setattr(cli_presets, "host_chip", lambda: "Apple M6")
 
 
 def jsonable(value):
@@ -129,26 +142,50 @@ def test_every_old_option_and_abbreviation_still_resolves_the_same():
 
 def test_preset_expands_to_the_published_fast_command():
     args, resolved = resolve([P, "--preset", "fast-24gb"])
-    assert resolved.argv == F_FLAGS + [P]
+    assert resolved.argv == F_FLAGS + EXACT + [P]
     assert resolved.replaced == [] and resolved.from_env == {}
-    direct = namespace(g.parse_args([P] + F_FLAGS, env={}))
+    assert (resolved.chip, resolved.chip_flags) == ("Apple M6", [])
+    direct = namespace(g.parse_args([P] + F_FLAGS + EXACT, env={}))
     got = namespace(args)
     assert (got.pop("preset"), got.pop("models_dir")) == ("fast-24gb", "models")
     direct.pop("preset"), direct.pop("models_dir")
     assert got == direct
     assert args.seed == 43 and (args.width, args.height) == (864, 480) and args.steps == 3
     assert args.w8a8_fc2_split_k == 2
+    assert args.sdpa_serial_heads == 1 and args.sdpa_serial_heads_min_rows == 8000 and args.video_vae_no_block_eval
+    assert args.w8a8_fused_residual and args.w8a8_fused_swiglu_quant and args.w8a8_fused_adaln_quant
+
+
+@pytest.mark.parametrize("chip", [None, "Apple M6", "Apple M5 Max", "Apple M4 Pro"])
+def test_one_sdpa_call_only_on_the_chip_it_was_measured_on(monkeypatch, chip):
+    monkeypatch.setattr(cli_presets, "host_chip", lambda: chip)
+    args, resolved = resolve([P, "--preset", "fast-24gb"])
+    assert resolved.argv == F_FLAGS + EXACT + [P] and resolved.chip_flags == [] and args.sdpa_serial_heads == 1
+
+
+def test_m5_ultra_adds_one_sdpa_call_and_your_flag_wins(monkeypatch):
+    monkeypatch.setattr(cli_presets, "host_chip", lambda: "Apple M5 Ultra")
+    args, resolved = resolve([P, "--preset", "fast-24gb"])
+    assert resolved.argv == F_FLAGS + EXACT + ULTRA + [P]
+    assert (resolved.chip, resolved.chip_flags) == ("Apple M5 Ultra", ["--sdpa-serial-heads"])
+    assert args.sdpa_serial_heads == 0
+    args, resolved = resolve([P, "--preset", "fast-24gb", "--sdpa-serial-heads", "1"])
+    assert args.sdpa_serial_heads == 1 and resolved.argv.count("--sdpa-serial-heads") == 1
+    assert resolved.replaced == ["--sdpa-serial-heads"] and resolved.chip_flags == []
+    with tempfile.TemporaryDirectory() as tmp:
+        code, _, err = run_main([P, "--preset", "fast-24gb", "--print-argv"], Path(tmp))
+        assert code == 0 and "Apple M5 Ultra: the preset adds --sdpa-serial-heads (same output)" in err
 
 
 def test_split_k_zero_gives_the_m6_session_flags():
     """The Apple M6 91.5 s runs had every published flag except --w8a8-fc2-split-k 2 (and also wrote a profile with
-    --forward-profile-json, which the published command leaves out)."""
+    --forward-profile-json, which the published command leaves out); the preset adds the exact switches to them."""
 
     args, _ = resolve([P, "--preset", "fast-24gb", "--w8a8-fc2-split-k", "0"])
     without = list(F_FLAGS)
     at = without.index("--w8a8-fc2-split-k")
     del without[at:at + 2]
-    m6 = namespace(g.parse_args([P] + without, env={}))
+    m6 = namespace(g.parse_args([P] + without + EXACT, env={}))
     got = namespace(args)
     for key in ("preset", "models_dir"):
         got.pop(key), m6.pop(key)
@@ -247,7 +284,8 @@ def test_print_argv_prints_the_command_and_round_trips():
         code, out, err = run_main([P, "--preset", "fast-24gb", "--print-argv-json"], Path(tmp))
         report = json.loads(out)
         assert code == 0 and err == ""
-        assert report["argv"] == F_FLAGS + [P] and report["preset"] == "fast-24gb" and report["seed"] == 43
+        assert report["argv"] == F_FLAGS + EXACT + [P] and report["preset"] == "fast-24gb" and report["seed"] == 43
+        assert (report["chip"], report["chip_flags"]) == ("Apple M6", [])
         assert report["version"] == PROJECT_VERSION and report["canvas"] == "864x480" and report["frames"] == 124
         assert report["disk"]["estimate"] is True and report["disk"]["to_download_or_build_bytes"] > 100e9
         assert {item["flag"] for item in report["missing"]} >= {"--checkpoint", "--transformer", "--turbo-lora"}

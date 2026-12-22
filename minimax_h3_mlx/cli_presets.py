@@ -11,6 +11,11 @@ Apple M6 runs that measured 91.5 s came before that flag, which gives the same m
 ``--w8a8-fc2-split-k 0`` gives their flags. Those runs also wrote a profile (``--forward-profile-json FILE``, the
 profiler on in both arms of the comparison); add it to time a run the same way.
 
+On top of arm F the preset passes the exact switches (``EXACT_FLAGS``: fused W8A8 epilogues, the ViT decoder without
+per-block evaluation, one SDPA call below 8,000 rows) and, per chip, ``CHIP_FLAGS``: on the M5 Ultra one SDPA call
+over all heads. Each changes only the schedule: the mp4 and WAV are arm F's, byte for byte. A chip gets a flag only
+after a run on that chip showed the gain; on the Apple M6 one head per SDPA call stays the fastest.
+
 A preset is added only for a measured command. Low-memory, quality and automatic presets wait for their
 own measurements.
 
@@ -88,7 +93,22 @@ _FAST_24GB_FLAGS: tuple[tuple[str, str | None], ...] = (
     ("--require-muxed-mp4", None),
 )
 
-PRESETS: dict[str, tuple[tuple[str, str | None], ...]] = {FAST_24GB: _FAST_24GB_FLAGS}
+# Exact switches, every chip: the same mp4 and WAV as the flags above, less work per step.
+EXACT_FLAGS: tuple[tuple[str, str | None], ...] = (
+    ("--sdpa-serial-heads-min-rows", "8000"),
+    ("--video-vae-no-block-eval", None),
+    ("--w8a8-fused-residual", None),
+    ("--w8a8-fused-swiglu-quant", None),
+    ("--w8a8-fused-adaln-quant", None),
+)
+
+# Exact switches that pay off on one chip only, keyed by ``sysctl -n machdep.cpu.brand_string``.
+CHIP_FLAGS: dict[str, tuple[tuple[str, str | None], ...]] = {
+    # one SDPA call over all heads at the refine size; the M6 is faster with one head per call
+    "Apple M5 Ultra": (("--sdpa-serial-heads", "0"),),
+}
+
+PRESETS: dict[str, tuple[tuple[str, str | None], ...]] = {FAST_24GB: _FAST_24GB_FLAGS + EXACT_FLAGS}
 
 PRESET_HELP = (
     "fast-24gb: the published fast command (README fox example): text to video, 864x480, 5 s, the pDMD 2-NFE "
@@ -97,7 +117,9 @@ PRESET_HELP = (
     "MINIMAX_H3_TEXT_ENCODER or MINIMAX_H3_TURBO_LORA (stderr and --print-argv show which); a flag beats the "
     "variable. Other canvases, lengths, keyframes, references, voice driving and the block "
     "cache are refused. It includes --w8a8-fc2-split-k 2; the Apple M6 91.5 s runs came before that flag (same mp4 "
-    "and WAV): --w8a8-fc2-split-k 0 gives their flags, and they also passed --forward-profile-json FILE."
+    "and WAV): --w8a8-fc2-split-k 0 gives their flags, and they also passed --forward-profile-json FILE. It also "
+    "passes the exact switches (--w8a8-fused-*, --video-vae-no-block-eval, --sdpa-serial-heads-min-rows 8000) and, "
+    "on an M5 Ultra, --sdpa-serial-heads 0; the mp4 and WAV stay the same."
 )
 
 # Pinned sources, the same as the download commands in docs/install.md.
@@ -138,11 +160,23 @@ _W8A8_FORMAT = "minimax-h3-w8a8-hadamard-v1"  # minimax_h3_mlx.w8a8.FORMAT (that
 _W8A8_MANIFEST = "w8a8_manifest.json"
 
 
-def preset_flags(name: str, models_dir: str) -> list[tuple[str, str | None]]:
-    """The preset's (flag, value) pairs with model paths under ``models_dir``."""
+def host_chip() -> str | None:
+    """This Mac's chip as ``sysctl -n machdep.cpu.brand_string`` names it (``Apple M5 Ultra``), or None."""
+
+    try:
+        out = subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True, timeout=5,
+                             check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.stdout.strip() or None
+
+
+def preset_flags(name: str, models_dir: str, chip: str | None = None) -> list[tuple[str, str | None]]:
+    """The preset's (flag, value) pairs with model paths under ``models_dir``, plus ``chip``'s own flags."""
 
     root = models_dir.rstrip("/") or "/"
-    return [(flag, None if value is None else value.replace("{models}", root)) for flag, value in PRESETS[name]]
+    flags = PRESETS[name] + CHIP_FLAGS.get(chip or "", ())
+    return [(flag, None if value is None else value.replace("{models}", root)) for flag, value in flags]
 
 
 def frames_for(duration_seconds: float) -> int:

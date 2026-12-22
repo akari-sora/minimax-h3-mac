@@ -759,6 +759,8 @@ class ResolvedCommand:
     preset: str | None = None
     models_dir: str | None = None
     replaced: list[str] = field(default_factory=list)  # preset flags your own flags replaced
+    chip: str | None = None  # with --preset: the chip the per-chip flags were picked for
+    chip_flags: list[str] = field(default_factory=list)  # the per-chip flags in argv
     from_env: dict[str, str] = field(default_factory=dict)  # flag -> environment variable it came from
 
     @property
@@ -847,12 +849,16 @@ def resolve_args(
     models_dir = os.path.expanduser(args.models_dir) if args.models_dir else cli_presets.DEFAULT_MODELS_DIR
     dest_of = {option: action.dest for action in parser._actions for option in action.option_strings}
     canvas_given = bool({"resolution", "width", "height"} & explicit)
-    resolved = ResolvedCommand(argv=[], preset=name, models_dir=models_dir)
-    for flag, value in cli_presets.preset_flags(name, models_dir):
+    chip = cli_presets.host_chip()
+    resolved = ResolvedCommand(argv=[], preset=name, models_dir=models_dir, chip=chip)
+    per_chip = {flag for flag, _ in cli_presets.CHIP_FLAGS.get(chip or "", ())}
+    for flag, value in cli_presets.preset_flags(name, models_dir, chip):
         dest = dest_of[flag]
         if dest in explicit or (dest == "resolution" and canvas_given):
             resolved.replaced.append(flag)
             continue
+        if flag in per_chip:
+            resolved.chip_flags.append(flag)
         env_var = ENV_FOR_DEST.get(dest)
         if env_var and env_map.get(env_var):
             value = env_map[env_var]
@@ -1038,6 +1044,8 @@ def report_resolved(
         "argv": resolved.argv,
         "command": resolved.command,
         "preset": resolved.preset,
+        "chip": resolved.chip,
+        "chip_flags": resolved.chip_flags,
         **cli_presets.version_info(),
         "seed": args.seed,
         "canvas": f"{args.width}x{args.height}" if args.width and args.height else None,
@@ -1065,6 +1073,8 @@ def report_resolved(
     canvas = report["canvas"] or "canvas from --aspect"
     print(f"minimax-h3-generate {version}: {what}, seed {args.seed}, {canvas}, {report['frames']} frames, "
           f"--steps {args.steps}", file=err)
+    if resolved.chip_flags:
+        print(f"{resolved.chip}: the preset adds {' '.join(resolved.chip_flags)} (same output)", file=err)
     if resolved.replaced:
         print(f"your flags replace the preset's {' '.join(resolved.replaced)}", file=err)
     for flag, env_var in resolved.from_env.items():

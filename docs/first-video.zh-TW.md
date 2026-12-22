@@ -41,7 +41,9 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
   --video-vae-decoder-only --video-vae-param-cache cache/vae-params \
   --text-encoder-fast-stream --adaln-disk-cache cache/adaln --lora-fused-qkv --sdpa-out-concat \
   --lora-fused-swiglu --lora-fused-residual --adaln-affine-metal --w8a8-prefetch \
-  --dit-cache-mb 6144 --w8a8-tile 128/64/4/2 --w8a8-fc2-split-k 2 --audio-loudness-lufs -16 --require-muxed-mp4
+  --dit-cache-mb 6144 --w8a8-tile 128/64/4/2 --w8a8-fc2-split-k 2 --audio-loudness-lufs -16 --require-muxed-mp4 \
+  --sdpa-serial-heads-min-rows 8000 --video-vae-no-block-eval --w8a8-fused-residual \
+  --w8a8-fused-swiglu-quant --w8a8-fused-adaln-quant
 ```
 
 </details>
@@ -49,6 +51,10 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
 <details>
 <summary>測速設定、首次執行、記憶體與 ffmpeg</summary>
 
+- 最後五個參數是不改輸出的開關：融合的 W8A8 收尾運算、影片解碼器不再每個 block 求值一次，以及短序列的注意力
+  一次算完。它們只改變運算排程，MP4 與 WAV 和公開版本相同。在 M5 Ultra 上，預設組合還會加上
+  `--sdpa-serial-heads 0`（所有注意力頭一次算完，輸出相同），`--print-argv` 會註明。公開測速沒有這些開關，
+  重現那些場次時請移除。
 - 要重現公開測速，請在展開的指令加上 `--forward-profile-json out/fox-fast.profile.json`。M6 當時還少了
   `--w8a8-fc2-split-k 2`，重現該場次時要移除。M5 Ultra 保留這項參數。M6 補測時，兩種設定的 MP4 與 WAV
   完全相同，耗時差在逐次波動範圍內。
