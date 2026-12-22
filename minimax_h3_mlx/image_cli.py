@@ -42,6 +42,9 @@ def build_parser() -> argparse.ArgumentParser:
                     "json?}. Each component loads once; each picture equals its own single run. Other options apply "
                     "to every picture")
     ap.add_argument("--json", default=None, help="write timings, rows and settings here")
+    ap.add_argument("--ai-label", action="store_true", help="mark each picture as AI-generated: a PNG tEXt Comment / "
+                    "JPEG COM 'AI-generated (MiniMax H3)' plus XMP with the IPTC digital source type; the pixels stay "
+                    "the same")
     # weights
     ap.add_argument("--p-image", required=True, help="P-Image-OSS diffusers directory (text_encoder, text_connector, "
                     "tokenizer, processor, vae)")
@@ -181,6 +184,10 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit(f"at most {MAX_PICTURES} --image")
         items = [{"prompt": args.prompt, "prompt_file": args.prompt_file, "width": args.width, "height": args.height,
                   "seed": args.seed, "images": list(args.image), "out": args.out, "json": args.json}]
+    if args.ai_label:
+        bad = [it["out"] for it in items if Path(it["out"]).suffix.lower() not in (".png", ".jpg", ".jpeg")]
+        if bad:
+            raise SystemExit(f"--ai-label writes PNG or JPEG metadata: {bad[0]} is neither")
     sigmas = parse_sigmas(args)
     started = time.perf_counter()
 
@@ -259,11 +266,22 @@ def main(argv: list[str] | None = None) -> int:
     if not args.batch:
         requests[0].noise = load_noise(args.noise_npz)
 
+    label_errors = []
+
     def write(index, result):
         it = items[index]
         out = Path(it["out"])
         out.parent.mkdir(parents=True, exist_ok=True)
         Image.fromarray(result.image).save(out)
+        if args.ai_label:  # like the video CLI: say so, keep going, exit 75 at the end
+            from .ai_label import LabelError, label_file
+
+            try:
+                label_file(out)
+            except (OSError, LabelError) as exc:
+                label_errors.append(f"{out}: {type(exc).__name__}: {exc}")
+                print(f"--ai-label failed, {out} is NOT labelled: {type(exc).__name__}: {exc}", file=sys.stderr,
+                      flush=True)
         if args.save_latents:
             import numpy as np
 
@@ -318,7 +336,7 @@ def main(argv: list[str] | None = None) -> int:
     total = time.perf_counter() - started
     print(f"done: {len(items)} picture(s) in {total:.1f}s" + (f" ({total / len(items):.1f}s each)" if args.batch else ""),
           flush=True)
-    return 0
+    return 75 if label_errors else 0
 
 
 if __name__ == "__main__":

@@ -495,6 +495,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--ffmpeg", default=None, help="ffmpeg executable used for MP4 muxing; may be repo-local or an absolute path")
     parser.add_argument("--require-muxed-mp4", action="store_true", help="fail instead of writing frames+WAV fallback if MP4 muxing fails")
     parser.add_argument(
+        "--ai-label",
+        action="store_true",
+        # absent from the namespace unless given, so every existing command line parses exactly as before
+        default=argparse.SUPPRESS,
+        help="mark the finished file as AI-generated: 'AI-generated (MiniMax H3)' as the MP4 comment plus XMP with the "
+        "IPTC digital source type (WAV: an INFO comment), also in the WAV beside the MP4; with --drive-audio that "
+        "WAV is your own recording and is not marked. Pictures and sound stay the same, only container bytes change",
+    )
+    parser.add_argument(
         "--block-cache",
         dest="block_cache",
         action="store_true",
@@ -1147,6 +1156,9 @@ def _validate(parser: argparse.ArgumentParser, args: argparse.Namespace, env: Ma
             parser.error("--audio-only writes a WAV: --output must end in .wav")
         if args.drive_audio or args.context_video:
             parser.error("--audio-only cannot be combined with --drive-audio or --context-video")
+    if getattr(args, "ai_label", False) and not args.audio_only and \
+            Path(args.output).suffix.lower() not in (".mp4", ".mov", ".m4v"):
+        parser.error("--ai-label writes the label into MP4/MOV files: --output must end in .mp4, .mov or .m4v")
     if args.drive_audio:
         if args.context_video or args.draft_resolution is not None:
             parser.error("--drive-audio cannot be combined with --context-video or --draft-resolution")
@@ -1436,6 +1448,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if profiler is not None:
         profiler.video_vae_stage_profile = args.video_vae_stage_profile
     profile_write_error: str | None = None
+    label_error: str | None = None
     with active_profiler(profiler):
         pipe = MiniMaxH3Pipeline.from_pretrained(
             args.checkpoint,
@@ -1552,6 +1565,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
 
         output = Path(args.output)
+        written = [output]  # the files --ai-label marks
         if args.audio_only:
             with profiled_block("media.save_wav", "media_mux", synchronize=False, metadata={"output": str(output)}):
                 save_wav(output, result.audio, result.sample_rate)
@@ -1559,6 +1573,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif args.drive_audio:
             from minimax_h3_mlx.media_input import recording_for_clip
 
+            # the WAV save_mp4 leaves beside the MP4 is the user's own recording: --ai-label does not mark it
             sound, rate = recording_for_clip(args.drive_audio, result.video.shape[0] / result.fps, args.ffmpeg)
             with profiled_block("media.save_mp4_mux", "media_mux", synchronize=False, metadata={"output": str(output)}):
                 save_mp4(output, result.video, result.fps, sound, rate, ffmpeg=args.ffmpeg)
@@ -1577,6 +1592,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                         save_mp4(output, result.video, result.fps, result.audio, result.sample_rate, ffmpeg=args.ffmpeg)
                 print(f"\nwrote {output} ({result.video.shape[0]} frames, "
                       f"{result.audio.shape[-1] / result.sample_rate:.2f}s audio)")
+                written.append(output.with_suffix(".wav"))  # both ways to mux leave the sound beside the MP4
             except RuntimeError as exc:
                 if args.require_muxed_mp4 or args.ffmpeg:
                     print(f"\nMP4 muxing failed ({exc}); not writing frames+WAV fallback", file=sys.stderr)
@@ -1585,6 +1601,19 @@ def main(argv: Sequence[str] | None = None) -> int:
                 with profiled_block("media.save_frames_wav_fallback", "media_mux", synchronize=False, metadata={"output": str(output)}):
                     save_frames(output.with_suffix(""), result.video)
                     save_wav(output.with_suffix(".wav"), result.audio, result.sample_rate)
+                written = [output.with_suffix(".wav"), *sorted(output.with_suffix("").glob("frame_*.png"))]
+        if getattr(args, "ai_label", False):
+            from minimax_h3_mlx.ai_label import LABEL, LabelError, label_file
+
+            marked = 0
+            for path in written:
+                try:
+                    label_file(path)
+                    marked += 1
+                except (OSError, LabelError) as exc:
+                    label_error = f"{type(exc).__name__}: {exc}"
+                    print(f"--ai-label failed, {path} is NOT labelled: {label_error}", file=sys.stderr)
+            print(f"--ai-label: marked {marked} file(s) as {LABEL!r}")
 
     if profiler is not None:
         profile_path = Path(args.forward_profile_json)
@@ -1607,6 +1636,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     if profile_write_error is not None:
         return 74
+    if label_error is not None:
+        return 75
     return 0
 
 

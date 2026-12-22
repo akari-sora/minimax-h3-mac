@@ -23,7 +23,7 @@ import sys
 import time
 import traceback
 
-PER_CLIP = frozenset({"prompt", "seed", "duration", "output", "ref_audio", "forward_profile_json"})
+PER_CLIP = frozenset({"prompt", "seed", "duration", "output", "ref_audio", "forward_profile_json", "ai_label"})
 
 
 def lifetime_peak_footprint() -> int | None:
