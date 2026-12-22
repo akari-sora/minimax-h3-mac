@@ -277,7 +277,8 @@ def test_one_pass_quantizers_same_bits(dtype, k, hb, nsgq):
 @pytest.mark.parametrize("dim_head,rdim,batch,cos_batch", [(64, 64, 1, 1), (96, 48, 2, 1), (64, 32, 2, 2)])
 def test_one_pass_qk_rope_same_bits(dim_head, rdim, batch, cos_batch):
     """Raw bf16 bits. One head has rows of denormals, NaNs with payloads, and infinities and zeros of both signs: V is
-    only copied, so its values keep their bits (a NaN may change its payload, the same way in both kernels)."""
+    only copied, so its values keep their bits (a NaN may change its payload, the same way in both kernels). A GPU may
+    also flush denormals to a zero of the same sign, all of them and in both kernels: the M5 Ultra does, the M6 does not."""
     heads, tokens = 3, 29
     rng = np.random.default_rng(dim_head + rdim + batch)
     qkv = mx.array(rng.standard_normal((batch * tokens, heads * 3 * dim_head)).astype(np.float32) * 4).astype(
@@ -301,7 +302,10 @@ def test_one_pass_qk_rope_same_bits(dim_head, rdim, batch, cos_batch):
     for name, a, b in zip("qkv", got, ref):
         assert np.array_equal(a, b), name
     is_nan = (v_in & 0x7FFF) > 0x7F80
-    assert is_nan.any() and np.array_equal(got[2][~is_nan], v_in[~is_nan])
+    denormal = ((v_in & 0x7F80) == 0) & ((v_in & 0x7FFF) != 0)
+    flushed = np.where(denormal, v_in & 0x8000, v_in)
+    assert is_nan.any() and denormal.any()
+    assert any(np.array_equal(got[2][~is_nan], want[~is_nan]) for want in (v_in, flushed))
     assert ((got[2][is_nan] & 0x7FFF) > 0x7F80).all()
 
 
