@@ -4,7 +4,7 @@ weights or generates.
 - Without --preset the CLI gives exactly what it gave before presets existed (tests/data/generate_cli_golden.json,
   dumped from the parser at 8338da8 by tests/data/golden_dump.py).
 - `--preset fast-24gb` expands to the published fast command, arm F of docs/data/m5-ultra-fox.json, plus the exact
-  switches (same mp4 and WAV) and, on an M5 Ultra, one SDPA call over all heads.
+  switches (same mp4 and WAV) and the chip's own from CHIP_FLAGS.
 - Your own flags and the model-path environment variables win over the preset.
 - Settings outside what the preset was measured with are refused with a fix.
 - Missing model files are named with the command that fetches or builds them.
@@ -16,6 +16,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shlex
 import stat
 import sys
@@ -37,7 +38,8 @@ F_FLAGS: list[str] = FOX["arms"]["F"]["flags"]
 # the exact switches the preset adds to arm F on every chip, and the M5 Ultra's own
 EXACT = ["--sdpa-serial-heads-min-rows", "8000", "--video-vae-no-block-eval", "--w8a8-fused-residual",
          "--w8a8-fused-swiglu-quant", "--w8a8-fused-adaln-quant", "--audio-fast-activation", "--stream-mux"]
-ULTRA = ["--sdpa-serial-heads", "0"]
+ULTRA = ["--sdpa-serial-heads", "0", "--video-vae-gpu-post", "--video-vae-batch-tiles", "4",
+         "--video-vae-one-pass-kernels"]
 P = "A fox runs through a forest."
 PROJECT_VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
 NEW_KEYS = {"preset": None, "models_dir": None, "print_argv": False, "print_argv_json": False,
@@ -110,9 +112,22 @@ def test_without_preset_namespaces_match_golden():
         assert resolved is None, name
 
 
+# Refusals of the golden parser that were lifted on purpose since, each with the change that lifted it.
+LIFTED_SINCE_GOLDEN = {
+    "draft_with_image": "draft-then-refine takes --image keyframes (encoded on both canvases); --ref-* stay refused",
+}
+
+
 def test_without_preset_errors_match_golden():
     for name, case in GOLDEN["errors"].items():
+        if name in LIFTED_SINCE_GOLDEN:
+            resolve(case["argv"], case["env"])  # parses now
+            continue
         assert parse_error(case["argv"], case["env"]) == case["message"], name
+    assert set(LIFTED_SINCE_GOLDEN) <= set(GOLDEN["errors"])
+    image = GOLDEN["errors"]["draft_with_image"]["argv"]
+    refs = [token if token != "--image" else "--ref-image" for token in image[:-2]]
+    assert parse_error(refs) == "--draft-resolution supports text and --image keyframe runs (no --ref-* / --context-video)"
 
 
 def _resolve_option(token: str, table: dict) -> str | None:
@@ -173,50 +188,96 @@ def test_preset_expands_to_the_published_fast_command():
     assert args.w8a8_fused_residual and args.w8a8_fused_swiglu_quant and args.w8a8_fused_adaln_quant
 
 
-@pytest.mark.parametrize("chip", [None, "Apple M6", "Apple M5 Max", "Apple M4 Pro"])
-def test_one_sdpa_call_only_on_the_chip_it_was_measured_on(monkeypatch, chip):
+@pytest.mark.parametrize("chip", [None, "Apple M6", "Apple M5 Max", "Apple M4 Pro", "Apple M5 Ultra (Virtual)"])
+def test_other_chips_get_no_flags_of_their_own(monkeypatch, chip):
+    """The chip name has to match exactly: a virtual machine on an M5 Ultra was not measured."""
+
     monkeypatch.setattr(cli_presets, "host_chip", lambda: chip)
     args, resolved = resolve([P, "--preset", "fast-24gb"])
     assert resolved.argv == F_FLAGS + EXACT + [P] and resolved.chip_flags == [] and args.sdpa_serial_heads == 1
 
 
-def test_m5_ultra_adds_one_sdpa_call_and_your_flag_wins(monkeypatch):
+def test_m5_ultra_adds_its_own_flags_and_yours_win(monkeypatch):
     monkeypatch.setattr(cli_presets, "host_chip", lambda: "Apple M5 Ultra")
     args, resolved = resolve([P, "--preset", "fast-24gb"])
     assert resolved.argv == F_FLAGS + EXACT + ULTRA + [P]
-    assert (resolved.chip, resolved.chip_flags) == ("Apple M5 Ultra", [("--sdpa-serial-heads", "0")])
-    assert args.sdpa_serial_heads == 0
+    chip_flags = [("--sdpa-serial-heads", "0"), ("--video-vae-gpu-post", None), ("--video-vae-batch-tiles", "4"),
+                  ("--video-vae-one-pass-kernels", None)]
+    assert (resolved.chip, resolved.chip_flags) == ("Apple M5 Ultra", chip_flags)
+    assert args.sdpa_serial_heads == 0 and args.video_vae_batch_tiles == 4
+    assert args.video_vae_gpu_post and args.video_vae_one_pass_kernels
     args, resolved = resolve([P, "--preset", "fast-24gb", "--sdpa-serial-heads", "1"])
     assert args.sdpa_serial_heads == 1 and resolved.argv.count("--sdpa-serial-heads") == 1
-    assert resolved.replaced == ["--sdpa-serial-heads"] and resolved.chip_flags == []
+    assert resolved.replaced == ["--sdpa-serial-heads"] and resolved.chip_flags == chip_flags[1:]
     with tempfile.TemporaryDirectory() as tmp:
         code, _, err = run_main([P, "--preset", "fast-24gb", "--print-argv"], Path(tmp))
-        assert code == 0 and "Apple M5 Ultra: the preset adds --sdpa-serial-heads 0 (same output)" in err
+        assert code == 0 and "Apple M5 Ultra: the preset adds " + " ".join(ULTRA) + " (same output)" in err
         code, out, _ = run_main([P, "--preset", "fast-24gb", "--print-argv-json"], Path(tmp))
-        assert code == 0 and json.loads(out)["chip_flags"] == [["--sdpa-serial-heads", "0"]]
+        assert code == 0 and json.loads(out)["chip_flags"] == [list(flag) for flag in chip_flags]
 
 
-@pytest.mark.parametrize("chip,extra", [("Apple M6", []), ("Apple M5 Ultra", ["--sdpa-serial-heads", "1"])])
-def test_the_off_forms_give_arm_f_back(monkeypatch, chip, extra):
+@pytest.mark.parametrize("flag,other,same", [("--video-vae-w8a8", "off", "fused"), ("--video-vae-w8a8", "all", "fused"),
+                                             ("--video-vae-dtype", "float32", "bfloat16"),
+                                             ("--video-vae-decode-overlap", "64", "32")])
+def test_another_decoder_setting_drops_the_switches_checked_with_the_presets(monkeypatch, flag, other, same):
+    monkeypatch.setattr(cli_presets, "host_chip", lambda: "Apple M5 Ultra")
+    args, resolved = resolve([P, "--preset", "fast-24gb", flag, other])
+    assert not args.video_vae_one_pass_kernels and args.video_vae_gpu_post and args.video_vae_batch_tiles == 1
+    assert resolved.replaced == [flag, "--video-vae-batch-tiles", "--video-vae-one-pass-kernels"]
+    args, resolved = resolve([P, "--preset", "fast-24gb", flag, same])  # the preset's own value changes nothing
+    assert args.video_vae_one_pass_kernels and args.video_vae_batch_tiles == 4 and resolved.replaced == [flag]
+
+
+def test_your_own_decoder_file_drops_the_switches_checked_with_the_released_one(monkeypatch):
+    monkeypatch.setattr(cli_presets, "host_chip", lambda: "Apple M5 Ultra")
+    args, resolved = resolve([P, "--preset", "fast-24gb", "--video-vae-decoder", "pruned.safetensors"])
+    assert args.video_vae_decoder == "pruned.safetensors" and args.video_vae_gpu_post
+    assert not args.video_vae_one_pass_kernels and args.video_vae_batch_tiles == 1
+    assert resolved.replaced == ["--video-vae-batch-tiles", "--video-vae-one-pass-kernels"]
+
+
+def test_your_own_decoder_switch_wins_over_the_drop(monkeypatch):
+    monkeypatch.setattr(cli_presets, "host_chip", lambda: "Apple M5 Ultra")
+    args, _ = resolve([P, "--preset", "fast-24gb", "--video-vae-decode-overlap", "64", "--video-vae-one-pass-kernels"])
+    assert args.video_vae_one_pass_kernels and args.video_vae_batch_tiles == 1
+    args, _ = resolve([P, "--preset", "fast-24gb", "--video-vae-w8a8", "off", "--video-vae-batch-tiles", "2"])
+    assert args.video_vae_batch_tiles == 2
+    message = parse_error([P, "--preset", "fast-24gb", "--video-vae-w8a8", "off", "--video-vae-one-pass-kernels"])
+    assert message == "--video-vae-one-pass-kernels applies to --video-vae-w8a8 fused"
+
+
+@pytest.mark.parametrize("chip", ["Apple M6", *(c for c in cli_presets.CHIP_FLAGS if c != "Apple M6")])
+def test_the_off_forms_give_arm_f_back(monkeypatch, chip):
     """Every switch the preset adds to arm F has an off form, so arm F needs no hand-edited command."""
 
     monkeypatch.setattr(cli_presets, "host_chip", lambda: chip)
-    args, resolved = resolve([P, "--preset", "fast-24gb", *shlex.split(cli_presets.ARM_F_OFF), *extra])
+    args, resolved = resolve([P, "--preset", "fast-24gb", *shlex.split(cli_presets.arm_f_off(chip))])
     arm_f = namespace(g.parse_args([P] + F_FLAGS, env={}))
     got = namespace(args)
     for key in ("preset", "models_dir"):
         got.pop(key), arm_f.pop(key)
     assert got == arm_f
-    assert resolved.chip_flags == [] and len(resolved.replaced) == 7 + (1 if extra else 0)
-    for text in ("--sdpa-serial-heads-min-rows 0", "--no- form", "--sdpa-serial-heads 1"):
+    assert resolved.chip_flags == [] and len(resolved.replaced) == 7 + len(cli_presets.CHIP_FLAGS.get(chip, ()))
+    for text in ("--sdpa-serial-heads-min-rows 0", "--no- form", cli_presets.chip_off(chip)):
         assert text in cli_presets.PRESET_HELP, text
 
 
+@pytest.mark.parametrize("lang", ["", ".zh-CN", ".zh-TW"])
+@pytest.mark.parametrize("chip", list(cli_presets.CHIP_FLAGS))
+def test_the_first_video_pages_name_every_chip_flag_and_its_off_form(chip, lang):
+    page = " ".join((ROOT / "docs" / f"first-video{lang}.md").read_text().split())
+    for flag, value in cli_presets.CHIP_FLAGS[chip]:
+        assert (flag if value is None else f"{flag} {value}") in page, flag
+    assert cli_presets.chip_off(chip) in page
+
+
 @pytest.mark.parametrize("flag", ["--video-vae-no-block-eval", "--w8a8-fused-residual", "--w8a8-fused-swiglu-quant",
-                                  "--w8a8-fused-adaln-quant", "--audio-fast-activation", "--stream-mux"])
+                                  "--w8a8-fused-adaln-quant", "--audio-fast-activation", "--stream-mux",
+                                  "--video-vae-gpu-post", "--video-vae-one-pass-kernels"])
 def test_every_new_on_off_switch_has_an_off_form_that_print_argv_shows(flag):
     dest = flag[2:].replace("-", "_")
-    needs = ["--w8a8-fused-residual"] if flag == "--w8a8-fused-swiglu-quant" else []
+    needs = {"--w8a8-fused-swiglu-quant": ["--w8a8-fused-residual"],
+             "--video-vae-one-pass-kernels": ["--video-vae-w8a8", "fused"]}.get(flag, [])
     on = g.parse_args([P, "-c", "ck", *needs, flag], env={})
     off = g.parse_args([P, "-c", "ck", *needs, flag, "--no-" + flag[2:]], env={})
     assert getattr(on, dest) is True and getattr(off, dest) is False
@@ -320,13 +381,17 @@ def test_double_dash_prompt():
 
 def test_settings_outside_the_preset_are_refused_with_a_fix():
     base = [P, "--preset", "fast-24gb"]
+    unmeasured = {
+        ("--resolution", "1344x768"): "canvas=1344x768",
+        ("--width", "480", "--height", "864"): "canvas=480x864",
+        ("--duration", "10"): "frames=243",
+        ("--image", "a.png", "--anchor", "first"): "mode=i2v",
+    }
+    for extra, axis in unmeasured.items():
+        assert parse_error(base + list(extra)) == refusal(axis), extra
     cases = {
-        ("--resolution", "1344x768"): "measured at 864x480 only",
-        ("--width", "480", "--height", "864"): "measured at 864x480 only",
-        ("--duration", "10"): "measured for 5 s clips (124 frames)",
-        ("--image", "a.png", "--anchor", "first"): "text to video only (--image given)",
-        ("--ref-audio", "v.wav"): "text to video only (--ref-audio given)",
-        ("--context-video", "c.mp4"): "text to video only (--context-video given)",
+        ("--ref-audio", "v.wav"): "takes no references or context clip (--ref-audio given)",
+        ("--context-video", "c.mp4"): "takes no references or context clip (--context-video given)",
         ("--drive-audio", "v.wav"): "drop --drive-audio",
         ("--audio-only", "-o", "x.wav"): "drop --audio-only",
         ("--block-cache",): "Drop --block-cache",
@@ -337,6 +402,320 @@ def test_settings_outside_the_preset_are_refused_with_a_fix():
         assert "drop" in message.lower(), (extra, message)
     for extra in (["--duration", "5.1"], ["--width", "864", "--height", "480"], ["--steps", "4"]):
         resolve(base + extra)  # inside what was measured, or an explicit choice: accepted
+
+
+# --- cells: only measured combinations expand ----------------------------------------------------------------------
+
+T2V_480P_5S = cli_presets.FastCell("t2v", (864, 480), (124, 124), (448, 256), evidence=("docs/data/m6-fast-path.json",))
+KEYFRAMES = {"t2v": [], "i2v": ["--image", "a.png", "--anchor", "first"], "l2v": ["--image", "a.png", "--anchor", "last"],
+             "fl2v": ["--image", "a.png", "--anchor", "first", "--image", "b.png", "--anchor", "last"]}
+
+
+def refusal(axis: str) -> str:
+    return (f"fast-24gb has no 24 GB measurement for {axis}; take the command from --preset fast-24gb "
+            "--print-argv without your size, length or images, then edit it")
+
+
+def request(mode: str, canvas: tuple[int, int], frames: int) -> list[str]:
+    seconds = int(frames / 24)
+    assert cli_presets.frames_for(seconds) == frames, frames  # a whole-second length
+    return [P, "--preset", "fast-24gb", "--resolution", "{}x{}".format(*canvas), "--duration", str(seconds)] + \
+        KEYFRAMES[mode]
+
+
+def test_the_enabled_cells_are_exactly_the_measured_ones():
+    """Turning a cell on is a reviewed change to this list, with its evidence (next test)."""
+
+    assert cli_presets.PRESET_CELLS == {"fast-24gb": (T2V_480P_5S,)}
+    assert (cli_presets.FAST_24GB_CANVAS, cli_presets.FAST_24GB_FRAMES) == ((864, 480), 124)
+    assert cli_presets.preset_default("fast-24gb", "--resolution") == "864x480"
+    assert cli_presets.preset_default("fast-24gb", "--draft-resolution") == "448x256"
+    assert not hasattr(cli_presets, "PLANNED_CELLS")  # unmeasured cells live in the round's notes, not here
+
+
+def evidence_problems(cell: cli_presets.FastCell, root: Path = ROOT) -> list[str]:
+    """What the cell's records fail to show: a 24 GB machine, workloads at the cell's canvas and mode covering both
+    ends of its frame range and, for any cell but the text-to-video 864x480 5 s one (measured before the gate existed),
+    a passed gate against stock 4-step (Turbo-v4) at the cell's canvas and mode."""
+
+    problems, frames, gates = [], set(), []
+    if not cell.evidence:
+        return ["no evidence"]
+    canvas = "{}x{}".format(*cell.canvas)
+    for path in cell.evidence:
+        record = json.loads((root / path).read_text())
+        if "24 GB" not in record["machine"]:
+            problems.append(f"{path}: not a 24 GB machine")
+        for workload in record.get("workloads") or [record["workload"]]:
+            if workload["canvas"] == canvas and workload.get("mode", "t2v") == cell.mode:
+                frames.add(int(workload["frames"]))
+        gates += record.get("gates") or ([record["gate"]] if "gate" in record else [])
+    if not {cell.frames[0], cell.frames[1]} <= frames:
+        problems.append(f"frames {sorted(frames)} miss {cell.frames}")
+    if cell != T2V_480P_5S and not any(
+        gate.get("verdict") == "pass" and gate.get("against") == "stock-4step-turbo-v4"
+        and gate.get("canvas") == canvas and gate.get("mode") == cell.mode
+        for gate in gates
+    ):
+        problems.append(f"no passed stock-4step gate at {canvas} {cell.mode}")
+    return problems
+
+
+def test_every_enabled_cell_cites_a_24gb_record_that_covers_it():
+    for name, cells in cli_presets.PRESET_CELLS.items():
+        assert cells, name
+        for cell in cells:
+            assert evidence_problems(cell) == [], cell
+
+
+def test_the_evidence_check_matches_gates_to_the_cells_canvas_and_mode(tmp_path):
+    workloads = [{"canvas": "480x864", "mode": "i2v", "frames": n} for n in (56, 243)]
+    gate = {"verdict": "pass", "against": "stock-4step-turbo-v4", "canvas": "480x864", "mode": "i2v"}
+    cell = cli_presets.FastCell("i2v", (480, 864), (56, 243), (256, 448), evidence=("r.json",))
+
+    def problems(**record):
+        (tmp_path / "r.json").write_text(json.dumps({"machine": "Apple M6, 24 GB", "workloads": workloads, **record}))
+        return evidence_problems(cell, tmp_path)
+
+    assert problems(gate=gate) == [] and problems(gates=[gate]) == []
+    for wrong in ({"canvas": "864x480"}, {"mode": "fl2v"}, {"verdict": "fail"}, {"against": "pdmd-no-draft"}):
+        assert problems(gate={**gate, **wrong}) == ["no passed stock-4step gate at 480x864 i2v"], wrong
+    assert problems() == ["no passed stock-4step gate at 480x864 i2v"]
+    # the exemption is the measured text-to-video cell itself, not the first place in the table
+    assert evidence_problems(T2V_480P_5S) == []
+    t2v_elsewhere = cli_presets.FastCell("t2v", (480, 864), (56, 243), (256, 448), evidence=("r.json",))
+    workloads[:] = [{"canvas": "480x864", "frames": n} for n in (56, 243)]
+    (tmp_path / "r.json").write_text(json.dumps({"machine": "Apple M6, 24 GB", "workloads": workloads}))
+    assert evidence_problems(t2v_elsewhere, tmp_path) == ["no passed stock-4step gate at 480x864 t2v"]
+
+
+def test_unmeasured_combinations_are_refused_by_the_first_axis_that_misses():
+    """Mode, then canvas, then length: the message names the request's value on the first axis no measured cell
+    has, and nothing else (no plans, no ranges)."""
+
+    for argv, axis in (
+        (request("i2v", (864, 480), 124), "mode=i2v"),
+        (request("fl2v", (1344, 768), 243), "mode=fl2v"),
+        (request("l2v", (864, 480), 124), "mode=l2v"),
+        ([P, "--preset", "fast-24gb", "--image", "a.png", "--anchor", "last", "--image", "b.png", "--anchor", "first"],
+         "mode=last,first"),
+        (request("t2v", (1344, 768), 124), "canvas=1344x768"),
+        (request("t2v", (768, 1344), 56), "canvas=768x1344"),
+        ([P, "--preset", "fast-24gb", "--width", "864"], "canvas=864x?"),
+        (request("t2v", (864, 480), 56), "frames=56"),
+        (request("t2v", (864, 480), 243), "frames=243"),
+        ([P, "--preset", "fast-24gb", "--duration", "11"], f"frames={cli_presets.frames_for(11)}"),
+    ):
+        message = parse_error(argv)
+        assert message == refusal(axis), (argv, message)
+        assert "plan" not in message and "wait" not in message
+
+
+def test_bad_values_get_the_clis_own_error_before_any_cell_check():
+    base = [P, "--preset", "fast-24gb"]
+    for extra, message in (
+        (["--duration", "0"], "--duration must be positive"),
+        (["--duration", "-1"], "--duration must be positive"),
+        (["--duration", "nan"], "--duration must be positive"),
+        (["--duration", "inf"], "--duration is too large"),
+        (["--duration", "1e308"], "--duration is too large"),
+        (["--aspect", "0", "9"], "--aspect values must be positive"),
+        (["--aspect", "9", "16"], "--preset fast-24gb takes its canvas from --resolution; drop --aspect and give "
+                                  "--resolution WxH"),
+        (["--aspect", "16", "9"], "--preset fast-24gb takes its canvas from --resolution; drop --aspect and give "
+                                  "--resolution WxH"),
+        (["--anchor", "first"], "--anchor needs --image"),
+        (["--image", "a.png"], "--anchor must be given once per --image (1 images, 0 anchors)"),
+        (["--image", "a.png", "--anchor", "first", "--anchor", "last"],
+         "--anchor must be given once per --image (1 images, 2 anchors)"),
+    ):
+        assert parse_error(base + extra) == message, extra
+    for value, message in (("nan", "--duration must be positive"), ("inf", "--duration is too large"),
+                           ("1e308", "--duration is too large")):
+        assert parse_error([P, "--checkpoint", "c", "--duration", value]) == message, value
+
+
+def test_an_anchor_needs_an_image_with_or_without_a_preset(monkeypatch):
+    assert cli_presets.mode_for(["first"], False) is None and cli_presets.mode_for([], True) is None
+    assert cli_presets.mode_for([], False) == "t2v" and cli_presets.mode_for(["first"], True) == "i2v"
+    assert parse_error([P, "--checkpoint", "c", "--anchor", "first"]) == "--anchor needs --image"
+    assert parse_error([P, "--checkpoint", "c", "--anchor", "first", "--draft-resolution", "448x256"]) == \
+        "--anchor needs --image"
+    _enable(monkeypatch, cli_presets.FastCell("i2v", (864, 480), (124, 124), (448, 256), evidence=("x.json",)))
+    assert parse_error([P, "--preset", "fast-24gb", "--anchor", "first"]) == "--anchor needs --image"
+    assert resolve([P, "--preset", "fast-24gb"] + KEYFRAMES["i2v"])[1].cell.mode == "i2v"
+
+
+def test_the_refusals_way_out_works(tmp_path):
+    """Do what the refusal says: print the preset's command without your size, length or images, then edit it."""
+
+    code, out, _ = run_main([P, "--preset", "fast-24gb", "--print-argv"], tmp_path)
+    program, *argv = shlex.split(out)
+    assert code == 0 and program == "minimax-h3-generate"
+    edits = {"864x480": "480x864", "448x256": "256x448"}
+    argv = [edits.get(token, token) for token in argv]
+    argv[argv.index("--duration") + 1] = "7"
+    args, resolved = resolve(argv + KEYFRAMES["i2v"])
+    assert resolved is None and (args.width, args.height, args.duration) == (480, 864, 7)
+    assert args.draft_resolution == (256, 448) and args.anchor == ["first"] and args.stream_mux
+
+
+def test_a_cell_without_evidence_never_runs(monkeypatch):
+    _enable(monkeypatch, cli_presets.FastCell("t2v", (480, 864), (124, 124), (256, 448)),
+            cli_presets.FastCell("i2v", (864, 480), (124, 124), (448, 256)))
+    assert cli_presets.measured_cells("fast-24gb") == (T2V_480P_5S,)
+    assert cli_presets.find_cell("fast-24gb", "t2v", (480, 864), 124) is None
+    assert parse_error(request("t2v", (480, 864), 124)) == refusal("canvas=480x864")
+    assert parse_error(request("i2v", (864, 480), 124)) == refusal("mode=i2v")
+
+
+def test_cell_evidence_is_reported_only_for_the_measured_command():
+    def evidence(argv, env=None):
+        return resolve(argv, env)[1].cell_evidence
+
+    base = [P, "--preset", "fast-24gb"]
+    record = list(T2V_480P_5S.evidence)
+    assert evidence(base) == record
+    # the cell's own canvas and length (either spelling), the output, the models folder and the print flags
+    for extra in (["--resolution", "864x480", "--duration", "5", "-o", "x.mp4"], ["--width", "864", "--height", "480"],
+                  ["--output", "y.mp4", "--models-dir", "/m"], ["--print-argv"], ["--print-argv-json"]):
+        assert evidence(base + extra) == record, extra
+    # anything else, a preset flag or one the preset does not pass, drops the records
+    for extra in (["--seed", "5"], ["--draft-resolution", "320x192"], ["--steps", "4"], ["--w8a8-fc2-split-k", "0"],
+                  shlex.split(cli_presets.ARM_F_OFF), ["--checkpoint", "/elsewhere"], ["--draft-steps", "2"],
+                  ["--forward-profile-json", "p.json"], ["--vision-encoder", "/v"], ["--audio-true-peak-db", "-1"]):
+        assert evidence(base + extra) is None, extra
+    assert evidence(base, {"MINIMAX_H3_CHECKPOINT": "/elsewhere"}) is None
+    with tempfile.TemporaryDirectory() as tmp:
+        code, out, _ = run_main(base + ["--seed", "5", "--print-argv-json"], Path(tmp))
+        assert code == 0 and json.loads(out)["cell_evidence"] is None
+
+
+def _enable(monkeypatch, *cells):
+    monkeypatch.setitem(cli_presets.PRESET_CELLS, "fast-24gb", (T2V_480P_5S,) + cells)
+
+
+def test_a_measured_cell_expands_with_its_own_canvas_draft_and_flags(monkeypatch):
+    extra = ("--seed", "5")
+    portrait = cli_presets.FastCell("t2v", (480, 864), (56, 243), (256, 448), evidence=("x.json",), flags=(extra,))
+    _enable(monkeypatch, portrait)
+    args, resolved = resolve(request("t2v", (480, 864), 56) + ["--models-dir", "/m"])
+    assert resolved.cell == portrait and (args.width, args.height) == (480, 864) and args.draft_resolution == (256, 448)
+    assert args.seed == 5 and resolved.argv.count("--seed") == 2  # a cell flag follows the preset's: it wins
+    assert resolved.replaced == ["--resolution", "--duration"]
+    assert resolved.argv[resolved.argv.index("--draft-resolution") + 1] == "256x448"
+    for frames in (124, 243):
+        assert resolve(request("t2v", (480, 864), frames))[1].cell == portrait
+    assert parse_error([P, "--preset", "fast-24gb", "--resolution", "480x864", "--duration", "11"]) == \
+        refusal(f"frames={cli_presets.frames_for(11)}")
+    assert parse_error(request("t2v", (1344, 768), 124)) == refusal("canvas=1344x768")
+    # your own draft canvas still wins; the 864x480 cell and its flags are unchanged
+    args, resolved = resolve(request("t2v", (480, 864), 124) + ["--draft-resolution", "320x576"])
+    assert args.draft_resolution == (320, 576) and "--draft-resolution" in resolved.replaced
+    args, resolved = resolve([P, "--preset", "fast-24gb"])
+    assert resolved.cell == T2V_480P_5S and resolved.argv == F_FLAGS + EXACT + [P]
+    # a mode with no measured cell is still refused
+    assert parse_error(request("i2v", (480, 864), 124)) == refusal("mode=i2v")
+    with tempfile.TemporaryDirectory() as tmp:
+        code, out, _ = run_main(request("t2v", (480, 864), 124) + ["--print-argv-json"], Path(tmp))
+        report = json.loads(out)
+        assert code == 0 and report["mode"] == "t2v" and report["cell_evidence"] == ["x.json"]
+        assert report["canvas"] == "480x864" and report["frames"] == 124
+
+
+def test_a_measured_keyframe_cell_expands_with_the_vision_tower(monkeypatch):
+    vision = ("--vision-encoder", "{models}/MiniMax-H3/FL2VA/text_encoder")
+    portrait = cli_presets.FastCell("i2v", (480, 864), (56, 243), (256, 448), evidence=("x.json",), flags=(vision,))
+    _enable(monkeypatch, portrait)
+    args, resolved = resolve(request("i2v", (480, 864), 56) + ["--models-dir", "/m"])
+    assert resolved.cell == portrait and (args.width, args.height) == (480, 864) and args.draft_resolution == (256, 448)
+    assert args.vision_encoder == "/m/MiniMax-H3/FL2VA/text_encoder" and args.image == ["a.png"]
+    assert args.anchor == ["first"] and resolved.replaced == ["--resolution", "--duration"]
+    # first + last frame, and text to video at that size, stay refused
+    assert parse_error(request("fl2v", (480, 864), 124)) == refusal("mode=fl2v")
+    assert parse_error(request("t2v", (480, 864), 124)) == refusal("canvas=480x864")
+    with tempfile.TemporaryDirectory() as tmp:
+        code, out, _ = run_main(request("i2v", (480, 864), 124) + ["--print-argv-json"], Path(tmp))
+        report = json.loads(out)
+        assert code == 0 and report["mode"] == "i2v" and report["cell_evidence"] == ["x.json"]
+
+
+def test_a_cell_carries_every_exact_switch_and_your_residual_off_drops_the_dependent_one(monkeypatch):
+    """A cell changes the canvas, the draft and its own flags only: the exact switches, the chip's flag and the rule
+    that --no-w8a8-fused-residual drops the preset's swiglu quant are the same as for the published command."""
+
+    monkeypatch.setattr(cli_presets, "host_chip", lambda: "Apple M5 Ultra")
+    vision = ("--vision-encoder", "{models}/MiniMax-H3/FL2VA/text_encoder")
+    cell = cli_presets.FastCell("i2v", (480, 864), (124, 124), (256, 448), evidence=("x.json",), flags=(vision,))
+    _enable(monkeypatch, cell)
+    args, resolved = resolve(request("i2v", (480, 864), 124))
+    expected = [{"864x480": "480x864", "448x256": "256x448"}.get(token, token) for token in F_FLAGS]
+    for flag in ("--resolution", "--duration"):  # yours, so the preset's are left out
+        at = expected.index(flag)
+        del expected[at:at + 2]
+    yours = ["--resolution", "480x864", "--duration", "5"] + KEYFRAMES["i2v"]
+    vision_argv = ["--vision-encoder", "models/MiniMax-H3/FL2VA/text_encoder"]
+    assert resolved.argv == expected + EXACT + vision_argv + ULTRA + [P] + yours
+    assert resolved.chip_flags == list(cli_presets.CHIP_FLAGS["Apple M5 Ultra"])
+    assert resolved.cell_evidence == ["x.json"]
+    assert args.audio_fast_activation and args.stream_mux and args.w8a8_fused_swiglu_quant
+    args, resolved = resolve(request("i2v", (480, 864), 124) + ["--no-w8a8-fused-residual"])
+    assert resolved.cell == cell and args.draft_resolution == (256, 448) and args.sdpa_serial_heads == 0
+    assert not args.w8a8_fused_residual and not args.w8a8_fused_swiglu_quant and args.stream_mux
+    assert resolved.replaced == ["--resolution", "--duration", "--w8a8-fused-residual", "--w8a8-fused-swiglu-quant"]
+    assert resolved.cell_evidence is None
+
+
+DECODER_SWITCHES = ["--video-vae-gpu-post", "--video-vae-gemm-tile", "256/64/8/2", "--video-vae-one-pass-kernels"]
+
+
+def test_on_a_chip_without_flags_the_exact_decoder_switches_are_off_and_can_be_added():
+    args, resolved = resolve([P, "--preset", "fast-24gb"])
+    assert (args.video_vae_gpu_post, args.video_vae_gemm_tile, args.video_vae_one_pass_kernels) == (False, None, False)
+    assert not set(DECODER_SWITCHES) & set(resolved.argv)
+    args, resolved = resolve([P, "--preset", "fast-24gb", *DECODER_SWITCHES])
+    assert (args.video_vae_gpu_post, args.video_vae_gemm_tile, args.video_vae_one_pass_kernels) == \
+        (True, "256/64/8/2", True)
+    assert args.audio_fast_activation and args.stream_mux
+    assert resolved.argv == F_FLAGS + EXACT + [P] + DECODER_SWITCHES and resolved.replaced == []
+    # the checks of both kinds of switch run in one command line
+    base = [P, "-c", "ck"]
+    assert parse_error(base + ["--video-vae-one-pass-kernels"]) == \
+        "--video-vae-one-pass-kernels applies to --video-vae-w8a8 fused"
+    assert parse_error(base + ["--video-vae-gemm-tile", "256/64/8/2"]) == \
+        "--video-vae-gemm-tile applies to --video-vae-w8a8 fused"
+    assert parse_error(base + ["--video-vae-w8a8", "fused", *DECODER_SWITCHES, "--w8a8-fused-swiglu-quant"]) == \
+        "--w8a8-fused-swiglu-quant needs --w8a8-fused-residual"
+
+
+@pytest.mark.parametrize("page", ["first-video.md", "first-video.zh-TW.md", "first-video.zh-CN.md"])
+def test_first_video_lists_the_off_forms_and_the_decoder_switches(page):
+    text = " ".join(re.sub(r"```.*?```", " ", (ROOT / "docs" / page).read_text(), flags=re.S).split())
+    assert cli_presets.ARM_F_OFF in text
+    # each switch by its own name inside inline code, alone or in a list of flags; its --no- form does not count
+    code = {word for span in re.findall(r"`([^`]+)`", text) for word in span.split()}
+    for flag in ("--video-vae-gpu-post", "--video-vae-batch-tiles", "--video-vae-gemm-tile",
+                 "--video-vae-one-pass-kernels"):
+        assert flag in code, flag
+
+
+def test_keyframe_cells_check_the_vision_tower(monkeypatch):
+    _enable(monkeypatch, cli_presets.FastCell("i2v", (864, 480), (124, 124), (448, 256), evidence=("x.json",)))
+    with tempfile.TemporaryDirectory() as tmp:
+        models = Path(tmp) / "m"
+        ffmpeg = _fake_install(models)
+        argv = [P, "--preset", "fast-24gb", "--models-dir", str(models), "--ffmpeg", str(ffmpeg)]
+        assert cli_presets.check_assets(resolve(argv)[0], {}) == []
+        args, _ = resolve(argv + KEYFRAMES["i2v"])
+        found = {item.flag: item for item in cli_presets.check_assets(args, {})}
+        assert set(found) == {"--vision-encoder"} and found["--vision-encoder"].problem == "folder not found"
+        assert found["--vision-encoder"].path == str(models / "MiniMax-H3" / "FL2VA" / "text_encoder")
+        assert '--include "FL2VA/text_encoder/*"' in found["--vision-encoder"].fix[0]
+        text_encoder = models / "MiniMax-H3" / "FL2VA" / "text_encoder"
+        _write(text_encoder / "config.json", "{}")
+        _write(text_encoder / "model.safetensors.index.json", json.dumps({"weight_map": {"w": "model-1.safetensors"}}))
+        _write(text_encoder / "model-1.safetensors")
+        assert cli_presets.check_assets(args, {}) == []
 
 
 def test_print_argv_prints_the_command_and_round_trips():

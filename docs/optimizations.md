@@ -153,22 +153,26 @@ rows are measured against the fast path, one run each, in a third session.
 | `--audio-fast-activation` (preset, every chip) | the audio decoder's 127 anti-aliased SnakeBeta activations (2x upsample, activation, 2x downsample) as Metal kernels that give the same bits as the stock convolutions | M5 Ultra: audio decode 1.27 -> 0.22 s (profiled run) | md5-identical |
 | `--stream-mux` (preset, every chip) | ffmpeg starts once the audio is decoded and receives each finished video chunk while the next one decodes; the files get their names when the mux finishes | M5 Ultra: video decode + mux 6.68 -> 5.67 s (profiled run). Both switches together: -2.16 s on arm F's flags (23.95 -> 21.79 s) and -1.81 s with the other exact switches (20.29 -> 18.49 s), same session, n=3 each. M6 not yet measured | md5-identical |
 | `--sdpa-serial-heads 0` (preset on the M5 Ultra only) | one SDPA call over all heads instead of one head per call | M5 Ultra: a further -1.91 s (22.18 -> 20.26 s, same session, n=3); peak 10.1 -> 9.4 GB. M6: +5.45 s (92.73 -> 98.18 s), so its preset leaves it out | md5-identical |
+| `--video-vae-gpu-post --video-vae-batch-tiles 4 --video-vae-one-pass-kernels` (preset on the M5 Ultra only) | the video decoder: frames converted to uint8 on the GPU, four picture tiles per pass, quantization kernels that read each row once | M5 Ultra, on top of the rows above: the GPU conversion about -0.04 s (18.54 -> 18.50 s), close to run-to-run noise, and four tiles -0.33 s (18.50 -> 18.16 s), same session, n=3; the kernels -0.07 s (18.11 -> 18.04 s, another session, n=3); peak stays 9.4 GB. No M6 timings published yet | md5-identical |
 
 "md5-identical" means the MP4 and WAV files have the same md5 as without the switch, at the same seed.
 
-The last four rows: profiler off, one warm-up then three rotating rounds (M5 Ultra [exact switches](data/m5-ultra-exact-switches.json) and [audio and mux](data/m5-ultra-audio-mux.json), M6 [data](data/m6-exact-switches.json)); the stage times come from one profiled run per arm. The M6 arms ran without the VAE parameter and AdaLN caches, so their times compare with each other, not with the 91.5 s above.
+The last five rows: profiler off, one warm-up then three rotating rounds (M5 Ultra [exact switches](data/m5-ultra-exact-switches.json), [audio and mux](data/m5-ultra-audio-mux.json) and [video decoder](data/m5-ultra-video-decoder.json), M6 [data](data/m6-exact-switches.json)); the stage times come from one profiled run per arm. The M6 arms ran without the VAE parameter and AdaLN caches, so their times compare with each other, not with the 91.5 s above.
 
-**More exact switches for the video decoder.** Off by default and not part of the preset. The frames stay the same, byte
-for byte. Clip timings are not published yet.
+**More exact switches for the video decoder.** Off by default. On an M5 Ultra the preset turns on the first three, with
+`--video-vae-batch-tiles 4`; on other chips it adds none of them. The frames stay the same, byte for byte. M5 Ultra
+timings: the last row of the table.
 
 - `--video-vae-gpu-post`: converts the decoded frames to uint8 on the GPU, so only those bytes are copied back, a
   quarter of the float32 frames. It also works with `--stream-mux`.
-- `--video-vae-gemm-tile SPEC` (with `--video-vae-w8a8 fused`): the int8 GEMM tile of the video decoder alone; it wins
-  over `--w8a8-tile` there. `SPEC` is one tile such as `128/64/4/2`, one per projection such as
-  `qkv:256/64/8/2,w2:128/64/4/4`, or `default` for the built-in table. A tile that does not fit a projection is skipped
-  with a message. `scripts/vae_exact_probe.py` checks every tile on your Mac and prints the fastest spec.
+- `--video-vae-batch-tiles N`: decodes up to N tiles of the picture in one pass; 1 is off. On the M5 Ultra 8 tiles
+  were slower than 4 (18.52 vs 18.04 s, same session, n=3).
 - `--video-vae-one-pass-kernels` (with `--video-vae-w8a8 fused`): the decoder's quantization kernels read each row once
   instead of twice, and the Q/K norm + rotary kernel moves its rows 16 bytes at a time. Same operations, same order.
+- `--video-vae-gemm-tile SPEC` (with `--video-vae-w8a8 fused`): the int8 GEMM tile of the video decoder alone; it wins
+  over `--w8a8-tile` there. `SPEC` is one tile such as `128/64/4/2`, one per projection such as
+  `qkv:256/64/8/2,w2:128/64/4/4`, `default` for the built-in table, or `off`. A tile that does not fit a projection is
+  skipped with a message. `scripts/vae_exact_probe.py` checks every tile on your Mac and prints the fastest spec.
 
 ---
 

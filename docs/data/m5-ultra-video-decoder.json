@@ -1,0 +1,248 @@
+{
+ "schema_version": 1,
+ "date": "2026-12-22",
+ "machine": "Apple M5 Ultra, 256 GB unified memory, 64 GPU cores, macOS 27.2.1",
+ "prompt": "examples/int8-turbo-768x448/prompt.txt",
+ "seed": 43,
+ "resolution": "864x480",
+ "frames": 124,
+ "fps": 24,
+ "requested_s": 5,
+ "timing": "Fresh process per clip, wall clock around scripts/generate.py, model loading through MP4 mux, profiler off in every timed arm, each engine with its own warm caches. One warm-up per arm, then rounds in rotating order; decoded audio identical in every run.",
+ "engine_note": "engine is the public commit with the code of the run, unless the session says otherwise. source_digest is the digest of the code that ran: sha256 over every .py file under scripts/ and minimax_h3_mlx/, sorted by path, each as its path, a NUL byte and its content.",
+ "sessions": {
+  "gpu_post_and_batch_tiles": {
+   "about": "On this chip --preset fast-24gb also passed --sdpa-serial-heads 0; the audio and mux switches were not yet part of the preset, so they are given. Run on a development build that is not public, so engine is null and source_digest identifies it. That build also contained a switch, off in every run of this session, that was removed before release.",
+   "order": [
+    "wRCT",
+    "wD",
+    "wGb",
+    "1RCT",
+    "1D",
+    "1Gb",
+    "2Gb",
+    "2D",
+    "2RCT",
+    "3D",
+    "3Gb",
+    "3RCT"
+   ],
+   "arms": {
+    "RCT": {
+     "name": "--preset fast-24gb --audio-fast-activation --stream-mux",
+     "engine": null,
+     "source_digest": "ff083284828ec20e569591ed13c0f9224f2df02cc7756959e24c8aa5b66c3b9e",
+     "flags": [
+      "--preset",
+      "fast-24gb",
+      "--audio-fast-activation",
+      "--stream-mux"
+     ],
+     "warmup_s": 20.775,
+     "runs_s": [
+      18.538,
+      18.55,
+      18.521
+     ],
+     "median_s": 18.538,
+     "peak_footprint_bytes": [
+      9374026560,
+      9340930904,
+      9322875688
+     ],
+     "swap_delta_bytes": [
+      0,
+      0,
+      0
+     ],
+     "mp4_sha256": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+     "wav_sha256": "ebb23a3c1f65fa74569972e3284be3a5062542d63a51e03b318a75aeff93a152"
+    },
+    "D": {
+     "name": "RCT + --video-vae-gpu-post",
+     "engine": null,
+     "source_digest": "ff083284828ec20e569591ed13c0f9224f2df02cc7756959e24c8aa5b66c3b9e",
+     "flags": [
+      "--preset",
+      "fast-24gb",
+      "--audio-fast-activation",
+      "--stream-mux",
+      "--video-vae-gpu-post"
+     ],
+     "warmup_s": 18.465,
+     "runs_s": [
+      18.495,
+      18.52,
+      18.492
+     ],
+     "median_s": 18.495,
+     "peak_footprint_bytes": [
+      9371405048,
+      9371274000,
+      9347648344
+     ],
+     "swap_delta_bytes": [
+      0,
+      0,
+      0
+     ],
+     "mp4_sha256": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+     "wav_sha256": "ebb23a3c1f65fa74569972e3284be3a5062542d63a51e03b318a75aeff93a152"
+    },
+    "Gb": {
+     "name": "RCT + --video-vae-gpu-post --video-vae-batch-tiles 4",
+     "engine": null,
+     "source_digest": "ff083284828ec20e569591ed13c0f9224f2df02cc7756959e24c8aa5b66c3b9e",
+     "flags": [
+      "--preset",
+      "fast-24gb",
+      "--audio-fast-activation",
+      "--stream-mux",
+      "--video-vae-gpu-post",
+      "--video-vae-batch-tiles",
+      "4"
+     ],
+     "warmup_s": 18.147,
+     "runs_s": [
+      18.171,
+      18.162,
+      18.152
+     ],
+     "median_s": 18.162,
+     "peak_footprint_bytes": [
+      9359690608,
+      9323301600,
+      9346632464
+     ],
+     "swap_delta_bytes": [
+      0,
+      0,
+      0
+     ],
+     "mp4_sha256": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+     "wav_sha256": "ebb23a3c1f65fa74569972e3284be3a5062542d63a51e03b318a75aeff93a152"
+    }
+   }
+  },
+  "one_pass_kernels": {
+   "about": "Same command, on a build whose minimax_h3_mlx/ and scripts/ are the listed engine's, byte for byte. Compare the arms within a session, not across the two.",
+   "order": [
+    "wGb",
+    "wH4",
+    "wH8",
+    "1Gb",
+    "1H4",
+    "1H8",
+    "2H8",
+    "2H4",
+    "2Gb",
+    "3H4",
+    "3Gb",
+    "3H8"
+   ],
+   "arms": {
+    "Gb": {
+     "name": "RCT + --video-vae-gpu-post --video-vae-batch-tiles 4",
+     "engine": "e170c3bf5c842035460d38ea970f3e9cf459069b",
+     "source_digest": "3cf9021a39b0e60866743eecb9c3c135caea0d75616b84cffc302a3cb4feaf2f",
+     "flags": [
+      "--preset",
+      "fast-24gb",
+      "--audio-fast-activation",
+      "--stream-mux",
+      "--video-vae-gpu-post",
+      "--video-vae-batch-tiles",
+      "4"
+     ],
+     "warmup_s": 20.269,
+     "runs_s": [
+      18.153,
+      18.113,
+      18.075
+     ],
+     "median_s": 18.113,
+     "peak_footprint_bytes": [
+      9392720608,
+      9389083408,
+      9345436528
+     ],
+     "swap_delta_bytes": [
+      0,
+      0,
+      0
+     ],
+     "mp4_sha256": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+     "wav_sha256": "ebb23a3c1f65fa74569972e3284be3a5062542d63a51e03b318a75aeff93a152"
+    },
+    "H4": {
+     "name": "Gb + --video-vae-one-pass-kernels",
+     "engine": "e170c3bf5c842035460d38ea970f3e9cf459069b",
+     "source_digest": "3cf9021a39b0e60866743eecb9c3c135caea0d75616b84cffc302a3cb4feaf2f",
+     "flags": [
+      "--preset",
+      "fast-24gb",
+      "--audio-fast-activation",
+      "--stream-mux",
+      "--video-vae-gpu-post",
+      "--video-vae-batch-tiles",
+      "4",
+      "--video-vae-one-pass-kernels"
+     ],
+     "warmup_s": 18.164,
+     "runs_s": [
+      18.051,
+      18.04,
+      18.037
+     ],
+     "median_s": 18.04,
+     "peak_footprint_bytes": [
+      9370979136,
+      9392900904,
+      9370946416
+     ],
+     "swap_delta_bytes": [
+      0,
+      0,
+      0
+     ],
+     "mp4_sha256": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+     "wav_sha256": "ebb23a3c1f65fa74569972e3284be3a5062542d63a51e03b318a75aeff93a152"
+    },
+    "H8": {
+     "name": "H4 with --video-vae-batch-tiles 8",
+     "engine": "e170c3bf5c842035460d38ea970f3e9cf459069b",
+     "source_digest": "3cf9021a39b0e60866743eecb9c3c135caea0d75616b84cffc302a3cb4feaf2f",
+     "flags": [
+      "--preset",
+      "fast-24gb",
+      "--audio-fast-activation",
+      "--stream-mux",
+      "--video-vae-gpu-post",
+      "--video-vae-batch-tiles",
+      "8",
+      "--video-vae-one-pass-kernels"
+     ],
+     "warmup_s": 18.434,
+     "runs_s": [
+      18.515,
+      18.495,
+      18.537
+     ],
+     "median_s": 18.515,
+     "peak_footprint_bytes": [
+      9392130904,
+      9370815344,
+      9348139864
+     ],
+     "swap_delta_bytes": [
+      0,
+      0,
+      0
+     ],
+     "mp4_sha256": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+     "wav_sha256": "ebb23a3c1f65fa74569972e3284be3a5062542d63a51e03b318a75aeff93a152"
+    }
+   }
+  }
+ }
+}

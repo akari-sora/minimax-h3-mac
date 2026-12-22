@@ -21,12 +21,15 @@ If you try it, please [send your times](https://github.com/akari-sora/minimax-h3
 **Why does `--print-argv` show `--sdpa-serial-heads 0` on one Mac and not on another?** `--preset fast-24gb` adds
 per-chip flags only on chips where we measured a gain. On the M5 Ultra one attention call over all heads was faster
 (22.18 -> 20.26 s, [data](data/m5-ultra-exact-switches.json)); on the 24 GB Apple M6 it was slower (92.73 -> 98.18 s,
-[data](data/m6-exact-switches.json)), so one head per call stays. Other chips get the common flags only. A macOS
+[data](data/m6-exact-switches.json)), so one head per call stays. The M5 Ultra also
+gets `--video-vae-gpu-post --video-vae-batch-tiles 4 --video-vae-one-pass-kernels` for the video decoder: they save
+about 0.04 s (close to run-to-run noise), 0.33 s and 0.07 s ([data](data/m5-ultra-video-decoder.json)). Other chips
+get the common flags only. A macOS
 virtual machine can report a different chip name than its host, and then it gets the common flags only too. To try
 it on yours, add `--sdpa-serial-heads 0` and compare the time; the MP4 and WAV are the same either way. Any flag the preset adds can be
 turned off with your own flag (`--no-…` for on/off switches, `--sdpa-serial-heads 1`,
-`--sdpa-serial-heads-min-rows 0`), and `--print-argv` shows the result. `--no-w8a8-fused-residual` also drops the
-preset's `--w8a8-fused-swiglu-quant`, which needs the fused residual.
+`--sdpa-serial-heads-min-rows 0`, `--video-vae-batch-tiles 1`), and `--print-argv` shows the result.
+`--no-w8a8-fused-residual` also drops the preset's `--w8a8-fused-swiglu-quant`, which needs the fused residual.
 
 **How is this developed and verified?** With AI coding agents, as upstream was built largely by the Argus agent. The
 checks are fixed: the 4.82x (24 GB M6) comes from a same-session control (stock and fast path interleaved, n=3 each);

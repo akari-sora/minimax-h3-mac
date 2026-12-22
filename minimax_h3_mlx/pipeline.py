@@ -774,6 +774,8 @@ class MiniMaxH3Pipeline:
         step_times,
         verbose,
         extra_layout=None,
+        condition_rows=None,
+        draft_condition_rows=None,
     ):
         """Denoise on the draft canvas, move the clean estimate to the full canvas, finish there.
 
@@ -794,6 +796,12 @@ class MiniMaxH3Pipeline:
         itself would present next. With ``extra_layout`` (no video rows) the video is dropped instead
         and the forward sees text + audio only. Either way the video predictions are discarded, and
         the move to the full canvas still uses the last draft forward's ``x0`` and ``full_noise``.
+
+        Keyframes: ``draft_condition_rows`` / ``condition_rows`` are the noised keyframe rows of each canvas,
+        held at t = 0.999. They go in front of the generated rows of every forward on their canvas, where the
+        layouts place them, and are never stepped: only the generated rows are stepped, moved to the full canvas
+        and re-noised. The result carries ``condition_rows`` in front again, as a normal run's does. The
+        no-video audio-extra layout has neither.
         """
         from .latent_resize import resize_video_rows
 
@@ -840,15 +848,22 @@ class MiniMaxH3Pipeline:
             if verbose:
                 print(f"  step {i + 1}/{total} ({stage})  {step_times[-1]:.1f}s", flush=True)
 
+        def with_conditions(conditions, rows):
+            return rows if conditions is None else mx.concatenate([conditions, rows])
+
+        def generated(pred, conditions):
+            return pred if conditions is None else pred[conditions.shape[0]:]
+
         x0 = None
         video_rows = draft_noise
         for i, (t, at) in enumerate(draft_ts):
             started = time.perf_counter()
             self._maybe_arm_video_vae_prewarm(i, total)
             video_pred, audio_pred = forward(
-                video_rows, audio_rows, draft_layout, i, "draft", float(video_sched.sigmas[i].item())
+                with_conditions(draft_condition_rows, video_rows), audio_rows, draft_layout, i, "draft",
+                float(video_sched.sigmas[i].item()),
             )
-            video_pred = video_pred[0].astype(mx.float32)
+            video_pred = generated(video_pred[0], draft_condition_rows).astype(mx.float32)
             x0 = video_rows + float(np.float32(1.0) - np.float32(t)) * video_pred
             video_rows = video_sched.step(video_pred, float(t), video_rows)
             audio_rows = audio_sched.step(audio_pred[0].astype(mx.float32), float(at), audio_rows)
@@ -857,7 +872,8 @@ class MiniMaxH3Pipeline:
 
         if extra_ts:
             if extra_layout is None:
-                extra_video, extra_lay, stage = video_rows, draft_layout, "audio-extra"
+                extra_video = with_conditions(draft_condition_rows, video_rows)
+                extra_lay, stage = draft_layout, "audio-extra"
             else:
                 extra_video = mx.zeros((0, video_rows.shape[-1]), dtype=mx.float32)
                 extra_lay, stage = extra_layout, "audio-extra-novideo"
@@ -878,7 +894,7 @@ class MiniMaxH3Pipeline:
         first_t = refine_ts[0][0]
         video_rows = video_sched.scale_noise(upsampled, first_t, full_noise)
         mx.eval(video_rows)
-        x0 = upsampled = draft_noise = full_noise = None
+        x0 = upsampled = draft_noise = full_noise = draft_condition_rows = None
         if verbose:
             print(f"  draft -> full canvas: x0 {draft_w}x{draft_h} -> {full_w}x{full_h} latents ({upsample}), "
                   f"re-noised to sigma {1.0 - first_t:.4f}")
@@ -897,13 +913,14 @@ class MiniMaxH3Pipeline:
             stepper = refine_sched if refine_sched is not None else video_sched
             sigma = float(stepper.sigmas[j if refine_sched is not None else vi].item())
             self._maybe_arm_video_vae_prewarm(i, total)
-            video_pred, audio_pred = forward(video_rows, audio_in, layout, i, "refine", sigma)
-            video_rows = stepper.step(video_pred[0].astype(mx.float32), float(t), video_rows)
+            video_pred, audio_pred = forward(with_conditions(condition_rows, video_rows), audio_in, layout, i, "refine",
+                                             sigma)
+            video_rows = stepper.step(generated(video_pred[0], condition_rows).astype(mx.float32), float(t), video_rows)
             if final_audio is None:
                 audio_rows = audio_sched.step(audio_pred[0].astype(mx.float32), float(at), audio_rows)
             video_pred = audio_pred = audio_in = None
             finish(i, started, "refine", video_rows, audio_rows)
-        return video_rows, audio_rows
+        return with_conditions(condition_rows, video_rows), audio_rows
 
     # -- keyframe conditioning ----------------------------------------------------------------
 
@@ -1213,8 +1230,10 @@ class MiniMaxH3Pipeline:
             draft_height, draft_width: draft-then-refine (off unless both are given): denoise the
                 first ``draft_steps`` forwards on this smaller canvas, upsample the clean estimate in
                 latent space, re-noise it and finish on the full canvas, which is decoded once.
-                Text-only runs. See :meth:`_draft_refine_schedule` for ``draft_steps``,
-                ``refine_sigma`` and ``refine_steps``, and :meth:`_denoise_draft_refine` for audio.
+                Text and keyframe (``images``) runs, not references or a motion context: keyframes are
+                encoded on both canvases and held at t = 0.999. See :meth:`_draft_refine_schedule` for
+                ``draft_steps``, ``refine_sigma`` and ``refine_steps``, and :meth:`_denoise_draft_refine`
+                for audio.
             draft_upsample: latent resampling kernel, ``"bilinear"`` (default: the smallest error
                 against a full-canvas encode of the same clip), ``"bicubic"`` or ``"lanczos3"``.
             refine_audio: after a finished draft (``refine_sigma``), the refine forwards see the final
@@ -1264,8 +1283,8 @@ class MiniMaxH3Pipeline:
                 raise ValueError("draft-then-refine needs both draft_height and draft_width")
             if draft_height <= 0 or draft_width <= 0 or draft_height % 32 or draft_width % 32:
                 raise ValueError(f"the draft canvas must be positive multiples of 32, got {draft_width}x{draft_height}")
-            if conditioned or images:
-                raise ValueError("draft-then-refine supports text-only runs (no keyframes, references or context)")
+            if conditioned:
+                raise ValueError("draft-then-refine supports text and keyframe runs (no references or context)")
             if block_cache_config is not None:
                 raise ValueError("draft-then-refine cannot be combined with the residual block cache")
             if draft_upsample not in KERNELS:
@@ -1285,7 +1304,12 @@ class MiniMaxH3Pipeline:
             )
         if conditioned and images:
             raise ValueError("keyframe `images` cannot be combined with Ref2VA references or a motion context")
+        if len(keyframe_anchors) != len(images or ()):
+            raise ValueError(
+                f"one keyframe anchor per image: {len(images or ())} images, {len(keyframe_anchors)} anchors"
+            )
         prepared_refs, timeline, ref_presentation = [], (), None
+        draft_images = draft_condition_rows = None
         if conditioned:
             from .packing import motion_context_conditions
 
@@ -1317,6 +1341,11 @@ class MiniMaxH3Pipeline:
                 height, width = resolve_canvas_size(*aspect)
             images = [prepare_keyframe_image(image, height, width, stretch=index == 0)
                       for index, image in enumerate(images)]
+            if draft:
+                # The draft canvas sees every keyframe *stretched* from the full canvas, the same map its clean
+                # estimate takes back onto the full canvas (a cover-crop would shift a later keyframe's content).
+                draft_images = [prepare_keyframe_image(image, draft_height, draft_width, stretch=True)
+                                for image in images]
 
         if self._low_memory:
             from .overhead import overhead_options
@@ -1362,14 +1391,15 @@ class MiniMaxH3Pipeline:
             self._release_component("text_encoder")
 
             if images:
-                # Keyframes go through the video VAE encoder now, while nothing else is resident (float32
-                # VAE ~10.4 GB), and only their conditioning rows stay; the DiT is loaded after.
+                # Keyframes go through the video VAE encoder now, while nothing else is resident, and only their
+                # conditioning rows stay; the DiT is loaded after. Encoding reads only the encoder (0.7 GB of the
+                # 10.4 GB float32 VAE), so the decoder is left out, as for Ref2VA references.
                 from .load import load_video_vae
 
                 self.video_vae = profiled_call(
                     "load.video_vae_keyframes_low_memory",
                     "load_overhead",
-                    lambda: load_video_vae(self._checkpoint_root / "video_vae"),
+                    lambda: load_video_vae(self._checkpoint_root / "video_vae", encoder_only=True),
                     eval_output=False,
                 )
                 early_condition_rows = profiled_call(
@@ -1378,6 +1408,13 @@ class MiniMaxH3Pipeline:
                     lambda: self._encode_keyframes(images, height, width),
                 )
                 early_condition_rows = mx.array(np.array(early_condition_rows), dtype=mx.float32)
+                if draft_images is not None:
+                    draft_condition_rows = profiled_call(
+                        "pipeline.encode_keyframes_draft",
+                        "conditioning_encode",
+                        lambda: self._encode_keyframes(draft_images, draft_height, draft_width),
+                    )
+                    draft_condition_rows = mx.array(np.array(draft_condition_rows), dtype=mx.float32)
                 self._release_component("video_vae")
             if conditioned:
                 # references and the motion-context tail are encoded now, while nothing else is
@@ -1481,9 +1518,11 @@ class MiniMaxH3Pipeline:
                 draft_latent_width,
                 num_audio_latents,
                 patch_size,
+                keyframe_anchors,
             )
             if verbose:
-                print(f"draft canvas {draft_width}x{draft_height}: {draft_layout.sequence_length:,} rows")
+                print(f"draft canvas {draft_width}x{draft_height}: {draft_layout.sequence_length:,} rows"
+                      + (f" ({draft_layout.num_condition_video_rows:,} condition)" if images else ""))
             extra_layout = None
             if draft_schedule[5] and audio_extra_context == "none":
                 # No video rows: text + audio only. The audio rows keep the full canvas's rotary
@@ -1508,6 +1547,16 @@ class MiniMaxH3Pipeline:
                 "conditioning_encode",
                 lambda: self._encode_keyframes(images, height, width),
             )
+            if draft_images is not None:
+                draft_condition_rows = profiled_call(
+                    "pipeline.encode_keyframes_draft",
+                    "conditioning_encode",
+                    lambda: self._encode_keyframes(draft_images, draft_height, draft_width),
+                )
+        if draft and draft_layout.num_condition_video_rows != (
+            0 if draft_condition_rows is None else draft_condition_rows.shape[0]
+        ):
+            raise RuntimeError("draft keyframe rows do not match the draft layout")
 
         # 4. Initial noise. Draw order matches the reference — the conditioning noise comes off the
         #    request generator first, then video, then audio — so a seed reproduces the same run.
@@ -1545,6 +1594,15 @@ class MiniMaxH3Pipeline:
                 ).astype(mx.float32),
                 patch_size,
             )
+            if draft_condition_rows is not None:
+                # The draft keyframes are held at t = 0.999 like the full canvas's. Their noise follows the draft
+                # video noise; only the audio re-noise of a finished draft (refine_sigma, "renoise") is drawn after
+                # it. A text run has no draft keyframes, so its draws are untouched.
+                draft_condition_rows = MiniMaxH3Scheduler(shift=self.config.sigma_shift_video).scale_noise(
+                    draft_condition_rows,
+                    KEYFRAME_NOISE_AUG,
+                    mx.random.normal(draft_condition_rows.shape).astype(mx.float32),
+                )
 
         # 5. Two schedules over one shared forward.
         if draft:
@@ -1622,7 +1680,10 @@ class MiniMaxH3Pipeline:
                 draft_layout=draft_layout,
                 layout=layout,
                 draft_noise=draft_video_rows,
-                full_noise=video_rows,
+                # the full canvas's keyframe rows ride in front; the re-noise only takes the generated rows' noise
+                full_noise=video_rows[n_cond_v:] if n_cond_v else video_rows,
+                condition_rows=video_rows[:n_cond_v] if n_cond_v else None,
+                draft_condition_rows=draft_condition_rows,
                 audio_rows=audio_rows,
                 audio_renoise=audio_renoise,
                 num_latent_frames=num_latent_frames,
@@ -1635,7 +1696,7 @@ class MiniMaxH3Pipeline:
                 verbose=verbose,
                 extra_layout=extra_layout,
             )
-            draft_video_rows = audio_renoise = None
+            draft_video_rows = draft_condition_rows = audio_renoise = None
         else:
             from .streaming import dit_buffer_cache_mb
             from .video_vae import decode_buffer_cache

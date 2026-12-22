@@ -211,3 +211,80 @@ def test_a_failed_video_vae_load_stops_the_running_ffmpeg(low_memory, tmp_path, 
         make()("a fox", video_sink=sink, **ARGS)
     assert sink.started and aborted == [None]  # ffmpeg was still running when the failure stopped it
     assert sink._process.wait(timeout=10) is not None
+
+
+class VisionTextEncoder(TextEncoder):
+    """The recording text encoder with two video-tagged rows per keyframe, as the vision tower gives."""
+
+    def __init__(self, *a, **kw):
+        super().__init__()
+
+    def encode(self, prompt, images=None, references=None):
+        embeds, tags = super().encode(prompt)
+        n = 2 * len(images or ())
+        return mx.concatenate([embeds, mx.ones((1, n, 32))], axis=1), np.concatenate([tags, np.zeros(n, np.int64)])
+
+
+@pytest.mark.parametrize("anchors", [("first",), ("first", "last")])
+def test_keyframe_draft_run_streams_warms_and_matches_the_default_route(low_memory, monkeypatch, tmp_path, anchors):
+    """The fast path's shape with keyframes (1 draft, 1 audio-only extra, 1 full-canvas forward) and the preset's
+    --stream-mux: the keyframe rows never reach the decoder, the bytes are the default route's, and
+    --warm-video-vae starts with the last forward, the full-canvas one."""
+    from PIL import Image
+
+    make, log, warms = low_memory
+    monkeypatch.setattr(text_encoder_module, "MiniMaxH3TextEncoder", VisionTextEncoder)
+    keyframe_loads = []
+    monkeypatch.setattr(load_module, "load_video_vae", lambda path, **kw: keyframe_loads.append(kw) or object())
+
+    def encode(self, images, height, width):
+        per_frame = (height // 32) * (width // 32)
+        return mx.concatenate([mx.full((per_frame, 16), 40.0 + index) for index in range(len(images))])
+
+    monkeypatch.setattr(pipeline_module.MiniMaxH3Pipeline, "_encode_keyframes", encode)
+    forwards, decoded = [], []
+    real_call, real_frames = RecordingDiT.__call__, ChunkedVideoVAE._frames
+
+    def spy_call(self, video, *a, **kw):
+        forwards.append((np.array(video[0].astype(mx.float32)), len(warms)))
+        return real_call(self, video, *a, **kw)
+
+    def spy_frames(self, latents):
+        decoded.append(np.array(latents))
+        return real_frames(self, latents)
+
+    monkeypatch.setattr(RecordingDiT, "__call__", spy_call)
+    monkeypatch.setattr(ChunkedVideoVAE, "_frames", spy_frames)
+    set_overhead_options(video_vae_prewarm=0.8)
+    args = {**ARGS, "height": 64, "width": 96, "draft_height": 32, "draft_width": 64, "draft_steps": 1,
+            "audio_extra_steps": 1, "audio_extra_context": "none", "keyframe_anchors": anchors,
+            "images": [Image.new("RGB", (96, 64), (200, 40, 40 * i)) for i in range(len(anchors))]}
+
+    default = make()("a fox", **args)
+    one_shot = tmp_path / "a" / "x.mp4"
+    one_shot.parent.mkdir()
+    save_mp4(one_shot, default.video, default.fps, default.audio, default.sample_rate, ffmpeg=FFMPEG)
+    n = len(anchors)
+    draft, extra, refine = (rows for rows, _ in forwards)
+    # keyframe rows (about 40, far outside the noise) in front on both canvases, none in the audio-only forward
+    for rows, per_frame in ((draft, 2), (refine, 6)):
+        assert rows[:n * per_frame].min() > 30 and np.abs(rows[n * per_frame:]).max() < 30
+    assert extra.shape[0] == 0
+    assert [started for _, started in forwards] == [0, 0, 1] and warms[0].joined
+    assert np.abs(decoded[0]).max() < 30 and decoded[0].shape[-2:] == (4, 6)  # generated latents only
+
+    log.clear(), forwards.clear(), warms.clear()
+    streamed = tmp_path / "b" / "x.mp4"
+    streamed.parent.mkdir()
+    sink = StreamMux(streamed, FFMPEG, fps=24)
+    result = make()("a fox", video_sink=sink, **args)
+    assert sink.started
+    sink.finish()
+    assert [started for _, started in forwards] == [0, 0, 1] and warms[0].joined
+    assert log.index("audio_load") < log.index("video_load") < log.index("video_decode_chunks")
+    assert log.index("warm_join") < log.index("video_load") and "video_decode" not in log
+    assert np.array_equal(decoded[0], decoded[1])
+    assert np.array_equal(result.video, default.video) and np.array_equal(result.audio, default.audio)
+    assert _sha(streamed) == _sha(one_shot)
+    assert _sha(streamed.with_suffix(".wav")) == _sha(one_shot.with_suffix(".wav"))
+    assert keyframe_loads == [{"encoder_only": True}] * 2  # one encoder-only load per run

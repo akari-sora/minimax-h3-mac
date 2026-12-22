@@ -144,21 +144,25 @@ python scripts/generate.py "$PROMPT" "${BASE[@]}" "${PDMD[@]}" "${AUDIO[@]}" "${
 | `--audio-fast-activation`（預設組合，所有晶片） | 音訊解碼器的 127 個抗混疊 SnakeBeta 激活（2 倍上取樣、激活、2 倍下取樣）改用 Metal 核心，結果與原本的卷積逐位元相同 | M5 Ultra：音訊解碼 1.27 -> 0.22 s（profiler 開啟的一次執行） | md5 相同 |
 | `--stream-mux`（預設組合，所有晶片） | 音訊解碼完就啟動 ffmpeg，每段影片解碼完就送進去，同時解碼下一段；mux 完成後檔案才換成正式檔名 | M5 Ultra：影片解碼 + mux 6.68 -> 5.67 s（profiler 開啟的一次執行）。兩個開關合計：在 arm F 的參數上 -2.16 s（23.95 -> 21.79 s），在其他 exact 開關之上 -1.81 s（20.29 -> 18.49 s），各為同一工作階段，n=3。M6 尚未量測 | md5 相同 |
 | `--sdpa-serial-heads 0`（只在 M5 Ultra 的預設組合） | 所有 head 一次 SDPA 呼叫，而不是每個 head 一次 | M5 Ultra：再 -1.91 s（22.18 -> 20.26 s，同一工作階段，n=3）；峰值 10.1 -> 9.4 GB。M6：+5.45 s（92.73 -> 98.18 s），所以 M6 的預設組合不加 | md5 相同 |
+| `--video-vae-gpu-post --video-vae-batch-tiles 4 --video-vae-one-pass-kernels`（只在 M5 Ultra 的預設組合） | 影片解碼器：在 GPU 上把影格轉成 uint8、每次解碼四個畫面分塊、量化 kernel 每列只讀一次 | M5 Ultra，在以上各列的基礎上：GPU 轉換約 -0.04 s（18.54 -> 18.50 s），接近逐次波動；四個分塊 -0.33 s（18.50 -> 18.16 s），同一工作階段，n=3；kernel -0.07 s（18.11 -> 18.04 s，另一工作階段，n=3）；峰值仍是 9.4 GB。M6 的耗時尚未公布 | md5 相同 |
 
 「md5 相同」指在相同 seed 下，MP4 與 WAV 檔案的 md5 與不開該開關時相同。
 
-最後四列：profiler 關閉，先熱機一次再輪轉三輪（M5 Ultra [exact 開關](data/m5-ultra-exact-switches.json)與[音訊和 mux](data/m5-ultra-audio-mux.json)、M6 [數據](data/m6-exact-switches.json)）；各階段耗時取自每組一次 profiler 開啟的執行。M6 各組都沒用 VAE 參數與 AdaLN 快取，所以只能彼此比較，不能和上面的 91.5 s 比。
+最後五列：profiler 關閉，先熱機一次再輪轉三輪（M5 Ultra [exact 開關](data/m5-ultra-exact-switches.json)、[音訊和 mux](data/m5-ultra-audio-mux.json)與[影片解碼器](data/m5-ultra-video-decoder.json)、M6 [數據](data/m6-exact-switches.json)）；各階段耗時取自每組一次 profiler 開啟的執行。M6 各組都沒用 VAE 參數與 AdaLN 快取，所以只能彼此比較，不能和上面的 91.5 s 比。
 
-**影片解碼器另有幾個不改輸出的開關。** 預設關閉，預設組合也不包含。影格逐位元組相同，整段影片的耗時尚未公布。
+**影片解碼器另有幾個不改輸出的開關。** 預設關閉。在 M5 Ultra 上，預設組合會打開前三個（`--video-vae-batch-tiles 4`），
+在其他晶片上都不加。影格逐位元組相同。M5 Ultra 的耗時見上表最後一列。
 
 - `--video-vae-gpu-post`：在 GPU 上把解碼後的影格轉成 uint8，只複製這些位元組回來，是 float32 影格的四分之一。
   也可以搭配 `--stream-mux`。
-- `--video-vae-gemm-tile SPEC`（需要 `--video-vae-w8a8 fused`）：只給影片解碼器用的 int8 GEMM tile，在那裡優先於
-  `--w8a8-tile`。`SPEC` 可以是單一 tile，例如 `128/64/4/2`；也可以逐投影指定，例如
-  `qkv:256/64/8/2,w2:128/64/4/4`；或用 `default` 採用內建表。不適用於某個投影的 tile 會略過並印出訊息。
-  `scripts/vae_exact_probe.py` 會在你的 Mac 上檢查每種 tile，並印出最快的設定。
+- `--video-vae-batch-tiles N`：一次解碼最多 N 個畫面分塊，1 就是關閉。在 M5 Ultra 上，8 個比 4 個慢
+  （18.52 對 18.04 s，同一工作階段，n=3）。
 - `--video-vae-one-pass-kernels`（需要 `--video-vae-w8a8 fused`）：解碼器的量化 kernel 每列只讀一次，而不是兩次；
   Q/K norm + rotary 的 kernel 每次搬 16 位元組。運算與順序都不變。
+- `--video-vae-gemm-tile SPEC`（需要 `--video-vae-w8a8 fused`）：只給影片解碼器用的 int8 GEMM tile，在那裡優先於
+  `--w8a8-tile`。`SPEC` 可以是單一 tile，例如 `128/64/4/2`；也可以逐投影指定，例如
+  `qkv:256/64/8/2,w2:128/64/4/4`；或用 `default` 採用內建表，用 `off` 關閉。不適用於某個投影的 tile 會略過並印出訊息。
+  `scripts/vae_exact_probe.py` 會在你的 Mac 上檢查每種 tile，並印出最快的設定。
 
 ---
 

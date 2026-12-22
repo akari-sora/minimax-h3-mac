@@ -14,12 +14,20 @@ profiler on in both arms of the comparison); add it to time a run the same way.
 On top of arm F the preset passes the exact switches (``EXACT_FLAGS``: fused W8A8 epilogues, the ViT decoder without
 per-block evaluation, one SDPA call below 8,000 rows, the audio decoder's activations as Metal kernels and the mp4
 muxed while the video decodes) and, per chip, ``CHIP_FLAGS``: on the M5 Ultra one SDPA call
-over all heads. Each changes only the schedule: the mp4 and WAV are arm F's, byte for byte. A chip gets a flag only
-after a run on that chip showed the gain; on the Apple M6 one head per SDPA call stays the fastest. Arm F's own
-flags: ``ARM_F_OFF`` turns every one of them off again (plus ``--sdpa-serial-heads 1`` on an M5 Ultra).
+over all heads and three switches for the video decoder. Each changes only the schedule: the mp4 and WAV are arm F's,
+byte for byte. A chip gets a flag only after a run on that chip showed the gain; on the Apple M6 one head per SDPA
+call stays the fastest. Arm F's own flags: ``arm_f_off(chip)`` turns every one of them off again (``ARM_F_OFF`` for
+the switches every chip gets, ``chip_off(chip)`` for the chip's own).
 
 A preset is added only for a measured command. Low-memory, quality and automatic presets wait for their
 own measurements.
+
+Within a preset, each combination of conditioning, canvas and clip length is a *cell* (``FastCell``). Only a cell
+with a 24 GB measurement on record runs; any other combination is refused. A cell turns on when its evidence is
+added to ``PRESET_CELLS``: a ``docs/data`` record of a 24 GB machine whose workload covers both ends of the cell's
+frame range and, for every cell except the text-to-video 864x480 5 s one (measured before the gate existed), a
+passed gate against the stock 4-step Turbo-v4 run at the same canvas and conditioning. A cell without evidence is
+never looked up.
 
 This module imports nothing heavy: ``--print-argv`` and the file checks run before MLX loads.
 """
@@ -38,10 +46,6 @@ from typing import Mapping, TypedDict
 DEFAULT_MODELS_DIR = "models"
 FAST_24GB = "fast-24gb"
 
-# The canvas, clip length and conditioning the preset was measured with. Other values are refused
-# instead of silently running an unmeasured (and possibly worse) setup.
-FAST_24GB_CANVAS = (864, 480)
-FAST_24GB_FRAMES = 124
 
 # (flag, value) in the published order; "{models}" is replaced by --models-dir (default "models").
 _FAST_24GB_FLAGS: tuple[tuple[str, str | None], ...] = (
@@ -106,30 +110,143 @@ EXACT_FLAGS: tuple[tuple[str, str | None], ...] = (
     ("--stream-mux", None),
 )
 
-# Your own flags that undo EXACT_FLAGS, so ``--preset fast-24gb`` plus these runs arm F's flags.
+# Your own flags that undo EXACT_FLAGS, so ``--preset fast-24gb`` plus these (and ``chip_off``) runs arm F's flags.
 ARM_F_OFF = ("--sdpa-serial-heads-min-rows 0 --no-video-vae-no-block-eval --no-w8a8-fused-residual "
              "--no-w8a8-fused-swiglu-quant --no-w8a8-fused-adaln-quant --no-audio-fast-activation --no-stream-mux")
 
-# Exact switches that pay off on one chip only, keyed by ``sysctl -n machdep.cpu.brand_string``.
+# Exact switches that pay off on one chip only, keyed by ``sysctl -n machdep.cpu.brand_string``. To give a chip its
+# flags, add its entry here: the help text, ``chip_off`` and the tests read this table. The first-video pages name the
+# flags too, and a test checks that they do. A flag with a value also needs its off value in ``_OFF_VALUES``.
 CHIP_FLAGS: dict[str, tuple[tuple[str, str | None], ...]] = {
-    # one SDPA call over all heads at the refine size; the M6 is faster with one head per call
-    "Apple M5 Ultra": (("--sdpa-serial-heads", "0"),),
+    "Apple M5 Ultra": (
+        # one SDPA call over all heads at the refine size; the M6 is faster with one head per call
+        ("--sdpa-serial-heads", "0"),
+        ("--video-vae-gpu-post", None),
+        # four decoder tiles per pass: the run still peaks at 9.4 GB (docs/data/m5-ultra-video-decoder.json), so no
+        # memory check is needed
+        ("--video-vae-batch-tiles", "4"),
+        ("--video-vae-one-pass-kernels", None),
+    ),
 }
+# The video decoder settings, as the preset gives them, that the decoder switches in DECODER_SWITCHES were checked with,
+# byte for byte. Another value of your own for one of them drops those switches from the preset. The preset gives no
+# --video-vae-decoder (it decodes with the released one), so any file of your own does too.
+DECODER_CHECKED_WITH = ("--video-vae-w8a8", "--video-vae-dtype", "--video-vae-decode-overlap", "--video-vae-decoder")
+DECODER_SWITCHES = ("--video-vae-gemm-tile", "--video-vae-batch-tiles", "--video-vae-one-pass-kernels")
+# The value that switches a CHIP_FLAGS option off; an on/off flag has its --no- form.
+_OFF_VALUES = {"--sdpa-serial-heads": "1", "--video-vae-batch-tiles": "1", "--video-vae-gemm-tile": "off"}
+
+
+def _joined(flags) -> str:
+    return " ".join(flag if value is None else f"{flag} {value}" for flag, value in flags)
+
+
+def chip_off(chip: str | None) -> str:
+    """Your own flags that undo the chip's ``CHIP_FLAGS`` ("" for a chip without any)."""
+
+    return _joined((f"--no-{flag[2:]}", None) if value is None else (flag, _OFF_VALUES[flag])
+                   for flag, value in CHIP_FLAGS.get(chip or "", ()))
+
+
+def arm_f_off(chip: str | None) -> str:
+    """Your own flags that turn everything the preset adds to arm F off again on ``chip``."""
+
+    return f"{ARM_F_OFF} {chip_off(chip)}".strip()
+
 
 PRESETS: dict[str, tuple[tuple[str, str | None], ...]] = {FAST_24GB: _FAST_24GB_FLAGS + EXACT_FLAGS}
+
+# Conditioning of a request, from its --anchor list (one anchor per --image, in order).
+MODES: dict[tuple[str, ...], str] = {(): "t2v", ("first",): "i2v", ("last",): "l2v", ("first", "last"): "fl2v"}
+
+
+@dataclass(frozen=True)
+class FastCell:
+    """One combination a preset may run: conditioning, canvas and an inclusive range of 17n+5 frame counts.
+
+    ``draft`` is the draft canvas the preset passes as ``--draft-resolution`` for this canvas. ``evidence`` lists the
+    ``docs/data`` records that measured the cell on a 24 GB machine.
+    ``flags`` are extra (flag, value) pairs the cell needs on top of the preset's.
+    """
+
+    mode: str
+    canvas: tuple[int, int]  # (width, height)
+    frames: tuple[int, int]  # inclusive
+    draft: tuple[int, int]  # (width, height)
+    evidence: tuple[str, ...] = ()
+    flags: tuple[tuple[str, str | None], ...] = ()
+
+    @property
+    def measured(self) -> bool:
+        return bool(self.evidence)
+
+    def covers(self, mode: str | None, canvas: tuple[int | None, int | None], frames: int) -> bool:
+        return mode == self.mode and tuple(canvas) == self.canvas and self.frames[0] <= frames <= self.frames[1]
+
+
+# The measured cells: text to video at 864x480 for 5 s (Apple M6, 24 GB; docs/optimizations.md).
+FAST_24GB_CELLS: tuple[FastCell, ...] = (
+    FastCell("t2v", (864, 480), (124, 124), (448, 256), evidence=("docs/data/m6-fast-path.json",)),
+)
+PRESET_CELLS: dict[str, tuple[FastCell, ...]] = {FAST_24GB: FAST_24GB_CELLS}
+# The preset's own canvas and clip length, used when the caller gives none.
+FAST_24GB_CANVAS = FAST_24GB_CELLS[0].canvas
+FAST_24GB_FRAMES = FAST_24GB_CELLS[0].frames[0]
+
+
+def mode_for(anchors, images: bool) -> str | None:
+    """``t2v`` / ``i2v`` / ``l2v`` / ``fl2v`` for a request's --anchor list, None for any other keyframe set and
+    whenever anchors and images disagree (anchors without an image, images without an anchor)."""
+
+    key = tuple(anchors or ())
+    if bool(key) != bool(images):
+        return None
+    return MODES.get(key)
+
+
+def measured_cells(name: str) -> tuple[FastCell, ...]:
+    """The cells of preset ``name`` that cite a 24 GB record; a cell without one never runs."""
+
+    return tuple(cell for cell in PRESET_CELLS.get(name, ()) if cell.measured)
+
+
+def find_cell(name: str, mode: str | None, canvas: tuple[int | None, int | None], frames: int) -> FastCell | None:
+    """The measured cell of preset ``name`` that covers the request, or None."""
+
+    return next((cell for cell in measured_cells(name) if cell.covers(mode, canvas, frames)), None)
+
+
+def cell_problem(
+    name: str, mode: str | None, anchors, canvas: tuple[int | None, int | None], frames: int
+) -> tuple[str, str] | None:
+    """The first axis (``mode``, ``canvas``, ``frames``) on which no measured cell of preset ``name`` matches the
+    request, with the request's value on it; None when a measured cell covers the request."""
+
+    if find_cell(name, mode, canvas, frames) is not None:
+        return None
+    cells = measured_cells(name)
+    if mode not in {cell.mode for cell in cells}:
+        return "mode", mode or ",".join(anchors or ())  # anchors the CLI accepted (one per --image)
+    if tuple(canvas) not in {cell.canvas for cell in cells if cell.mode == mode}:
+        return "canvas", "x".join("?" if side is None else str(side) for side in canvas)
+    return "frames", str(frames)
+
 
 PRESET_HELP = (
     "fast-24gb: the published fast command (README fox example): text to video, 864x480, 5 s, the pDMD 2-NFE "
     "LoRA, W8A8 DiT store, seed 43. Model folders are read from --models-dir as laid out in docs/install.md. Your own "
     "flags replace the preset's, and so do model paths set in MINIMAX_H3_CHECKPOINT, MINIMAX_H3_TRANSFORMER, "
     "MINIMAX_H3_TEXT_ENCODER or MINIMAX_H3_TURBO_LORA (stderr and --print-argv show which); a flag beats the "
-    "variable. Other canvases, lengths, keyframes, references, voice driving and the block "
-    "cache are refused. It includes --w8a8-fc2-split-k 2; the Apple M6 91.5 s runs came before that flag (same mp4 "
+    "variable. Only measured combinations run (today text to video at 864x480 for 5 s); other canvases, lengths, "
+    "keyframes, references, voice driving and the block cache are refused, and so is --aspect (give --resolution). "
+    "It includes --w8a8-fc2-split-k 2; the Apple M6 91.5 s runs came before that flag (same mp4 "
     "and WAV): --w8a8-fc2-split-k 0 gives their flags, and they also passed --forward-profile-json FILE. It also "
     "passes the exact switches (--w8a8-fused-*, --video-vae-no-block-eval, --sdpa-serial-heads-min-rows 8000, "
-    "--audio-fast-activation, --stream-mux) and, on an M5 Ultra, --sdpa-serial-heads 0; the mp4 and WAV stay the "
-    "same. For the published flags without them add --sdpa-serial-heads-min-rows 0 and the --no- form of the other "
-    "six (and --sdpa-serial-heads 1 on an M5 Ultra)."
+    "--audio-fast-activation, --stream-mux) and more of them on some chips ("
+    + "; ".join(f"{chip}: {_joined(flags)}" for chip, flags in CHIP_FLAGS.items())
+    + "); the mp4 and WAV stay the same. For the published flags without them add --sdpa-serial-heads-min-rows 0 and "
+    "the --no- form of the other six ("
+    + "; ".join(f"{chip}: also {chip_off(chip)}" for chip in CHIP_FLAGS) + ")."
 )
 
 # Pinned sources, the same as the download commands in docs/install.md.
@@ -181,12 +298,25 @@ def host_chip() -> str | None:
     return out.stdout.strip() or None
 
 
-def preset_flags(name: str, models_dir: str, chip: str | None = None) -> list[tuple[str, str | None]]:
-    """The preset's (flag, value) pairs with model paths under ``models_dir``, plus ``chip``'s own flags."""
+def preset_flags(
+    name: str, models_dir: str, chip: str | None = None, cell: FastCell | None = None
+) -> list[tuple[str, str | None]]:
+    """The preset's (flag, value) pairs with model paths under ``models_dir``, plus ``chip``'s own flags. With a
+    ``cell``, its canvas and draft canvas replace the preset's and its own flags follow the preset's."""
 
     root = models_dir.rstrip("/") or "/"
-    flags = PRESETS[name] + CHIP_FLAGS.get(chip or "", ())
+    base = PRESETS[name]
+    if cell is not None:
+        sizes = {"--resolution": "{}x{}".format(*cell.canvas), "--draft-resolution": "{}x{}".format(*cell.draft)}
+        base = tuple((flag, sizes.get(flag, value)) for flag, value in base) + cell.flags
+    flags = base + CHIP_FLAGS.get(chip or "", ())
     return [(flag, None if value is None else value.replace("{models}", root)) for flag, value in flags]
+
+
+def preset_default(name: str, flag: str) -> str | None:
+    """The value preset ``name`` gives ``flag`` (``--resolution``, ``--duration``, ...)."""
+
+    return next((value for key, value in PRESETS[name] if key == flag), None)
 
 
 def frames_for(duration_seconds: float) -> int:
@@ -308,6 +438,13 @@ def check_assets(args, env: Mapping[str, str] | None = None) -> list[MissingAsse
             "--bits 4 --group-size 64 --num-layers 50",
             f"{clone_note}; it reads the checkpoint's BF16 text_encoder, so download the checkpoint first")),
     )
+    if getattr(args, "image", None):
+        # keyframes need the Qwen3-VL vision tower, which the 4-bit text encoder build leaves out
+        repo, rev = CHECKPOINT_REPO
+        vision = args.vision_encoder or str(checkpoint / "text_encoder")
+        roles += (("--vision-encoder", vision, lambda p: (
+            f'hf download {repo} --revision {rev} --include "FL2VA/text_encoder/*" --local-dir DIR',
+            "then pass DIR/FL2VA/text_encoder as --vision-encoder (default: the checkpoint's text_encoder)")),)
     for flag, value, make_fix in roles:
         if not value:
             continue

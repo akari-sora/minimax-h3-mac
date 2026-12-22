@@ -559,22 +559,21 @@ def test_image_cli_turns_the_fused_block_switches_off(monkeypatch, tmp_path):
     assert not vae_w8a8.one_pass_kernels_enabled() and vae_w8a8._DECODE_TILE is None
 
 
-def test_no_video_vae_prefix_still_means_no_block_eval():
-    """``--no-video-vae-no-block-eval`` is the only ``--no-video-vae-*`` option, so every prefix of it from
-    ``--no-video-`` on keeps resolving to it: the switches here have no ``--no-`` form. ``--no-v`` ... ``--no-video``
-    were errors before that option existed and stay errors (the CLI's hidden spellings)."""
+def test_a_no_video_vae_prefix_never_picks_a_switch():
+    """Several switches start with ``--no-video-vae-``: a prefix they share is an error, the start of one name still
+    works."""
     from minimax_h3_mlx import generate_cli
 
     ENV = {generate_cli.CHECKPOINT_ENV_VAR: "models/MiniMax-H3/FL2VA"}
-    options = [o for a in generate_cli.build_parser()._actions for o in a.option_strings]
-    full = "--no-video-vae-no-block-eval"
-    refused = [full[:end] for end in range(len("--no-v"), len("--no-video") + 1)]
-    assert [o for o in options if o.startswith("--no-v")] == refused + [full]
-    for end in range(len("--no-v"), len(full) + 1):
-        argv = ["x", "--video-vae-no-block-eval", full[:end]]
-        if full[:end] in refused:
-            with pytest.raises(SystemExit):
-                generate_cli.parse_args(argv, env=ENV)
-            continue
-        args = generate_cli.parse_args(argv, env=ENV)
-        assert args.video_vae_no_block_eval is False, full[:end]
+    for token in ("--no-v", "--no-video", "--no-video-", "--no-video-vae"):
+        with pytest.raises(SystemExit):
+            generate_cli.parse_args(["x", token], env=ENV)
+    args = generate_cli.parse_args(["x", "--video-vae-no-block-eval", "--video-vae-gpu-post", "--no-video-vae-no"], env=ENV)
+    assert args.video_vae_no_block_eval is False and args.video_vae_gpu_post is True
+
+
+def test_gemm_tile_off_is_the_default():
+    from minimax_h3_mlx import generate_cli
+
+    ENV = {generate_cli.CHECKPOINT_ENV_VAR: "models/MiniMax-H3/FL2VA"}
+    assert generate_cli.parse_args(["x", "--video-vae-gemm-tile", "off"], env=ENV).video_vae_gemm_tile is None

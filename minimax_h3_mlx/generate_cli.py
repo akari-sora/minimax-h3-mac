@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import shlex
 import sys
@@ -225,8 +226,11 @@ def build_parser() -> argparse.ArgumentParser:
         type=_parse_resolution,
         default=None,
         metavar="WIDTHxHEIGHT",
-        help="draft-then-refine (off by default; text-only runs): denoise the first forwards on this smaller "
-        "canvas, upsample the clean estimate in latent space, re-noise it and finish on the full canvas",
+        help="draft-then-refine (off by default; text and --image keyframe runs): denoise the first forwards on "
+        "this smaller canvas, upsample the clean estimate in latent space, re-noise it and finish on the full canvas. "
+        "Keyframes are encoded on both canvases (stretched onto the draft, like the upsample). "
+        "With keyframes, the draft costs some of the match to the given pictures (one test scene, PSNR: 0.1 dB with "
+        "the 2-step LoRA, 1.2 to 2.3 dB with the 4-step one)",
     )
     parser.add_argument(
         "--draft-steps",
@@ -371,9 +375,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     # --no-a ... --no-audio and --no-v ... --no-video were unrecognized before the --no- forms below; argparse
     # would now read them as abbreviations of those switches, so they stay errors that name the full flag.
-    for short, full in (("--no-audio", "--no-audio-fast-activation"), ("--no-video", "--no-video-vae-no-block-eval")):
-        parser.add_argument(*(short[:end] for end in range(len("--no-a"), len(short) + 1)), action=_NotAnOption,
-                            full=full)
+    for short in ("--no-audio", "--no-video"):
+        parser.add_argument(*(short[:end] for end in range(len("--no-a"), len(short) + 1)), action=_NotAnOption)
     # --no-s ... --no-stream- were unique abbreviations of --no-stream-blocks until --no-stream-mux existed.
     parser.add_argument(
         *("--no-stream-blocks"[:end] for end in range(len("--no-s"), len("--no-stream-b"))),
@@ -576,16 +579,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--video-vae-gemm-tile", default=None, metavar="SPEC",
-        help="int8 GEMM tile for the fused W8A8 video decoder only: default | TM/TN/NSG/SWZ | qkv:T,out:T,w1:T,w2:T "
-        "(overrides --w8a8-tile there; same output bits; default off)",
+        help="int8 GEMM tile for the fused W8A8 video decoder only: off | default | TM/TN/NSG/SWZ | "
+        "qkv:T,out:T,w1:T,w2:T (overrides --w8a8-tile there; same output bits; default off)",
     )
     parser.add_argument(
-        "--video-vae-one-pass-kernels", action="store_true",
+        "--video-vae-one-pass-kernels", action=argparse.BooleanOptionalAction, default=False,
         help="fused W8A8 video decoder only: rotate-and-quantize each row in one read and move Q/K rows 16 bytes at a "
         "time (same output bits; default off)",
     )
     parser.add_argument(
-        "--video-vae-gpu-post", action="store_true",
+        "--video-vae-gpu-post", action=argparse.BooleanOptionalAction, default=False,
         help="convert the decoded frames to uint8 on the GPU: the same float32 operations, byte-identical frames, a "
         "quarter of the bytes copied back (default off)",
     )
@@ -795,13 +798,15 @@ _META_DESTS = frozenset({"preset", "models_dir", "print_argv", "print_argv_json"
 class _NotAnOption(argparse.Action):
     """A hidden spelling that stays an error instead of becoming an abbreviation of a newer flag."""
 
-    def __init__(self, option_strings, dest, full, **kwargs):
+    def __init__(self, option_strings, dest, **kwargs):
         super().__init__(option_strings, argparse.SUPPRESS, nargs=0, default=argparse.SUPPRESS, help=argparse.SUPPRESS)
-        self.full = full
 
     def __call__(self, parser, namespace, values, option_string=None):
-        parser.error(f"unrecognized arguments: {option_string} (the only option that starts like this is {self.full}; "
-                     "type it in full)")
+        full = [option for action in parser._actions if not isinstance(action, _NotAnOption)
+                for option in action.option_strings if option.startswith(option_string)]
+        hint = (f"the only option that starts like this is {full[0]}; type it in full" if len(full) == 1
+                else f"options that start like this: {', '.join(full)}; type one in full")
+        parser.error(f"unrecognized arguments: {option_string} ({hint})")
 
 
 @dataclass
@@ -815,10 +820,30 @@ class ResolvedCommand:
     chip: str | None = None  # with --preset: the chip the per-chip flags were picked for
     chip_flags: list[tuple[str, str | None]] = field(default_factory=list)  # (flag, value or None) per chip flag
     from_env: dict[str, str] = field(default_factory=dict)  # flag -> environment variable it came from
+    cell: cli_presets.FastCell | None = None  # with --preset: the measured cell the request falls in
+    explicit: frozenset[str] = frozenset()  # with --preset: the destinations your own command line set
 
     @property
     def command(self) -> str:
         return shlex.join(["minimax-h3-generate", *self.argv])
+
+    @property
+    def cell_evidence(self) -> list[str] | None:
+        """The cell's 24 GB records, or None once your command line sets anything beyond the prompt, the output,
+        --models-dir, the canvas and length the cell was picked by, the keyframes and the print flags, or the
+        environment supplies a model path: the records measured the preset's own command."""
+
+        if self.cell is None or self.from_env or self.explicit - _CELL_EVIDENCE_DESTS:
+            return None
+        return list(self.cell.evidence)
+
+
+# What a caller may set and still run the command a cell's records measured (allowlist; every other flag drops them).
+_CELL_EVIDENCE_DESTS = frozenset({
+    "prompt", "output", "preset", "models_dir", "print_argv", "print_argv_json",
+    "resolution", "width", "height", "duration",  # the cell's canvas and length, checked to be covered
+    "image", "anchor",  # the cell's keyframes, checked to match its mode
+})
 
 
 def _explicit_dests(parser: argparse.ArgumentParser, tokens: list[str]) -> set[str]:
@@ -902,15 +927,22 @@ def resolve_args(
     models_dir = os.path.expanduser(args.models_dir) if args.models_dir else cli_presets.DEFAULT_MODELS_DIR
     dest_of = {option: action.dest for action in parser._actions for option in action.option_strings}
     canvas_given = bool({"resolution", "width", "height"} & explicit)
+    cell = _preset_cell(parser, args, name, explicit, canvas_given)
     chip = cli_presets.host_chip()
-    resolved = ResolvedCommand(argv=[], preset=name, models_dir=models_dir, chip=chip)
+    resolved = ResolvedCommand(argv=[], preset=name, models_dir=models_dir, chip=chip, cell=cell,
+                               explicit=frozenset(explicit))
     per_chip = {flag for flag, _ in cli_presets.CHIP_FLAGS.get(chip or "", ())}
-    # --w8a8-fused-swiglu-quant needs the fused residual: your --no-w8a8-fused-residual drops the preset's too
-    residual_off = "w8a8_fused_residual" in explicit and not args.w8a8_fused_residual
-    for flag, value in cli_presets.preset_flags(name, models_dir, chip):
+    # a preset flag goes too when your own flags take away what it needs: the SwiGLU quantization needs the fused
+    # residual, and some video decoder switches were only shown to give the same bytes with the preset's decoder settings
+    unmet = set()
+    if "w8a8_fused_residual" in explicit and not args.w8a8_fused_residual:
+        unmet.add("w8a8_fused_swiglu_quant")
+    if any(dest_of[flag] in explicit and str(getattr(args, dest_of[flag])) != cli_presets.preset_default(name, flag)
+           for flag in cli_presets.DECODER_CHECKED_WITH):
+        unmet |= {dest_of[flag] for flag in cli_presets.DECODER_SWITCHES}
+    for flag, value in cli_presets.preset_flags(name, models_dir, chip, cell):
         dest = dest_of[flag]
-        if (dest in explicit or (dest == "resolution" and canvas_given)
-                or (dest == "w8a8_fused_swiglu_quant" and residual_off)):
+        if dest in explicit or dest in unmet or (dest == "resolution" and canvas_given):
             resolved.replaced.append(flag)
             continue
         if flag in per_chip:
@@ -932,31 +964,59 @@ def resolve_args(
     return args, resolved
 
 
+def _canvas_of(args: argparse.Namespace) -> tuple[int | None, int | None]:
+    return tuple(args.resolution) if args.resolution is not None else (args.width, args.height)
+
+
+def _refuse_cell(
+    parser: argparse.ArgumentParser, args: argparse.Namespace, name: str, mode: str | None,
+    canvas: tuple[int | None, int | None], frames: int,
+) -> None:
+    """parser.error naming the first axis no measured cell of preset ``name`` covers."""
+
+    problem = cli_presets.cell_problem(name, mode, args.anchor, canvas, frames)
+    if problem is not None:
+        axis, value = problem
+        parser.error(f"{name} has no 24 GB measurement for {axis}={value}; take the command from --preset {name} "
+                     "--print-argv without your size, length or images, then edit it")
+
+
+def _preset_cell(
+    parser: argparse.ArgumentParser, args: argparse.Namespace, name: str, explicit: set[str], canvas_given: bool
+) -> cli_presets.FastCell:
+    """The measured cell for the caller's own canvas, length and keyframes (the preset's where none is given);
+    refuses any other combination before the preset expands. A bad value gets the CLI's own error first."""
+
+    _check_duration_and_aspect(parser, args)
+    if "aspect" in explicit:
+        parser.error(f"--preset {name} takes its canvas from --resolution; drop --aspect and give --resolution WxH")
+    _check_keyframes(parser, args)
+    if canvas_given:
+        canvas = _canvas_of(args)
+    else:
+        width, height = cli_presets.preset_default(name, "--resolution").split("x")
+        canvas = (int(width), int(height))
+    duration = args.duration if "duration" in explicit else float(cli_presets.preset_default(name, "--duration"))
+    frames = cli_presets.frames_for(duration)
+    mode = cli_presets.mode_for(args.anchor, bool(args.image))
+    _refuse_cell(parser, args, name, mode, canvas, frames)
+    return cli_presets.find_cell(name, mode, canvas, frames)
+
+
 def _check_preset_scope(parser: argparse.ArgumentParser, args: argparse.Namespace, name: str) -> None:
     """Refuse settings the preset was not measured with, saying how to get them instead."""
 
     without = f"or run without --preset: take the full command from `--preset {name} --print-argv` and edit it"
-    width, height = args.resolution if args.resolution is not None else (args.width, args.height)
-    if (width, height) != cli_presets.FAST_24GB_CANVAS:
-        parser.error(
-            f"--preset {name} is measured at 864x480 only (got {width}x{height}); drop --resolution/--width/--height, "
-            f"{without} (change --draft-resolution with the canvas)"
-        )
-    frames = cli_presets.frames_for(args.duration) if args.duration > 0 else 0
-    if frames != cli_presets.FAST_24GB_FRAMES:
-        parser.error(
-            f"--preset {name} is measured for 5 s clips (124 frames); --duration {args.duration:g} gives {frames} "
-            f"frames. Drop --duration, {without}"
-        )
+    mode = cli_presets.mode_for(args.anchor, bool(args.image))
+    _refuse_cell(parser, args, name, mode, _canvas_of(args), cli_presets.frames_for(args.duration))
     given = [flag for flag, on in (
-        ("--image", args.image), ("--ref-image", args.ref_image), ("--ref-video", args.ref_video),
+        ("--ref-image", args.ref_image), ("--ref-video", args.ref_video),
         ("--ref-audio", args.ref_audio), ("--context-video", args.context_video),
     ) if on]
     if given:
         parser.error(
-            f"--preset {name} is text to video only ({', '.join(given)} given); its draft canvas does not take "
-            f"keyframes, references or a context clip. Drop {', '.join(given)}, {without} and remove "
-            "--draft-resolution, --draft-upsample and --audio-extra-*"
+            f"--preset {name} takes no references or context clip ({', '.join(given)} given). "
+            f"Drop {', '.join(given)}, {without} and remove --draft-resolution, --draft-upsample and --audio-extra-*"
         )
     if args.drive_audio or args.audio_only:
         flag = "--drive-audio" if args.drive_audio else "--audio-only"
@@ -972,6 +1032,24 @@ def parse_args(argv: Sequence[str] | None = None, *, env: Mapping[str, str] | No
     return resolve_args(argv, env=env)[0]
 
 
+def _check_duration_and_aspect(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    if not args.duration > 0:  # NaN too
+        parser.error("--duration must be positive")
+    if not math.isfinite(args.duration * 24):  # inf, or so long that its frame count overflows
+        parser.error("--duration is too large")
+    if args.aspect[0] <= 0 or args.aspect[1] <= 0:
+        parser.error("--aspect values must be positive")
+
+
+def _check_keyframes(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """One --anchor per --image, and no --anchor without one."""
+
+    if args.anchor and not args.image:
+        parser.error("--anchor needs --image")
+    if args.image and len(args.anchor or ()) != len(args.image):
+        parser.error(f"--anchor must be given once per --image ({len(args.image)} images, {len(args.anchor or ())} anchors)")
+
+
 def _validate(parser: argparse.ArgumentParser, args: argparse.Namespace, env: Mapping[str, str]) -> None:
     """Fill environment and --profile defaults and check the combination (the CLI's checks before --preset)."""
 
@@ -981,6 +1059,8 @@ def _validate(parser: argparse.ArgumentParser, args: argparse.Namespace, env: Ma
         parser.error("--video-vae-stage-profile profiles the float decoder path; it cannot be combined with --video-vae-w8a8")
     if args.video_vae_batch_tiles < 1:
         parser.error("--video-vae-batch-tiles must be >= 1")
+    if args.video_vae_gemm_tile == "off":
+        args.video_vae_gemm_tile = None
     if args.video_vae_gemm_tile:
         from minimax_h3_mlx.vae_w8a8 import parse_gemm_tile
 
@@ -1025,10 +1105,7 @@ def _validate(parser: argparse.ArgumentParser, args: argparse.Namespace, env: Ma
         generation_schedule_contract(int(args.steps))
     except ValueError as exc:
         parser.error(str(exc))
-    if args.duration <= 0:
-        parser.error("--duration must be positive")
-    if args.aspect[0] <= 0 or args.aspect[1] <= 0:
-        parser.error("--aspect values must be positive")
+    _check_duration_and_aspect(parser, args)
     if args.resolution is not None:
         if args.width is not None or args.height is not None:
             parser.error("--resolution cannot be combined with --width or --height; use one canvas override surface")
@@ -1059,8 +1136,8 @@ def _validate(parser: argparse.ArgumentParser, args: argparse.Namespace, env: Ma
         if args.audio_extra_steps:
             parser.error("--audio-extra-steps needs --draft-resolution")
     else:
-        if args.image or args.ref_image or args.ref_video or args.ref_audio or args.context_video:
-            parser.error("--draft-resolution supports text-only runs (no --image / --ref-* / --context-video)")
+        if args.ref_image or args.ref_video or args.ref_audio or args.context_video:
+            parser.error("--draft-resolution supports text and --image keyframe runs (no --ref-* / --context-video)")
         if args.block_cache:
             parser.error("--draft-resolution cannot be combined with the residual block cache; add --no-block-cache")
         if args.draft_steps is not None and args.draft_steps < 1:
@@ -1069,8 +1146,7 @@ def _validate(parser: argparse.ArgumentParser, args: argparse.Namespace, env: Ma
             parser.error("--refine-sigma must be in (0, 1)")
         if args.refine_steps is not None and args.refine_steps < 1:
             parser.error("--refine-steps must be at least 1")
-    if args.image and len(args.anchor or ()) != len(args.image):
-        parser.error(f"--anchor must be given once per --image ({len(args.image)} images, {len(args.anchor or ())} anchors)")
+    _check_keyframes(parser, args)
     for name in ("width", "height"):
         value = getattr(args, name)
         if value is not None:
@@ -1119,6 +1195,8 @@ def report_resolved(
         "seed": args.seed,
         "canvas": f"{args.width}x{args.height}" if args.width and args.height else None,
         "frames": cli_presets.frames_for(args.duration),
+        "mode": cli_presets.mode_for(args.anchor, bool(args.image)),
+        "cell_evidence": resolved.cell_evidence,
         "steps": args.steps,
         "replaced": resolved.replaced,
         "from_env": resolved.from_env,

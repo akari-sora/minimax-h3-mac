@@ -65,6 +65,7 @@ class Spy:
         tags_np = np.array(tags)
         self.calls.append({
             "seq": int(positions.shape[0]), "table": int(table.shape[0]),
+            "row_t": row_t, "video_indices": np.array(rest[0]) if rest else None,
             "video": np.array(video[0].astype(mx.float32)),
             "audio": np.array(audio[0].astype(mx.float32)),
             "video_t": sorted({round(float(v), 6) for v in row_t[tags_np == 0]}),
@@ -189,6 +190,7 @@ def test_switches_off_matches_an_explicit_normal_run_and_validation():
         dict(draft_height=48, draft_width=64),
         dict(**DRAFT, draft_upsample="area"),
         dict(**DRAFT, refine_audio="drop"),
+        dict(**DRAFT, references=[{"kind": "audio", "waveform": np.zeros((2, 800), np.float32), "sample_rate": 32000}]),
     ]
     for kwargs in bad:
         try:
@@ -320,6 +322,201 @@ def test_turbo_lora_file_and_native_dir_apply_on_both_canvases():
             assert not np.allclose(got.video, plain, atol=1e-3), name
 
 
+# --- keyframes (I2V / FL2V) on both canvases -------------------------------------------------------------------
+
+VISION = 3  # vision rows per keyframe that the fake text encoder adds (tagged video, as Qwen3-VL's are)
+FULL_COND, DRAFT_COND = 6, 2  # keyframe rows per keyframe: one latent frame of each canvas
+
+
+class FakeVisionText(FakeText):
+    def encode(self, prompt, images=None, references=None):
+        embeds, tags = super().encode(prompt)
+        if not images:
+            return embeds, tags
+        n = VISION * len(images)
+        vision = mx.array(np.random.default_rng(8).standard_normal((1, n, 32)).astype(np.float32)).astype(mx.bfloat16)
+        return mx.concatenate([embeds, vision], axis=1), np.concatenate([tags, np.zeros(n, dtype=np.int64)])
+
+
+def keyframe_build(zero_velocity=False):
+    """The tiny pipeline with vision rows in the text and a VAE stand-in that records what it encodes."""
+
+    pipe, spy = build(zero_velocity)
+    pipe.text_encoder = FakeVisionText()
+    encoded = []
+
+    def encode(images, height, width):
+        encoded.append((height, width, [image.size for image in images]))
+        per_frame = (height // 32) * (width // 32)
+        ramp = np.arange(per_frame * 16, dtype=np.float32).reshape(per_frame, 16) * 0.01
+        rows = np.concatenate([
+            ramp + np.asarray(image, dtype=np.float32).mean() / 255.0 + index for index, image in enumerate(images)
+        ])
+        encode.log.append((list(images), rows))  # the pictures handed to the VAE and the rows it returned
+        return mx.array(rows)
+
+    encode.log = []
+    pipe._encode_keyframes = encode
+    return pipe, spy, encoded
+
+
+def keyframes():
+    from PIL import Image
+
+    return [Image.new("RGB", (120, 90), (200, 40, 40)), Image.new("RGB", (90, 120), (40, 40, 200))]
+
+
+def gradient(width, height):
+    """A keyframe whose pixels all differ, so a stretch and a cover-crop of it give different pictures."""
+    from PIL import Image
+
+    x = np.broadcast_to(np.linspace(0, 255, width, dtype=np.float32)[None, :], (height, width))
+    y = np.broadcast_to(np.linspace(0, 255, height, dtype=np.float32)[:, None], (height, width))
+    return Image.fromarray(np.stack([x, y, (x + y) / 2], axis=-1).astype(np.uint8))
+
+
+def bf16(rows) -> np.ndarray:
+    """``rows`` as the DiT receives them (bfloat16), back in float32 for comparison."""
+
+    return np.array(mx.array(rows).astype(mx.bfloat16).astype(mx.float32))
+
+
+def test_keyframes_ride_on_both_canvases_held_and_never_stepped():
+    pipe, spy, encoded = keyframe_build()
+    result = pipe("p", **TURBO, **DRAFT, draft_steps=2, images=keyframes(), keyframe_anchors=("first", "last"))
+    # the full canvas takes the first keyframe stretched and the last cover-cropped; the draft canvas takes both
+    # stretched from the full canvas's, as its clean estimate is stretched back
+    assert encoded == [(64, 96, [(96, 64), (96, 64)]), (32, 64, [(64, 32), (64, 32)])]
+    vision, full_cond, draft_cond = 2 * VISION, 2 * FULL_COND, 2 * DRAFT_COND
+    assert [c["seq"] for c in spy.calls] == [DRAFT_ROWS + vision + draft_cond] * 2 + [FULL_ROWS + vision + full_cond] * 2
+    for call, t in zip(spy.calls, VIDEO_T):  # keyframe rows at 0.999, generated (and vision) rows at the step's t
+        assert call["video_t"] == sorted({round(t, 6), 0.999}), call["video_t"]
+    draft_in = [c["video"][:draft_cond] for c in spy.calls[:2]]
+    full_in = [c["video"][:full_cond] for c in spy.calls[2:]]
+    assert np.array_equal(draft_in[0], draft_in[1]) and np.array_equal(full_in[0], full_in[1])  # held
+    assert not np.array_equal(spy.calls[0]["video"][draft_cond:], spy.calls[1]["video"][draft_cond:])  # stepped
+    # the full canvas's keyframe rows are a normal keyframe run's, the seed's first draw
+    normal, normal_spy, _ = keyframe_build()
+    expected = normal("p", **TURBO, images=keyframes(), keyframe_anchors=("first", "last"))
+    assert np.array_equal(normal_spy.calls[0]["video"][:full_cond], full_in[0])
+    assert result.video.shape == expected.video.shape == (7, 2, 3, 16) and result.audio.shape == (74, 8)
+    assert not np.allclose(result.video, expected.video, atol=1e-3)
+
+
+def test_draft_keyframes_are_the_full_canvas_keyframes_stretched():
+    from PIL import Image
+
+    from minimax_h3_mlx.packing import prepare_keyframe_image
+
+    pipe, _, _ = keyframe_build()
+    pipe("p", **TURBO, **DRAFT, draft_steps=2, images=[gradient(120, 90), gradient(90, 120)],
+         keyframe_anchors=("first", "last"))
+    (full, _), (draft, _) = pipe._encode_keyframes.log
+    for index, (big, small) in enumerate(zip(full, draft)):
+        assert big.size == (96, 64) and small.size == (64, 32), index
+        stretched = np.asarray(big.resize((64, 32), Image.Resampling.LANCZOS))
+        assert np.array_equal(np.asarray(small), stretched), index
+        # the full canvas is 3:2 and the draft 2:1, so a cover-crop would give another picture
+        assert not np.array_equal(stretched, np.asarray(prepare_keyframe_image(big, 32, 64, stretch=False))), index
+
+
+def test_draft_keyframes_sit_at_0999_and_take_the_draw_after_the_draft_video_noise():
+    from minimax_h3_mlx.scheduler import MiniMaxH3Scheduler
+
+    pipe, spy, _ = keyframe_build()
+    pipe("p", **TURBO, **DRAFT, draft_steps=2, images=keyframes(), keyframe_anchors=("first", "last"))
+    (_, full_rows), (_, draft_rows) = pipe._encode_keyframes.log
+    full_cond, draft_cond = 2 * FULL_COND, 2 * DRAFT_COND
+    for call, n_cond, t in zip(spy.calls, [draft_cond] * 2 + [full_cond] * 2, VIDEO_T):
+        rows = call["video_indices"]  # packed position of each video row, keyframe rows first
+        assert np.all(call["row_t"][rows[:n_cond]] == np.float32(0.999)), call["seq"]
+        assert np.allclose(call["row_t"][rows[n_cond:]], t, atol=1e-6), call["seq"]
+    # the request's draws, in order: full-canvas keyframe noise, video, audio, draft video, draft keyframe noise
+    mx.random.seed(TURBO["seed"])
+    full_noise = mx.random.normal(full_rows.shape)
+    for shape in ((1, 4, 7, 4, 6), (74, 8), (1, 4, 7, 2, 4)):
+        mx.random.normal(shape)
+    draft_noise = mx.random.normal(draft_rows.shape)
+    scale_noise = MiniMaxH3Scheduler(shift=6.0).scale_noise
+    want = bf16(scale_noise(mx.array(draft_rows), 0.999, draft_noise))
+    assert np.array_equal(spy.calls[0]["video"][:draft_cond], want)
+    assert not np.array_equal(want, bf16(draft_rows))  # the 0.999 noise survives the bfloat16 cast
+    assert np.array_equal(spy.calls[2]["video"][:full_cond], bf16(scale_noise(mx.array(full_rows), 0.999, full_noise)))
+
+
+def test_low_memory_keyframes_load_the_vae_encoder_alone_and_match_the_resident_run():
+    import contextlib
+    from unittest import mock
+
+    import minimax_h3_mlx.load as load
+    import minimax_h3_mlx.pipeline as pipeline_module
+    import minimax_h3_mlx.streaming as streaming
+    import minimax_h3_mlx.text_encoder as text_encoder
+
+    request = dict(**TURBO, **DRAFT, draft_steps=2, images=keyframes(), keyframe_anchors=("first", "last"))
+    resident, resident_spy, _ = keyframe_build()
+    expected = resident("p", **request)
+    pipe, spy, encoded = keyframe_build()
+    pipe._low_memory, pipe._checkpoint_root, pipe.text_encoder = True, Path("/nonexistent-checkpoint"), None
+    vae_loads = []
+    with contextlib.ExitStack() as stack:
+        for module, name, stand_in in (
+            (load, "load_video_vae", lambda path, **kw: vae_loads.append(kw) or object()),
+            (load, "load_audio_vae", lambda *a, **kw: object()),
+            (pipeline_module, "_load_decode_video_vae", lambda *a, **kw: object()),
+            (text_encoder, "MiniMaxH3TextEncoder", lambda *a, **kw: FakeVisionText()),
+            (streaming, "load_streaming_dit", lambda *a, **kw: (spy, None)),
+        ):
+            stack.enter_context(mock.patch.object(module, name, stand_in))
+        got = pipe("p", **request)
+    assert vae_loads == [{"encoder_only": True}]  # one load, the encoder alone, for both canvases' keyframes
+    assert [size for _, _, size in encoded] == [[(96, 64)] * 2, [(64, 32)] * 2]
+    assert [c["seq"] for c in spy.calls] == [c["seq"] for c in resident_spy.calls]
+    for ours, theirs in zip(spy.calls, resident_spy.calls):
+        assert np.array_equal(ours["video"], theirs["video"]) and np.array_equal(ours["audio"], theirs["audio"])
+    assert np.array_equal(got.video, expected.video) and np.array_equal(got.audio, expected.audio)
+
+
+def test_keyframe_anchors_and_images_must_pair_up():
+    for images, anchors in ((keyframes()[:1], ()), (None, ("first",)), (keyframes(), ("first",))):
+        pipe, spy, _ = keyframe_build()
+        try:
+            pipe("p", **TURBO, images=images, keyframe_anchors=anchors)
+        except ValueError as exc:
+            assert "one keyframe anchor per image" in str(exc), exc
+            assert not spy.calls
+            continue
+        raise AssertionError(f"expected a ValueError for {len(images or ())} images, anchors {anchors}")
+
+
+def test_keyframe_refine_renoises_only_the_generated_rows_with_a_normal_keyframe_runs_noise():
+    pipe, spy, _ = keyframe_build(zero_velocity=True)
+    pipe("p", **TURBO, **DRAFT, draft_steps=3, images=keyframes()[:1], keyframe_anchors=("first",))
+    normal, normal_spy, _ = keyframe_build(zero_velocity=True)
+    normal("p", **TURBO, images=keyframes()[:1], keyframe_anchors=("first",))
+    noise = normal_spy.calls[0]["video"][FULL_COND:]  # the generated rows of a normal keyframe run's first input
+    draft_x0 = mx.array(spy.calls[2]["video"][DRAFT_COND:])  # zero velocity: x0 is the draft noise
+    up = np.array(resize_video_rows(draft_x0, 7, 2, 4, 4, 6, 4, (1, 2, 2), "bilinear"))
+    sigma = 0.6666667
+    got = spy.calls[3]["video"]
+    assert np.abs(got[FULL_COND:] - ((1.0 - sigma) * up + sigma * noise)).max() < 0.03  # bf16 inputs
+    assert np.array_equal(got[:FULL_COND], normal_spy.calls[0]["video"][:FULL_COND])
+
+
+def test_keyframe_audio_extra_forwards_with_and_without_video():
+    for context, extra_seq in (("none", 9 + VISION + 74), ("draft", DRAFT_ROWS + VISION + DRAFT_COND)):
+        pipe, spy, _ = keyframe_build()
+        pipe("p", **TURBO, **DRAFT, draft_steps=1, audio_extra_steps=1, audio_extra_context=context,
+             images=keyframes()[:1], keyframe_anchors=("first",))
+        seqs = [c["seq"] for c in spy.calls]
+        assert seqs == [DRAFT_ROWS + VISION + DRAFT_COND, extra_seq] + [FULL_ROWS + VISION + FULL_COND] * 3, seqs
+        extra = spy.calls[1]
+        if context == "none":  # text (with its vision rows) + audio: no keyframe rows, no video rows
+            assert extra["video"].shape[0] == 0 and extra["video_t"] == [round(VIDEO_T[1], 6)]
+        else:
+            assert np.array_equal(extra["video"][:DRAFT_COND], spy.calls[0]["video"][:DRAFT_COND])
+
+
 def test_resize_matches_pil_and_keeps_invariants():
     from PIL import Image
 
@@ -344,9 +541,12 @@ def test_cli_flags_default_off_and_reach_the_pipeline_arguments():
     assert off.draft_resolution is None and off.draft_steps is None and off.refine_sigma is None
     on = parse_args(base + ["--draft-resolution", "608x352", "--draft-steps", "3", "--draft-upsample", "bilinear"], env={})
     assert on.draft_resolution == (608, 352) and on.draft_steps == 3 and on.draft_upsample == "bilinear"
+    keyframes = parse_args(base + ["--draft-resolution", "608x352", "--image", "x.png", "--anchor", "first"], env={})
+    assert keyframes.draft_resolution == (608, 352) and keyframes.image == ["x.png"]
     for extra in (["--draft-steps", "3"], ["--draft-resolution", "600x352"],
                   ["--draft-resolution", "608x352", "--block-cache"],
-                  ["--draft-resolution", "608x352", "--image", "x.png", "--anchor", "first"],
+                  ["--draft-resolution", "608x352", "--ref-image", "x.png"],
+                  ["--draft-resolution", "608x352", "--context-video", "x.mp4"],
                   ["--draft-resolution", "608x352", "--refine-sigma", "1.5"]):
         try:
             parse_args(base + extra, env={})

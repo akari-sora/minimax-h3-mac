@@ -17,9 +17,11 @@ attention，这样每个工程开关都能用 md5 对照不开它的输出。这
 **为什么 `--print-argv` 在一台 Mac 上有 `--sdpa-serial-heads 0`，另一台却没有？** `--preset fast-24gb` 只在测过、确实
 变快的芯片上加专属参数。M5 Ultra 上所有注意力头一次算完更快（22.18 -> 20.26 s，[数据](data/m5-ultra-exact-switches.json)）；
 24GB 的 Apple M6 上反而变慢（92.73 -> 98.18 s，[数据](data/m6-exact-switches.json)），所以保持每个头各算一次。
+M5 Ultra 还会加上视频解码器的 `--video-vae-gpu-post --video-vae-batch-tiles 4 --video-vae-one-pass-kernels`，
+分别省约 0.04 s（接近逐次波动）、0.33 s 和 0.07 s（[数据](data/m5-ultra-video-decoder.json)）。
 其他芯片只加通用参数；macOS 虚拟机报告的芯片名称可能和宿主机不同，这时也只加通用参数。想在自己的机器上试，加上
 `--sdpa-serial-heads 0` 并比较耗时，两种设置的 MP4 和 WAV 都相同。预设加的任何参数都能用你自己的参数关掉（开关用
-`--no-…`，另有 `--sdpa-serial-heads 1`、`--sdpa-serial-heads-min-rows 0`），`--print-argv` 会显示结果。
+`--no-…`，另有 `--sdpa-serial-heads 1`、`--sdpa-serial-heads-min-rows 0`、`--video-vae-batch-tiles 1`），`--print-argv` 会显示结果。
 `--no-w8a8-fused-residual` 会连同预设的 `--w8a8-fused-swiglu-quant` 一起去掉，因为后者需要融合残差。
 
 **这是怎么开发和验证的？** 用 AI 编程代理开发，就像上游主要由 Argus Agent 完成。检查方法是固定的：4.82x（24GB M6）来自同一会话的
