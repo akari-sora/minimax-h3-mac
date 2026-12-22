@@ -35,8 +35,27 @@ from the stock command.
   Two commands of another engine ran in the same rotation, and processes the session did not identify held about
   18 GB of memory in most runs. The ratio depends a little on the session: with the times of two earlier sessions that day (stock
   115.03 s in one, an earlier build of the fast path with the same switches 18.04 s in the other) it is 6.4×.
-- **Code:** stock and the v0.2.0 preset ran v0.2.0 (`8cc70bc7a1`); the v0.3.0 preset ran commit `251a029d94`, which the
-  v0.3.0 tag changes in one line, the version number.
+- **Code:** stock and the v0.2.0 preset ran v0.2.0 (`8cc70bc7a1`); the v0.3.0 preset ran engine code identical to
+  commit `251a029d94`, which the v0.3.0 tag changes in one line, the version number.
+
+<!-- gen:m5-ultra-session -->
+### More on the M5 Ultra session
+
+- **vpipe in the same rotation:** the two commands of another engine were [vpipe](https://github.com/tgo-app-dev/vpipe)'s D, median 29.21 s, and D8, 23.12 s (lossy per vpipe's docs). It uses other weights and another sampler, so its pictures differ. Method, memory and caveats: session S5 of the [vpipe comparison](compare-vpipe.md).
+- **Order after the warm-ups:** stock, v0.2.0 preset, v0.3.0 preset, vpipe D, vpipe D8, v0.3.0 preset, vpipe D8, vpipe D, v0.2.0 preset, stock, vpipe D8, v0.2.0 preset, vpipe D, stock, v0.3.0 preset.
+- **Caches:** each preset built its own caches on disk in its warm-up (video VAE parameters, AdaLN); the stock command uses none. Python 3.12.16.
+- **Source digests:** stock and the v0.2.0 preset, commit `8cc70bc7a1`: `260ce45be198d50455b9ab6040f7a27fc35ff0cdfc7971911a223c2893988e78`; the v0.3.0 preset, engine code identical to commit `251a029d94`: `8aae1e7d39777a5e47d8e75ad28ef70190352ba1b2742949474f426504f4ac0c`. A digest is a SHA-256 over every Python file in `scripts` and `minimax_h3_mlx`; `python scripts/make_compare_vpipe.py --digest COMMIT` computes it from a clone.
+- **Check:** a reviewer who did not run the session recomputed it from the raw records: verified with caveats. The caveats are with session S5 of the [vpipe comparison](compare-vpipe.md#speed).
+- **Data:** [our three commands](data/m5-ultra-release.json), with their flags, warm-ups and disk reads; [all five commands](data/vpipe-compare-release.json), with the full checksums.
+
+Every run of each of our commands wrote the same files, warm-ups included:
+
+| Command | MP4 SHA-256 | WAV SHA-256 |
+|---|---|---|
+| stock | `5bce8d5f5d0bf9da…` | `cf516accdf4af704…` |
+| v0.2.0 preset | `d18ea0d14f0af0f0…` | `ebb23a3c1f65fa74…` |
+| v0.3.0 preset | `d18ea0d14f0af0f0…` | `ebb23a3c1f65fa74…` |
+<!-- /gen:m5-ultra-session -->
 
 ## v0.2.0, profiler on
 

@@ -22,9 +22,9 @@ Generate video with stereo sound locally on Apple Silicon. [v0.3.0 release](http
 The fox clip is 864×480 with 5.17 s of stereo audio (seed 43). Each row gives the median of three interleaved
 runs per configuration on that Mac, 2026-12-22, after one warm-up each and with the profiler off; the M6 reads the weights from disk in every run. The two-step pDMD recipe uses INT8
 and W8A8 weights and is lossy relative to stock: even with the same seed, it produces a different clip. We have no comparable timings for
-M1–M4 chips or Macs with less than 24 GB. [Raw runs, commands and
-checksums](docs/fox-benchmark.md) · [where the speed comes from](docs/optimizations.md) · [quality
-checks](docs/quality.md)
+M1–M4 chips or Macs with less than 24 GB. [Raw runs, commands and checksums](docs/fox-benchmark.md) · [where the speed comes from](docs/optimizations.md) · [quality checks](docs/quality.md)
+
+**Same Mac as [vpipe](https://github.com/tgo-app-dev/vpipe):** <!-- gen:compare-vpipe -->on one Apple M5 Ultra (256 GB; this prompt, one session, median of 3 runs each), our v0.3.0 fast path (lossy) took 18.19 s; our adaptation of vpipe's pi-H3 graph took 29.21 s without its int8 switch (D) and 23.12 s with it (D8, the closer comparison on an M5; lossy per vpipe's docs). Weights and samplers differ, so the pictures do too: [method, memory and caveats](docs/compare-vpipe.md).<!-- /gen:compare-vpipe -->
 
 ## Before you start
 

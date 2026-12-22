@@ -1,0 +1,226 @@
+{
+ "schema_version": 2,
+ "about": "v0.3.0's fast path (N, 'new fast' in the order), the stock command (S), v0.2.0's fast path (P) and vpipe (D, D8) on one Mac in one session: S5 of docs/compare-vpipe.md. Runs only: medians, ranges and ratios are computed by scripts/make_compare_vpipe.py. commit: a public commit whose source digest is the one recorded for that arm.",
+ "release": "v0.3.0",
+ "checked_sha256": "6f0fec0c2baad00acf64e458bbbe10fa1f55aae762b4a2beecbdce0ac8ef6f04",
+ "machine": {
+  "chip": "Apple M5 Ultra",
+  "memory": "256 GB",
+  "macos": "27.2.1",
+  "python": "3.12.16",
+  "mlx": "0.32.0"
+ },
+ "workload": {
+  "prompt_file": "examples/int8-turbo-768x448/prompt.txt",
+  "seed": 43,
+  "width": 864,
+  "height": 480,
+  "frames": 124,
+  "fps": 24,
+  "requested_s": 5
+ },
+ "method": {
+  "warmups_per_arm": 1,
+  "timed_rounds_per_arm": 3,
+  "profiler": false,
+  "clock": "wall clock around one fresh process, model loading through MP4 mux; every weight file was in the page cache before each launch (checked), and no timed run read more than 1 GB from disk",
+  "order": "arms interleaved round by round"
+ },
+ "sources": {
+  "records": {
+   "what": "Per-run records of the session (internal file)",
+   "sha256": "73ccea7d5b110e857bbd54d64c1575d238b6a5cab70dc7e261addb3408ca800d"
+  },
+  "arms": {
+   "what": "Arm definitions of the session (internal file)",
+   "sha256": "adf3fa25a731981858b6b61f80d9a74a7f6c4ff81e24a67367ffa61510546d8d"
+  },
+  "verify": {
+   "what": "Non-author verification of the session (internal file)",
+   "verdict": "verified with caveats",
+   "sha256": "3822000bb0df463145729515b32ff91a2317e5c090c9b10e61122ad674c58d12"
+  }
+ },
+ "arms": {
+  "S": {
+   "name": "stock",
+   "commit": "8cc70bc7a1ea28582aafcb57629c0dc4369938f2",
+   "source_digest": "260ce45be198d50455b9ab6040f7a27fc35ff0cdfc7971911a223c2893988e78",
+   "command": "the stock flags of docs/data/m5-ultra-fox.json, arm S",
+   "steps": 5,
+   "video_evaluations": 4,
+   "draft": null,
+   "audio_only_steps": 0,
+   "mp4_sha256": "5bce8d5f5d0bf9da727831ce2b9014c561293cb4ff05ad89d9a05e6997b453f5",
+   "wav_sha256": "cf516accdf4af7040538b88754a570a774f845c38c82042abe0bcafab46dccf3"
+  },
+  "P": {
+   "name": "v0.2.0's fast path, lossy relative to stock",
+   "commit": "8cc70bc7a1ea28582aafcb57629c0dc4369938f2",
+   "source_digest": "260ce45be198d50455b9ab6040f7a27fc35ff0cdfc7971911a223c2893988e78",
+   "command": "--preset fast-24gb",
+   "steps": 3,
+   "video_evaluations": 2,
+   "draft": "448x256",
+   "audio_only_steps": 1,
+   "mp4_sha256": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+   "wav_sha256": "ebb23a3c1f65fa74569972e3284be3a5062542d63a51e03b318a75aeff93a152"
+  },
+  "N": {
+   "name": "v0.3.0's fast path, lossy relative to stock",
+   "commit": "251a029d941c6dfc441654f0efa769f7c54e12d5",
+   "source_digest": "8aae1e7d39777a5e47d8e75ad28ef70190352ba1b2742949474f426504f4ac0c",
+   "command": "--preset fast-24gb",
+   "steps": 3,
+   "video_evaluations": 2,
+   "draft": "448x256",
+   "audio_only_steps": 1,
+   "mp4_sha256": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+   "wav_sha256": "ebb23a3c1f65fa74569972e3284be3a5062542d63a51e03b318a75aeff93a152"
+  }
+ },
+ "session": {
+  "date": "2026-12-22",
+  "cache": "s4",
+  "vpipe_commit": "2d1b8b16fc60e6cbacbd3fa94fd3632373c4a9b1",
+  "order": [
+   "stock",
+   "v0.2.0 fast",
+   "new fast",
+   "vpipe D",
+   "vpipe D8",
+   "new fast",
+   "vpipe D8",
+   "vpipe D",
+   "v0.2.0 fast",
+   "stock",
+   "vpipe D8",
+   "v0.2.0 fast",
+   "vpipe D",
+   "stock",
+   "new fast"
+  ],
+  "arms": {
+   "S": {
+    "runs_s": {
+     "value": [
+      119.4402,
+      118.8114,
+      118.8608
+     ],
+     "unit": "s",
+     "source": "records",
+     "verify": "verify",
+     "status": "verified"
+    },
+    "peak_footprint_gb": {
+     "value": [
+      8.66,
+      8.59,
+      8.49
+     ],
+     "unit": "GB",
+     "source": "records",
+     "verify": "verify",
+     "status": "verified"
+    }
+   },
+   "P": {
+    "runs_s": {
+     "value": [
+      23.6184,
+      23.6342,
+      23.6599
+     ],
+     "unit": "s",
+     "source": "records",
+     "verify": "verify",
+     "status": "verified"
+    },
+    "peak_footprint_gb": {
+     "value": [
+      10.08,
+      10.09,
+      10.09
+     ],
+     "unit": "GB",
+     "source": "records",
+     "verify": "verify",
+     "status": "verified"
+    }
+   },
+   "N": {
+    "runs_s": {
+     "value": [
+      18.1852,
+      18.231,
+      18.1914
+     ],
+     "unit": "s",
+     "source": "records",
+     "verify": "verify",
+     "status": "verified"
+    },
+    "peak_footprint_gb": {
+     "value": [
+      9.32,
+      9.35,
+      9.32
+     ],
+     "unit": "GB",
+     "source": "records",
+     "verify": "verify",
+     "status": "verified"
+    }
+   },
+   "D": {
+    "runs_s": {
+     "value": [
+      29.2085,
+      30.3527,
+      29.1904
+     ],
+     "unit": "s",
+     "source": "records",
+     "verify": "verify",
+     "status": "verified"
+    },
+    "peak_footprint_gb": {
+     "value": [
+      27.57,
+      27.6,
+      27.6
+     ],
+     "unit": "GB",
+     "source": "records",
+     "verify": "verify",
+     "status": "verified"
+    }
+   },
+   "D8": {
+    "runs_s": {
+     "value": [
+      23.1235,
+      23.1241,
+      23.0695
+     ],
+     "unit": "s",
+     "source": "records",
+     "verify": "verify",
+     "status": "verified"
+    },
+    "peak_footprint_gb": {
+     "value": [
+      27.67,
+      27.76,
+      27.73
+     ],
+     "unit": "GB",
+     "source": "records",
+     "verify": "verify",
+     "status": "verified"
+    }
+   }
+  }
+ }
+}

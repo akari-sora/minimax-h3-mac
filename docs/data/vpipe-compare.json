@@ -1,0 +1,1524 @@
+{
+ "schema_version": 1,
+ "about": "Every number on docs/compare-vpipe*.md, in the README comparison lines and in docs/img/compare-vpipe-*.svg comes from this file, except session S5's. S5 times the current release and leads the pages; its runs are in vpipe-compare-release.json, and release_caveats here holds what its reviewer found beside those runs. release.earlier_sessions is the release of ours that S1 to S4 timed (arm P), and earlier_headline is the session that leads among those four. Each value is a measure object: value, unit, source (round file and section), verify (the non-author verification and item that recomputed it) and status. status 'verified': a reviewer who did not run the benchmark recomputed it from the raw run records. status 'pending': not yet; the value is null here and the pages and charts say 'pending'. The round files themselves are internal; their SHA-256 is listed under sources so a reviewer with access can match them.",
+ "ratio_direction": "ours / vpipe wall clock within one session: below 1 means our run finished sooner",
+ "release": {
+  "earlier_sessions": {
+   "version": "v0.2.0",
+   "commit": "8cc70bc"
+  }
+ },
+ "earlier_headline": "S4",
+ "vpipe": {
+  "repo": "https://github.com/tgo-app-dev/vpipe",
+  "commit": "2d1b8b16fc60e6cbacbd3fa94fd3632373c4a9b1",
+  "license": "Apache-2.0",
+  "shipped_graph": {
+   "file": "docs/pipelines/pi-h3-text-to-video.vpipeline",
+   "sha256": "1d034730344d85f8da1807fa56fde716b401b806e730716a0a34157d9a7823f0",
+   "width": 1344,
+   "height": 768,
+   "steps": 4,
+   "adapter": "Lakonik/pi-H3-4step-dwd",
+   "adapter_release": "1.0",
+   "sets_i8_gemm": false,
+   "guide": "docs/MINIMAX-H3.md",
+   "source": "vpipe's repository at the tested commit",
+   "verify": "verify-page: item 2",
+   "status": "verified"
+  },
+  "build": "CLI target, cmake Release (-O3); runtime-compile Metal kernels (no Metal Toolchain on the test Mac)"
+ },
+ "machine": {
+  "chip": "Apple M5 Ultra",
+  "memory": "256 GB",
+  "macos": "27.2.1",
+  "source": "results: chip, ram_bytes and macos, identical in every run"
+ },
+ "workload": {
+  "prompt_file": "examples/int8-turbo-768x448/prompt.txt",
+  "prompt_sha256_without_final_newline": "c3d2ee8082e25e2abcc5e679fbc658409a5d1bb3229ff1b513987e69f2f23b97",
+  "seed": 43,
+  "width": 864,
+  "height": 480,
+  "frames": 124,
+  "fps": 24,
+  "audio": "stereo",
+  "source": "results: argv and graphs of every run",
+  "verify": "verify-s1: items 4, 6, 7",
+  "status": "verified"
+ },
+ "method": {
+  "warmups_per_arm": 1,
+  "timed_rounds_per_arm": 3,
+  "clock": "wall clock of /usr/bin/time -l around one fresh process, from launch to exit, including model loading and MP4 mux; the MP4 must pass a media check (124 frames, 24 fps, stereo, A/V within one frame)",
+  "order": "arms interleaved round by round",
+  "source": "rules-s1, rules-s2, rules-s3",
+  "verify": "verify-s1: item 2; verify-s2: item 3; verify-s3: item 2",
+  "status": "verified"
+ },
+ "sources": {
+  "report": {
+   "what": "Round report: rules, builds, logs, every run (internal file)",
+   "sha256": "aadf40c879bb1460151dd650ded4650a381b60115de5ab5c49354c6d90f770b7"
+  },
+  "results": {
+   "what": "Round results: per-run records recomputed from the raw logs (internal file)",
+   "sha256": "f68b1970bc303a4a3000734dd7d829429955c6157088ff0ecff7426519c3e45f"
+  },
+  "rules-s1": {
+   "what": "Rules frozen before session S1 (internal file)",
+   "sha256": "21b0d5191d9b535133d64f4ced187c88850c189fedb2731532f3b0d4bcaa427a"
+  },
+  "rules-s2": {
+   "what": "Rules frozen before session S2 (internal file)",
+   "sha256": "8697dc2466f942bad0602587eab892333553d13e63f106e0cb0d89a3fc668777"
+  },
+  "rules-s3": {
+   "what": "Rules frozen before session S3 (internal file)",
+   "sha256": "e7d793838815c92e58e0b482220a55d6a991573dcff305cb0256597a9304fa90"
+  },
+  "rules-s4": {
+   "what": "Rules frozen before session S4 (internal file)",
+   "sha256": "c43a9a322573e55ee8b837d1b2284895faed55354d599c0f89f0d509ed71163f"
+  },
+  "verify-s1": {
+   "what": "Non-author verification of S1, verdict: verified with caveats (internal file)",
+   "sha256": "341715abf14dca9842543d07dcae5eafc1e87177285d4e434df8fd8250558ffd"
+  },
+  "verify-s2": {
+   "what": "Non-author verification of S2, verdict: verified with caveats (internal file)",
+   "sha256": "fd3eaaa1239b5bc2b46b159de194dbcd009e5644a39bbb0cdbe6ff38fceba1dc"
+  },
+  "verify-s3": {
+   "what": "Non-author verification of S3, verdict: verified with caveats (internal file)",
+   "sha256": "1d0e53d9a912d285c986040c019adc004e0a262bc833714734a3d25c10198eac"
+  },
+  "quality": {
+   "what": "Quality engineering screen, one prompt and seed, CPU only (internal file)",
+   "sha256": "bc64f2aba832c409182fa825d2dc08bb4d63d92d02c51aea950bdfd7b7118ff6"
+  },
+  "verify-s4": {
+   "what": "Non-author verification for S4: part A (the disk-read analysis) verified; part B (the S4 runs) verified with caveats (internal file)",
+   "sha256": "7e424d1073454ab6238473a5df4e973e5ccab9f2fa13009f582cbabfeb5f0c50"
+  },
+  "analysis-read58": {
+   "what": "Analysis of vpipe's disk reads from its source at the tested commit and the run records (internal file)",
+   "sha256": "ceee38e652a0d94e455d7dfca10e2733c946370c63ac013706866bf51f4f205b"
+  },
+  "verify-page": {
+   "what": "Non-author check of the audio peaks, vpipe's shipped graph, both sides' evaluations and our S1 disk reads, verdict: verified with caveats (internal file)",
+   "sha256": "424d4980e478924a8fc01ffb6e1b1d966e6248be1d3a3269af27f58aa5f14c3d"
+  },
+  "verify-pub": {
+   "what": "Non-author verification of peak memory, stage times, D8/D8S gates and output counts for S1-S3, verdict: verified (internal file)",
+   "sha256": "501136fc45432d16196e4c07f522a3f71c02e411cbadee00d37e97d8f85f45a6"
+  },
+  "verify-s5": {
+   "what": "Non-author verification of S5, verdict: verified with caveats (internal file)",
+   "sha256": "3822000bb0df463145729515b32ff91a2317e5c090c9b10e61122ad674c58d12"
+  }
+ },
+ "arms": {
+  "P": {
+   "side": "ours",
+   "release": "earlier_sessions",
+   "steps": 3,
+   "video_evaluations": 2,
+   "draft": "448x256",
+   "audio_only_steps": 1
+  },
+  "V": {
+   "side": "vpipe",
+   "steps": 2,
+   "video_evaluations": 2,
+   "graph": "V.plan.json",
+   "graph_sha256": "c0b5bb2dfb2f5049634ccdda5237ee7e53b1eff082123d9e2830563806370eb3",
+   "lossy_mode": false
+  },
+  "D": {
+   "side": "vpipe",
+   "steps": 2,
+   "video_evaluations": 2,
+   "graph": "D.plan.json",
+   "graph_sha256": "b5bcb9680976a9d75ba6063b9a19465a6136fb849f5a1626e3e38d29244705dd",
+   "lossy_mode": false
+  },
+  "D8": {
+   "side": "vpipe",
+   "steps": 2,
+   "video_evaluations": 2,
+   "graph": "D8.plan.json",
+   "graph_sha256": "26ad05504c28e8f63fee245a0af8eec572ac41d22a2d2c50bf469e152311ea5b",
+   "lossy_mode": true,
+   "adds": {
+    "i8_gemm": true,
+    "i8_gemm_tier": "token"
+   }
+  },
+  "D8L": {
+   "side": "vpipe",
+   "steps": 2,
+   "video_evaluations": 2,
+   "graph": "D8L.plan.json",
+   "graph_sha256": "95376bb29189c993c36706b864c98bccf53a3d21d2acb1d8dc8874843652eb2e",
+   "lossy_mode": true,
+   "adds": {
+    "i8_gemm": true,
+    "i8_gemm_tier": "token",
+    "sol_attn": true,
+    "sol_tau": 1.0
+   }
+  },
+  "D8S": {
+   "side": "vpipe",
+   "steps": 2,
+   "video_evaluations": 2,
+   "graph": "D8S.plan.json",
+   "graph_sha256": "f091bc620358249c244fd9e44848e96b0b3077ed8c46aba1cf0fe6852b062013",
+   "lossy_mode": true,
+   "adds": {
+    "i8_gemm": true,
+    "i8_gemm_tier": "token",
+    "sol_attn": true,
+    "sol_tau": 1.0,
+    "sage_attn": true,
+    "sage_pv8": true
+   }
+  }
+ },
+ "sessions": {
+  "S1": {
+   "date": "2026-12-22",
+   "cache": "s1",
+   "status": "verified",
+   "verify": "verify-s1",
+   "arms": {
+    "P": {
+     "runs_s": {
+      "value": [
+       23.5528,
+       23.5159,
+       23.8107
+      ],
+      "unit": "s",
+      "source": "results: S1",
+      "verify": "verify-s1: item 3",
+      "status": "verified"
+     },
+     "median_s": {
+      "value": 23.5528,
+      "unit": "s",
+      "source": "results: S1",
+      "verify": "verify-s1: item 3",
+      "status": "verified"
+     }
+    },
+    "V": {
+     "runs_s": {
+      "value": [
+       44.0296,
+       44.1439,
+       47.4334
+      ],
+      "unit": "s",
+      "source": "results: S1",
+      "verify": "verify-s1: item 3",
+      "status": "verified"
+     },
+     "median_s": {
+      "value": 44.1439,
+      "unit": "s",
+      "source": "results: S1",
+      "verify": "verify-s1: item 3",
+      "status": "verified"
+     }
+    },
+    "D": {
+     "runs_s": {
+      "value": [
+       31.0456,
+       29.6459,
+       29.6308
+      ],
+      "unit": "s",
+      "source": "results: S1",
+      "verify": "verify-s1: item 3",
+      "status": "verified"
+     },
+     "median_s": {
+      "value": 29.6459,
+      "unit": "s",
+      "source": "results: S1",
+      "verify": "verify-s1: item 3",
+      "status": "verified"
+     }
+    }
+   },
+   "ratio_ours_over": {
+    "V": {
+     "value": 0.5335,
+     "unit": "ours/vpipe",
+     "source": "results: S1",
+     "verify": "verify-s1: item 3",
+     "status": "verified"
+    },
+    "D": {
+     "value": 0.7945,
+     "unit": "ours/vpipe",
+     "source": "results: S1",
+     "verify": "verify-s1: item 3",
+     "status": "verified"
+    }
+   },
+   "also_timed": "one unreleased build of ours, interleaved with these arms; not shown, its numbers are not in this file"
+  },
+  "S2": {
+   "date": "2026-12-22",
+   "cache": "s2",
+   "status": "verified",
+   "verify": "verify-s2",
+   "arms": {
+    "P": {
+     "runs_s": {
+      "value": [
+       23.3156,
+       23.4931,
+       23.3323
+      ],
+      "unit": "s",
+      "source": "results: S2",
+      "verify": "verify-s2: item 4",
+      "status": "verified"
+     },
+     "median_s": {
+      "value": 23.3323,
+      "unit": "s",
+      "source": "results: S2",
+      "verify": "verify-s2: item 4",
+      "status": "verified"
+     }
+    },
+    "D8": {
+     "runs_s": {
+      "value": [
+       24.8613,
+       25.0074,
+       24.8915
+      ],
+      "unit": "s",
+      "source": "results: S2",
+      "verify": "verify-s2: item 4",
+      "status": "verified"
+     },
+     "median_s": {
+      "value": 24.8915,
+      "unit": "s",
+      "source": "results: S2",
+      "verify": "verify-s2: item 4",
+      "status": "verified"
+     }
+    },
+    "D8S": {
+     "runs_s": {
+      "value": [
+       18.4107,
+       18.3681,
+       18.4266
+      ],
+      "unit": "s",
+      "source": "results: S2",
+      "verify": "verify-s2: item 4",
+      "status": "verified"
+     },
+     "median_s": {
+      "value": 18.4107,
+      "unit": "s",
+      "source": "results: S2",
+      "verify": "verify-s2: item 4",
+      "status": "verified"
+     }
+    }
+   },
+   "ratio_ours_over": {
+    "D8": {
+     "value": 0.9374,
+     "unit": "ours/vpipe",
+     "source": "results: S2",
+     "verify": "verify-s2: item 4",
+     "status": "verified"
+    },
+    "D8S": {
+     "value": 1.2673,
+     "unit": "ours/vpipe",
+     "source": "results: S2",
+     "verify": "verify-s2: item 4",
+     "status": "verified"
+    }
+   }
+  },
+  "S3": {
+   "date": "2026-12-22",
+   "cache": "s3",
+   "status": "verified",
+   "verify": "verify-s3",
+   "arms": {
+    "P": {
+     "runs_s": {
+      "value": [
+       23.225,
+       23.3729,
+       23.4698
+      ],
+      "unit": "s",
+      "source": "results: S3",
+      "verify": "verify-s3: item 3",
+      "status": "verified"
+     },
+     "median_s": {
+      "value": 23.3729,
+      "unit": "s",
+      "source": "results: S3",
+      "verify": "verify-s3: item 3",
+      "status": "verified"
+     }
+    },
+    "D": {
+     "runs_s": {
+      "value": [
+       31.1864,
+       31.5007,
+       31.3458
+      ],
+      "unit": "s",
+      "source": "results: S3",
+      "verify": "verify-s3: item 3",
+      "status": "verified"
+     },
+     "median_s": {
+      "value": 31.3458,
+      "unit": "s",
+      "source": "results: S3",
+      "verify": "verify-s3: item 3",
+      "status": "verified"
+     }
+    },
+    "D8L": {
+     "runs_s": {
+      "value": [
+       18.9578,
+       19.0594,
+       18.9754
+      ],
+      "unit": "s",
+      "source": "results: S3",
+      "verify": "verify-s3: item 3",
+      "status": "verified"
+     },
+     "median_s": {
+      "value": 18.9754,
+      "unit": "s",
+      "source": "results: S3",
+      "verify": "verify-s3: item 3",
+      "status": "verified"
+     }
+    },
+    "D8S": {
+     "runs_s": {
+      "value": [
+       18.3623,
+       18.4468,
+       18.5216
+      ],
+      "unit": "s",
+      "source": "results: S3",
+      "verify": "verify-s3: item 3",
+      "status": "verified"
+     },
+     "median_s": {
+      "value": 18.4468,
+      "unit": "s",
+      "source": "results: S3",
+      "verify": "verify-s3: item 3",
+      "status": "verified"
+     }
+    }
+   },
+   "ratio_ours_over": {
+    "D": {
+     "value": 0.7456,
+     "unit": "ours/vpipe",
+     "source": "results: S3",
+     "verify": "verify-s3: item 3",
+     "status": "verified"
+    },
+    "D8L": {
+     "value": 1.2317,
+     "unit": "ours/vpipe",
+     "source": "results: S3",
+     "verify": "verify-s3: item 3",
+     "status": "verified"
+    },
+    "D8S": {
+     "value": 1.267,
+     "unit": "ours/vpipe",
+     "source": "results: S3",
+     "verify": "verify-s3: item 3",
+     "status": "verified"
+    }
+   }
+  },
+  "S4": {
+   "date": "2026-12-22",
+   "cache": "s4",
+   "status": "verified",
+   "verify": "verify-s4",
+   "arms": {
+    "P": {
+     "runs_s": {
+      "value": [
+       23.2186,
+       23.2019,
+       23.1979
+      ],
+      "unit": "s",
+      "source": "results: S4",
+      "verify": "verify-s4: part B3",
+      "status": "verified"
+     },
+     "median_s": {
+      "value": 23.2019,
+      "unit": "s",
+      "source": "results: S4",
+      "verify": "verify-s4: part B3",
+      "status": "verified"
+     }
+    },
+    "D": {
+     "runs_s": {
+      "value": [
+       29.3528,
+       28.7214,
+       30.351
+      ],
+      "unit": "s",
+      "source": "results: S4",
+      "verify": "verify-s4: part B3",
+      "status": "verified"
+     },
+     "median_s": {
+      "value": 29.3528,
+      "unit": "s",
+      "source": "results: S4",
+      "verify": "verify-s4: part B3",
+      "status": "verified"
+     }
+    },
+    "D8": {
+     "runs_s": {
+      "value": [
+       22.5461,
+       22.6239,
+       22.5851
+      ],
+      "unit": "s",
+      "source": "results: S4",
+      "verify": "verify-s4: part B3",
+      "status": "verified"
+     },
+     "median_s": {
+      "value": 22.5851,
+      "unit": "s",
+      "source": "results: S4",
+      "verify": "verify-s4: part B3",
+      "status": "verified"
+     }
+    }
+   },
+   "ratio_ours_over": {
+    "D": {
+     "value": 0.7904,
+     "unit": "ours/vpipe",
+     "source": "results: S4",
+     "verify": "verify-s4: part B3",
+     "status": "verified"
+    },
+    "D8": {
+     "value": 1.0273,
+     "unit": "ours/vpipe",
+     "source": "results: S4",
+     "verify": "verify-s4: part B3",
+     "status": "verified"
+    }
+   },
+   "also_timed": "one unreleased build of ours, interleaved with these arms; not shown, its numbers are not in this file",
+   "d_runs_spread_s": {
+    "value": 1.63,
+    "unit": "s",
+    "source": "results: S4",
+    "verify": "verify-s4: part B3",
+    "status": "verified"
+   },
+   "memory_start_wired_gb": {
+    "value": 3.58,
+    "unit": "GB",
+    "source": "results: S4 launch vm_stat, median",
+    "verify": "verify-s4: part B6",
+    "status": "verified"
+   },
+   "memory_start_file_cache_gb": {
+    "value": 184.08,
+    "unit": "GB",
+    "source": "results: S4 launch vm_stat, median",
+    "verify": "verify-s4: part B6",
+    "status": "verified"
+   }
+  }
+ },
+ "reads": {
+  "vpipe_s2_s3_per_run_gb": {
+   "value": 58.44,
+   "unit": "GB",
+   "source": "results: S2 and S3",
+   "verify": "verify-s2: item 8; verify-s3: item 5",
+   "status": "verified"
+  },
+  "vpipe_s1_d_per_run_gb": {
+   "value": 0.0,
+   "unit": "GB",
+   "source": "results: S1",
+   "verify": "verify-s1: item 5",
+   "status": "verified"
+  },
+  "vpipe_s1_v_round3_gb": {
+   "value": 5.04,
+   "unit": "GB",
+   "source": "results: S1",
+   "verify": "verify-s1: item 5; verify-s4: part A3",
+   "status": "verified"
+  },
+  "vpipe_uncached_min_tensor_mib": {
+   "value": 1,
+   "unit": "MiB",
+   "source": "analysis-read58: section 2",
+   "verify": "verify-s4: part A1",
+   "status": "verified"
+  },
+  "vpipe_reread_at_least_gb": {
+   "value": 4.37,
+   "unit": "GB",
+   "source": "analysis-read58: section 1",
+   "verify": "verify-s4: part A4",
+   "status": "verified"
+  },
+  "ours_s1_first_two_gb": {
+   "value": [
+    3.8,
+    4.41
+   ],
+   "unit": "GB",
+   "source": "results: S1, timed rounds 1-2",
+   "verify": "verify-s1: item 5; verify-page: item 4",
+   "status": "verified"
+  },
+  "ours_s3_per_run_gb": {
+   "value": 0.0,
+   "unit": "GB",
+   "source": "results: S3",
+   "verify": "verify-s3: item 5",
+   "status": "verified"
+  },
+  "d_text_encoder_s1_s": {
+   "value": 1.267,
+   "unit": "s",
+   "source": "results: S1",
+   "verify": "verify-s3: item 5",
+   "status": "verified"
+  },
+  "d_text_encoder_s3_s": {
+   "value": 3.36,
+   "unit": "s",
+   "source": "results: S3",
+   "verify": "verify-s3: item 5",
+   "status": "verified"
+  },
+  "d_text_encoder_s4_s": {
+   "value": 1.07,
+   "unit": "s",
+   "source": "results: S4",
+   "verify": "verify-s4: part B6",
+   "status": "verified"
+  }
+ },
+ "release_caveats": {
+  "other_processes_gb": {
+   "value": [
+    17.6,
+    18.6
+   ],
+   "unit": "GB",
+   "source": "verify-s5: vpipe's own log, every run but D's third",
+   "verify": "verify-s5: caveat 2",
+   "status": "verified"
+  },
+  "other_processes_d_round3_gb": {
+   "value": 8.3,
+   "unit": "GB",
+   "source": "verify-s5: vpipe's own log",
+   "verify": "verify-s5: caveat 2",
+   "status": "verified"
+  },
+  "stock_other_session_s": {
+   "value": 115.03,
+   "unit": "s",
+   "source": "verify-s5: another session the same day, same code and options",
+   "verify": "verify-s5: caveat 1",
+   "status": "verified"
+  },
+  "stock_over_fast_two_sessions": {
+   "value": 6.38,
+   "unit": "stock/fast",
+   "source": "verify-s5: medians of two earlier sessions, one with an earlier build of the fast path (not a measured ratio)",
+   "verify": "verify-s5: caveat 1",
+   "status": "verified"
+  }
+ },
+ "runtime_compile": {
+  "warm_per_process_s": {
+   "value": 0.01,
+   "unit": "s",
+   "source": "report: runtime-compile",
+   "verify": "verify-s1: item 5",
+   "status": "verified"
+  },
+  "cold_first_process_s": {
+   "value": 5.7,
+   "unit": "s",
+   "source": "report: runtime-compile",
+   "verify": "verify-s1: item 5",
+   "status": "verified"
+  }
+ },
+ "memory": {
+  "metric": "peak memory footprint from /usr/bin/time -l (counts Metal buffers), of the generating process only; GB = 10^9 bytes. Max RSS is a different measure and is not compared.",
+  "sessions": {
+   "S1": {
+    "P": {
+     "runs_gb": {
+      "value": [
+       10.09,
+       10.09,
+       10.09
+      ],
+      "unit": "GB",
+      "source": "results: S1",
+      "verify": "verify-pub: item 1",
+      "status": "verified"
+     },
+     "median_gb": {
+      "value": 10.09,
+      "unit": "GB",
+      "source": "results: S1",
+      "verify": "verify-pub: item 1",
+      "status": "verified"
+     }
+    },
+    "V": {
+     "runs_gb": {
+      "value": [
+       25.43,
+       25.43,
+       25.44
+      ],
+      "unit": "GB",
+      "source": "results: S1",
+      "verify": "verify-pub: item 1",
+      "status": "verified"
+     },
+     "median_gb": {
+      "value": 25.43,
+      "unit": "GB",
+      "source": "results: S1",
+      "verify": "verify-pub: item 1",
+      "status": "verified"
+     }
+    },
+    "D": {
+     "runs_gb": {
+      "value": [
+       27.58,
+       27.64,
+       27.57
+      ],
+      "unit": "GB",
+      "source": "results: S1",
+      "verify": "verify-pub: item 1",
+      "status": "verified"
+     },
+     "median_gb": {
+      "value": 27.58,
+      "unit": "GB",
+      "source": "results: S1",
+      "verify": "verify-pub: item 1",
+      "status": "verified"
+     }
+    }
+   },
+   "S2": {
+    "P": {
+     "runs_gb": {
+      "value": [
+       10.09,
+       10.09,
+       10.09
+      ],
+      "unit": "GB",
+      "source": "results: S2",
+      "verify": "verify-pub: item 1",
+      "status": "verified"
+     },
+     "median_gb": {
+      "value": 10.09,
+      "unit": "GB",
+      "source": "results: S2",
+      "verify": "verify-pub: item 1",
+      "status": "verified"
+     }
+    },
+    "D8": {
+     "runs_gb": {
+      "value": [
+       27.74,
+       27.75,
+       27.75
+      ],
+      "unit": "GB",
+      "source": "results: S2",
+      "verify": "verify-pub: item 1",
+      "status": "verified"
+     },
+     "median_gb": {
+      "value": 27.75,
+      "unit": "GB",
+      "source": "results: S2",
+      "verify": "verify-pub: item 1",
+      "status": "verified"
+     }
+    },
+    "D8S": {
+     "runs_gb": {
+      "value": [
+       28.09,
+       28.07,
+       28.06
+      ],
+      "unit": "GB",
+      "source": "results: S2",
+      "verify": "verify-pub: item 1",
+      "status": "verified"
+     },
+     "median_gb": {
+      "value": 28.07,
+      "unit": "GB",
+      "source": "results: S2",
+      "verify": "verify-pub: item 1",
+      "status": "verified"
+     }
+    }
+   },
+   "S3": {
+    "P": {
+     "runs_gb": {
+      "value": [
+       9.87,
+       10.09,
+       10.09
+      ],
+      "unit": "GB",
+      "source": "results: S3",
+      "verify": "verify-pub: item 1",
+      "status": "verified"
+     },
+     "median_gb": {
+      "value": 10.09,
+      "unit": "GB",
+      "source": "results: S3",
+      "verify": "verify-pub: item 1",
+      "status": "verified"
+     }
+    },
+    "D": {
+     "runs_gb": {
+      "value": [
+       27.57,
+       27.57,
+       27.6
+      ],
+      "unit": "GB",
+      "source": "results: S3",
+      "verify": "verify-pub: item 1",
+      "status": "verified"
+     },
+     "median_gb": {
+      "value": 27.57,
+      "unit": "GB",
+      "source": "results: S3",
+      "verify": "verify-pub: item 1",
+      "status": "verified"
+     }
+    },
+    "D8L": {
+     "runs_gb": {
+      "value": [
+       27.74,
+       27.76,
+       27.77
+      ],
+      "unit": "GB",
+      "source": "results: S3",
+      "verify": "verify-pub: item 1",
+      "status": "verified"
+     },
+     "median_gb": {
+      "value": 27.76,
+      "unit": "GB",
+      "source": "results: S3",
+      "verify": "verify-pub: item 1",
+      "status": "verified"
+     }
+    },
+    "D8S": {
+     "runs_gb": {
+      "value": [
+       28.11,
+       28.1,
+       28.11
+      ],
+      "unit": "GB",
+      "source": "results: S3",
+      "verify": "verify-pub: item 1",
+      "status": "verified"
+     },
+     "median_gb": {
+      "value": 28.11,
+      "unit": "GB",
+      "source": "results: S3",
+      "verify": "verify-pub: item 1",
+      "status": "verified"
+     }
+    }
+   },
+   "S4": {
+    "P": {
+     "runs_gb": {
+      "value": [
+       10.09,
+       10.09,
+       10.09
+      ],
+      "unit": "GB",
+      "source": "results: S4",
+      "verify": "verify-s4: part B10",
+      "status": "verified"
+     },
+     "median_gb": {
+      "value": 10.09,
+      "unit": "GB",
+      "source": "results: S4",
+      "verify": "verify-s4: part B10",
+      "status": "verified"
+     }
+    },
+    "D": {
+     "runs_gb": {
+      "value": [
+       27.66,
+       27.57,
+       27.57
+      ],
+      "unit": "GB",
+      "source": "results: S4",
+      "verify": "verify-s4: part B10",
+      "status": "verified"
+     },
+     "median_gb": {
+      "value": 27.57,
+      "unit": "GB",
+      "source": "results: S4",
+      "verify": "verify-s4: part B10",
+      "status": "verified"
+     }
+    },
+    "D8": {
+     "runs_gb": {
+      "value": [
+       27.72,
+       27.75,
+       27.73
+      ],
+      "unit": "GB",
+      "source": "results: S4",
+      "verify": "verify-s4: part B10",
+      "status": "verified"
+     },
+     "median_gb": {
+      "value": 27.73,
+      "unit": "GB",
+      "source": "results: S4",
+      "verify": "verify-s4: part B10",
+      "status": "verified"
+     }
+    }
+   }
+  }
+ },
+ "stages": {
+  "definitions": {
+   "before": "ours: launch to the start of the first denoising step; vpipe: launch to the start of its first forward pass (both from the pipeline's own log)",
+   "denoise": "ours: the draft, audio-only and refine steps; vpipe: its two forward passes",
+   "after": "ours: end of denoising to the MP4 written (VAE decode, loudness, mux; the log does not split it); vpipe: not split out (its decode times are under vpipe_decode_s)"
+  },
+  "split_s": {
+   "S1": {
+    "P": {
+     "before": {
+      "value": 1.43,
+      "unit": "s",
+      "source": "results: S1",
+      "verify": "verify-pub: item 2",
+      "status": "verified"
+     },
+     "denoise": {
+      "value": 14.0,
+      "unit": "s",
+      "source": "results: S1",
+      "verify": "verify-pub: item 2",
+      "status": "verified"
+     },
+     "after": {
+      "value": 8.09,
+      "unit": "s",
+      "source": "results: S1",
+      "verify": "verify-pub: item 2",
+      "status": "verified"
+     }
+    },
+    "V": {
+     "before": {
+      "value": 2.97,
+      "unit": "s",
+      "source": "results: S1",
+      "verify": "verify-pub: item 2",
+      "status": "verified"
+     },
+     "denoise": {
+      "value": 24.2,
+      "unit": "s",
+      "source": "results: S1",
+      "verify": "verify-pub: item 2",
+      "status": "verified"
+     }
+    },
+    "D": {
+     "before": {
+      "value": 3.35,
+      "unit": "s",
+      "source": "results: S1",
+      "verify": "verify-pub: item 2",
+      "status": "verified"
+     },
+     "denoise": {
+      "value": 24.2,
+      "unit": "s",
+      "source": "results: S1",
+      "verify": "verify-pub: item 2",
+      "status": "verified"
+     }
+    }
+   },
+   "S2": {
+    "P": {
+     "before": {
+      "value": 1.42,
+      "unit": "s",
+      "source": "results: S2",
+      "verify": "verify-pub: item 2",
+      "status": "verified"
+     },
+     "denoise": {
+      "value": 13.9,
+      "unit": "s",
+      "source": "results: S2",
+      "verify": "verify-pub: item 2",
+      "status": "verified"
+     },
+     "after": {
+      "value": 7.91,
+      "unit": "s",
+      "source": "results: S2",
+      "verify": "verify-pub: item 2",
+      "status": "verified"
+     }
+    },
+    "D8": {
+     "before": {
+      "value": 4.9,
+      "unit": "s",
+      "source": "results: S2",
+      "verify": "verify-pub: item 2",
+      "status": "verified"
+     },
+     "denoise": {
+      "value": 17.9,
+      "unit": "s",
+      "source": "results: S2",
+      "verify": "verify-pub: item 2",
+      "status": "verified"
+     }
+    },
+    "D8S": {
+     "before": {
+      "value": 4.89,
+      "unit": "s",
+      "source": "results: S2",
+      "verify": "verify-pub: item 2",
+      "status": "verified"
+     },
+     "denoise": {
+      "value": 11.5,
+      "unit": "s",
+      "source": "results: S2",
+      "verify": "verify-pub: item 2",
+      "status": "verified"
+     }
+    }
+   },
+   "S3": {
+    "P": {
+     "before": {
+      "value": 1.43,
+      "unit": "s",
+      "source": "results: S3",
+      "verify": "verify-pub: item 2",
+      "status": "verified"
+     },
+     "denoise": {
+      "value": 13.9,
+      "unit": "s",
+      "source": "results: S3",
+      "verify": "verify-pub: item 2",
+      "status": "verified"
+     },
+     "after": {
+      "value": 7.96,
+      "unit": "s",
+      "source": "results: S3",
+      "verify": "verify-pub: item 2",
+      "status": "verified"
+     }
+    },
+    "D": {
+     "before": {
+      "value": 4.9,
+      "unit": "s",
+      "source": "results: S3",
+      "verify": "verify-pub: item 2",
+      "status": "verified"
+     },
+     "denoise": {
+      "value": 24.3,
+      "unit": "s",
+      "source": "results: S3",
+      "verify": "verify-pub: item 2",
+      "status": "verified"
+     }
+    },
+    "D8L": {
+     "before": {
+      "value": 4.93,
+      "unit": "s",
+      "source": "results: S3",
+      "verify": "verify-pub: item 2",
+      "status": "verified"
+     },
+     "denoise": {
+      "value": 12.0,
+      "unit": "s",
+      "source": "results: S3",
+      "verify": "verify-pub: item 2",
+      "status": "verified"
+     }
+    },
+    "D8S": {
+     "before": {
+      "value": 4.9,
+      "unit": "s",
+      "source": "results: S3",
+      "verify": "verify-pub: item 2",
+      "status": "verified"
+     },
+     "denoise": {
+      "value": 11.5,
+      "unit": "s",
+      "source": "results: S3",
+      "verify": "verify-pub: item 2",
+      "status": "verified"
+     }
+    }
+   },
+   "S4": {
+    "P": {
+     "before": {
+      "value": 1.4,
+      "unit": "s",
+      "source": "results: S4",
+      "verify": "verify-s4: part B11",
+      "status": "verified"
+     },
+     "denoise": {
+      "value": 14.0,
+      "unit": "s",
+      "source": "results: S4",
+      "verify": "verify-s4: part B10",
+      "status": "verified"
+     },
+     "after": {
+      "value": 7.8,
+      "unit": "s",
+      "source": "results: S4 run logs",
+      "verify": "verify-s4: part B11",
+      "status": "verified"
+     }
+    },
+    "D": {
+     "before": {
+      "value": 2.6,
+      "unit": "s",
+      "source": "results: S4",
+      "verify": "verify-s4: part B11",
+      "status": "verified"
+     },
+     "denoise": {
+      "value": 24.6,
+      "unit": "s",
+      "source": "results: S4",
+      "verify": "verify-s4: part B10",
+      "status": "verified"
+     }
+    },
+    "D8": {
+     "before": {
+      "value": 2.7,
+      "unit": "s",
+      "source": "results: S4",
+      "verify": "verify-s4: part B11",
+      "status": "verified"
+     },
+     "denoise": {
+      "value": 17.9,
+      "unit": "s",
+      "source": "results: S4",
+      "verify": "verify-s4: part B10",
+      "status": "verified"
+     }
+    }
+   }
+  },
+  "vpipe_decode_s": {
+   "V_vae_S1": {
+    "value": [
+     16.2,
+     16.7
+    ],
+    "unit": "s",
+    "source": "results: S1",
+    "verify": "verify-s1: item 4",
+    "status": "verified"
+   },
+   "D_pixel_head_S1": {
+    "value": 0.9,
+    "unit": "s",
+    "source": "results: S1",
+    "verify": "verify-s1: item 4",
+    "status": "verified"
+   }
+  }
+ },
+ "quality": {
+  "baseline": "vpipe D, session S1, timed round 1",
+  "gates": {
+   "value": {
+    "sharpness_min": 0.8,
+    "motion_min": 0.5,
+    "motion_max": 2.0,
+    "flicker_max": 1.5
+   },
+   "unit": "ratio",
+   "source": "quality: gates",
+   "verify": "verify-s3: item 7",
+   "status": "verified"
+  },
+  "arms": {
+   "D8": {
+    "runs": "S2, timed rounds 1-3",
+    "sharpness": {
+     "value": [
+      0.993,
+      0.998
+     ],
+     "unit": "ratio",
+     "source": "quality: D8 vs D",
+     "verify": "verify-pub: item 3",
+     "status": "verified"
+    },
+    "motion_flow": {
+     "value": [
+      0.99,
+      0.993
+     ],
+     "unit": "ratio",
+     "source": "quality: D8 vs D",
+     "verify": "verify-pub: item 3",
+     "status": "verified"
+    },
+    "flicker": {
+     "value": [
+      0.956,
+      0.963
+     ],
+     "unit": "ratio",
+     "source": "quality: D8 vs D",
+     "verify": "verify-pub: item 3",
+     "status": "verified"
+    }
+   },
+   "D8L": {
+    "runs": "S3, timed rounds 1-3",
+    "sharpness": {
+     "value": [
+      0.712,
+      0.715
+     ],
+     "unit": "ratio",
+     "source": "quality: D8L vs D",
+     "verify": "verify-s3: item 7",
+     "status": "verified"
+    },
+    "motion_flow": {
+     "value": [
+      1.66,
+      1.67
+     ],
+     "unit": "ratio",
+     "source": "quality: D8L vs D",
+     "verify": "verify-s3: item 7",
+     "status": "verified"
+    },
+    "flicker": {
+     "value": [
+      1.348,
+      1.388
+     ],
+     "unit": "ratio",
+     "source": "quality: D8L vs D",
+     "verify": "verify-s3: item 7",
+     "status": "verified"
+    }
+   },
+   "D8S": {
+    "runs": "S2 and S3, timed rounds 1-3",
+    "sharpness": {
+     "value": [
+      0.721,
+      0.73
+     ],
+     "unit": "ratio",
+     "source": "quality: D8S vs D",
+     "verify": "verify-pub: item 3",
+     "status": "verified"
+    },
+    "motion_flow": {
+     "value": [
+      1.642,
+      1.646
+     ],
+     "unit": "ratio",
+     "source": "quality: D8S vs D",
+     "verify": "verify-pub: item 3",
+     "status": "verified"
+    },
+    "flicker": {
+     "value": [
+      1.569,
+      1.58
+     ],
+     "unit": "ratio",
+     "source": "quality: D8S vs D",
+     "verify": "verify-s3: item 7; verify-pub: item 3",
+     "status": "verified"
+    }
+   }
+  },
+  "audio_peak_dbfs": {
+   "ours": {
+    "value": -9.2,
+    "unit": "dBFS",
+    "source": "results: S1 media check, louder channel, timed rounds 1-3",
+    "verify": "verify-page: item 1",
+    "status": "verified"
+   },
+   "vpipe": {
+    "value": [
+     -0.9,
+     -0.6
+    ],
+    "unit": "dBFS",
+    "source": "results: S1 media check, louder channel, timed rounds 1-3 of V and D",
+    "verify": "verify-page: item 1",
+    "status": "verified"
+   }
+  }
+ },
+ "determinism": {
+  "ours_mp4_sha256": {
+   "value": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+   "unit": "sha256",
+   "source": "results: S1-S4",
+   "verify": "verify-s1: item 6; verify-s2: item 7; verify-pub: item 4; verify-s4: part B4",
+   "status": "verified"
+  },
+  "ours_identical_runs": {
+   "value": 16,
+   "unit": "runs",
+   "source": "results: S1-S4, warm-up and timed",
+   "verify": "verify-s1: item 6; verify-s2: item 7; verify-pub: item 4; verify-s4: part B4",
+   "status": "verified"
+  },
+  "ours_sessions": [
+   "S1",
+   "S2",
+   "S3",
+   "S4"
+  ],
+  "vpipe_mp4_all_differ": {
+   "value": true,
+   "unit": "fact",
+   "source": "quality: determinism",
+   "verify": "verify-pub: item 4",
+   "status": "verified"
+  },
+  "vpipe_decoded": {
+   "D": {
+    "sessions": [
+     "S1",
+     "S3"
+    ],
+    "distinct_decoded": {
+     "value": 4,
+     "unit": "outputs",
+     "source": "quality: determinism",
+     "verify": "verify-pub: item 4",
+     "status": "verified"
+    },
+    "timed_runs": {
+     "value": 6,
+     "unit": "runs",
+     "source": "quality: determinism",
+     "verify": "verify-pub: item 4",
+     "status": "verified"
+    }
+   },
+   "D8": {
+    "sessions": [
+     "S2"
+    ],
+    "distinct_decoded": {
+     "value": 3,
+     "unit": "outputs",
+     "source": "quality: determinism",
+     "verify": "verify-pub: item 4",
+     "status": "verified"
+    },
+    "timed_runs": {
+     "value": 3,
+     "unit": "runs",
+     "source": "quality: determinism",
+     "verify": "verify-pub: item 4",
+     "status": "verified"
+    }
+   },
+   "D8L": {
+    "sessions": [
+     "S3"
+    ],
+    "distinct_decoded": {
+     "value": 2,
+     "unit": "outputs",
+     "source": "quality: determinism",
+     "verify": "verify-pub: item 4",
+     "status": "verified"
+    },
+    "timed_runs": {
+     "value": 3,
+     "unit": "runs",
+     "source": "quality: determinism",
+     "verify": "verify-pub: item 4",
+     "status": "verified"
+    }
+   },
+   "D8S": {
+    "sessions": [
+     "S2",
+     "S3"
+    ],
+    "distinct_decoded": {
+     "value": 2,
+     "unit": "outputs",
+     "source": "quality: determinism",
+     "verify": "verify-pub: item 4",
+     "status": "verified"
+    },
+    "timed_runs": {
+     "value": 6,
+     "unit": "runs",
+     "source": "quality: determinism",
+     "verify": "verify-pub: item 4",
+     "status": "verified"
+    }
+   }
+  }
+ },
+ "frames": {
+  "indices": [
+   0,
+   41,
+   82,
+   123
+  ],
+  "inputs": {
+   "P": {
+    "path_in_repo": "examples/m6-24gb-fox-fast/fox-864x480-fast.mp4",
+    "sha256": "d18ea0d14f0af0f099f8c979c399f5d11220a3908fe7091e47452096dd196af2",
+    "run": "S1, timed round 1 (every run of ours gives this file)"
+   },
+   "D": {
+    "sha256": "6d6b2c61d5384dee4f7510ada36a10f158e1cf0ec78f07c727a64404a68af2e1",
+    "run": "S1, timed round 1"
+   },
+   "D8": {
+    "sha256": "ac669815095872a2656909f7930b40ca1d277968045667bb551c99b835d02eb3",
+    "run": "S2, timed round 1"
+   },
+   "D8S": {
+    "sha256": "f27ba3e81f6829605b54c54adde3790eaae319746f8c5b91ff51f0561b5fb839",
+    "run": "S2, timed round 1"
+   }
+  },
+  "output": {
+   "file": "docs/img/compare-vpipe-frames.webp",
+   "sha256": "513ef81af8e4f211778e38f088239f3ff86bb74f999b75757b4b95d81bb9f3fb",
+   "bytes": 115346,
+   "ffmpeg": "ffmpeg version 9.0"
+  }
+ }
+}

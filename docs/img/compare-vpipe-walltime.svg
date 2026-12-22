@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1088" viewBox="0 0 900 1088" role="img" aria-labelledby="t d">
+<title id="t">Wall clock on one Apple M5 Ultra: MiniMax-H3 for Mac and vpipe</title>
+<desc id="d">S5 Ours v0.3.0 fast path: 18.19 s; S5 Ours v0.2.0 fast path: 23.63 s; S5 vpipe D, adapted graph, DWD head: 29.21 s; S5 vpipe D8 = D + int8 GEMM (lossy): 23.12 s; S4 Ours v0.2.0 fast path: 23.20 s; S4 vpipe D, adapted graph, DWD head: 29.35 s; S4 vpipe D8 = D + int8 GEMM (lossy): 22.59 s; S1 Ours v0.2.0 fast path: 23.55 s; S1 vpipe V, adapted graph, VAE decode: 44.14 s; S1 vpipe D, adapted graph, DWD head: 29.65 s; S2 Ours v0.2.0 fast path: 23.33 s; S2 vpipe D8 = D + int8 GEMM (lossy): 24.89 s; S2 vpipe D8S = D8L + SageAttention (lossy): 18.41 s; S3 Ours v0.2.0 fast path: 23.37 s; S3 vpipe D, adapted graph, DWD head: 31.35 s; S3 vpipe D8L = D8 + Sol-Attn (lossy): 18.98 s; S3 vpipe D8S = D8L + SageAttention (lossy): 18.45 s</desc>
+<style>text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;fill:#191919}.s{fill:#666666;font-size:12px}.l{font-size:13px}.v{font-size:12px}.h{font-size:13px;font-weight:600}.t{font-size:18px;font-weight:600}.g{font-size:12px;font-weight:600;fill:#666666}.in{font-size:12px;fill:#ffffff}</style>
+<defs><pattern id="lossy" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)"><rect width="6" height="6" fill="#f47230"/><rect width="2" height="6" fill="#b84d14"/></pattern></defs>
+<rect width="900" height="1088" rx="10" fill="#ffffff"/>
+<text x="24.0" y="34.0" class="t">Wall clock on one Apple M5 Ultra: MiniMax-H3 for Mac and vpipe</text>
+<text x="24.0" y="56.0" class="s">Fox prompt, seed 43, 864x480, 124 frames with stereo audio. Median of 3 interleaved runs per arm, one fresh</text>
+<text x="24.0" y="74.0" class="s">process each, model loading through MP4 mux. Shorter bars finished sooner. Compare within a session: the page cache differed.</text>
+<rect x="24.0" y="92.0" width="12" height="12" rx="3" fill="#257de0"/>
+<text x="42.0" y="102.0" class="s">MiniMax-H3 for Mac</text>
+<rect x="172.7" y="92.0" width="12" height="12" rx="3" fill="#f47230"/>
+<text x="190.7" y="102.0" class="s">vpipe</text>
+<rect x="242.0" y="92.0" width="12" height="12" rx="3" fill="url(#lossy)"/>
+<text x="260.0" y="102.0" class="s">vpipe, lossy mode (per its docs)</text>
+<line x1="310.0" y1="118.0" x2="310.0" y2="916.0" stroke="#c2c2c2" stroke-width="1"/>
+<text x="310.0" y="932.0" class="s" text-anchor="middle">0 s</text>
+<line x1="394.0" y1="118.0" x2="394.0" y2="916.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="394.0" y="932.0" class="s" text-anchor="middle">10 s</text>
+<line x1="478.0" y1="118.0" x2="478.0" y2="916.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="478.0" y="932.0" class="s" text-anchor="middle">20 s</text>
+<line x1="562.0" y1="118.0" x2="562.0" y2="916.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="562.0" y="932.0" class="s" text-anchor="middle">30 s</text>
+<line x1="646.0" y1="118.0" x2="646.0" y2="916.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="646.0" y="932.0" class="s" text-anchor="middle">40 s</text>
+<line x1="730.0" y1="118.0" x2="730.0" y2="916.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="730.0" y="932.0" class="s" text-anchor="middle">50 s</text>
+<text x="876.0" y="112.0" class="h" text-anchor="end">ours ÷ this</text>
+<rect x="20" y="126.0" width="310.1" height="19" fill="#ffffff"/>
+<text x="24.0" y="140.0" class="g">S5 · both sides' weights pre-read into the page cache</text>
+<text x="24.0" y="172.0" class="l">Ours v0.3.0 fast path</text>
+<path d="M310.0,163.0h148.8a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-148.8z" fill="#257de0"/>
+<text x="470.8" y="176.0" class="v">18.19 s</text>
+<text x="24.0" y="210.0" class="l">Ours v0.2.0 fast path</text>
+<path d="M310.0,201.0h194.5a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-194.5z" fill="#257de0"/>
+<text x="516.5" y="214.0" class="v">23.63 s</text>
+<text x="24.0" y="248.0" class="l">vpipe D, adapted graph, DWD head</text>
+<path d="M310.0,239.0h241.4a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-241.4z" fill="#f47230"/>
+<text x="563.4" y="252.0" class="v">29.21 s</text>
+<text x="876.0" y="252.0" class="h" text-anchor="end">0.62</text>
+<text x="24.0" y="286.0" class="l">vpipe D8 = D + int8 GEMM (lossy)</text>
+<text x="24.0" y="300.0" class="s">passed the quality screen vs vpipe D (S2 runs)</text>
+<path d="M310.0,277.0h190.2a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-190.2z" fill="url(#lossy)"/>
+<text x="512.2" y="290.0" class="v">23.12 s</text>
+<text x="876.0" y="290.0" class="h" text-anchor="end">0.79</text>
+<rect x="20" y="308.0" width="310.1" height="19" fill="#ffffff"/>
+<text x="24.0" y="322.0" class="g">S4 · both sides' weights pre-read into the page cache</text>
+<text x="24.0" y="354.0" class="l">Ours v0.2.0 fast path</text>
+<path d="M310.0,345.0h190.9a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-190.9z" fill="#257de0"/>
+<text x="512.9" y="358.0" class="v">23.20 s</text>
+<text x="24.0" y="392.0" class="l">vpipe D, adapted graph, DWD head</text>
+<path d="M310.0,383.0h242.6a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-242.6z" fill="#f47230"/>
+<text x="564.6" y="396.0" class="v">29.35 s</text>
+<text x="876.0" y="396.0" class="h" text-anchor="end">0.79</text>
+<text x="24.0" y="430.0" class="l">vpipe D8 = D + int8 GEMM (lossy)</text>
+<text x="24.0" y="444.0" class="s">passed the quality screen vs vpipe D (S2 runs)</text>
+<path d="M310.0,421.0h185.7a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-185.7z" fill="url(#lossy)"/>
+<text x="507.7" y="434.0" class="v">22.59 s</text>
+<text x="876.0" y="434.0" class="h" text-anchor="end">1.03</text>
+<rect x="20" y="452.0" width="641.0" height="19" fill="#ffffff"/>
+<text x="24.0" y="466.0" class="g">S1 · read from disk: vpipe D about 0 GB per run, V 5.04 GB in round 3, ours 3.80 and 4.41 GB in rounds 1 and 2</text>
+<text x="24.0" y="498.0" class="l">Ours v0.2.0 fast path</text>
+<path d="M310.0,489.0h193.8a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-193.8z" fill="#257de0"/>
+<text x="515.8" y="502.0" class="v">23.55 s</text>
+<text x="24.0" y="536.0" class="l">vpipe V, adapted graph, VAE decode</text>
+<path d="M310.0,527.0h366.8a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-366.8z" fill="#f47230"/>
+<text x="688.8" y="540.0" class="v">44.14 s</text>
+<text x="876.0" y="540.0" class="h" text-anchor="end">0.53</text>
+<text x="24.0" y="574.0" class="l">vpipe D, adapted graph, DWD head</text>
+<path d="M310.0,565.0h245.0a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-245.0z" fill="#f47230"/>
+<text x="567.0" y="578.0" class="v">29.65 s</text>
+<text x="876.0" y="578.0" class="h" text-anchor="end">0.79</text>
+<rect x="20" y="596.0" width="265.4" height="19" fill="#ffffff"/>
+<text x="24.0" y="610.0" class="g">S2 · every vpipe run read 58.44 GB from disk</text>
+<text x="24.0" y="642.0" class="l">Ours v0.2.0 fast path</text>
+<path d="M310.0,633.0h192.0a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-192.0z" fill="#257de0"/>
+<text x="514.0" y="646.0" class="v">23.33 s</text>
+<text x="24.0" y="680.0" class="l">vpipe D8 = D + int8 GEMM (lossy)</text>
+<text x="24.0" y="694.0" class="s">passed the quality screen vs vpipe D</text>
+<path d="M310.0,671.0h205.1a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-205.1z" fill="url(#lossy)"/>
+<text x="527.1" y="684.0" class="v">24.89 s</text>
+<text x="876.0" y="684.0" class="h" text-anchor="end">0.94</text>
+<text x="24.0" y="718.0" class="l">vpipe D8S = D8L + SageAttention (lossy)</text>
+<text x="24.0" y="732.0" class="s">failed the sharpness and flicker gates vs vpipe D</text>
+<path d="M310.0,709.0h150.6a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-150.6z" fill="url(#lossy)"/>
+<text x="472.6" y="722.0" class="v">18.41 s</text>
+<text x="876.0" y="722.0" class="h" text-anchor="end">1.27</text>
+<rect x="20" y="740.0" width="265.4" height="19" fill="#ffffff"/>
+<text x="24.0" y="754.0" class="g">S3 · every vpipe run read 58.44 GB from disk</text>
+<text x="24.0" y="786.0" class="l">Ours v0.2.0 fast path</text>
+<path d="M310.0,777.0h192.3a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-192.3z" fill="#257de0"/>
+<text x="514.3" y="790.0" class="v">23.37 s</text>
+<text x="24.0" y="824.0" class="l">vpipe D, adapted graph, DWD head</text>
+<path d="M310.0,815.0h259.3a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-259.3z" fill="#f47230"/>
+<text x="581.3" y="828.0" class="v">31.35 s</text>
+<text x="876.0" y="828.0" class="h" text-anchor="end">0.75</text>
+<text x="24.0" y="862.0" class="l">vpipe D8L = D8 + Sol-Attn (lossy)</text>
+<text x="24.0" y="876.0" class="s">failed the sharpness gate vs vpipe D</text>
+<path d="M310.0,853.0h155.4a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-155.4z" fill="url(#lossy)"/>
+<text x="477.4" y="866.0" class="v">18.98 s</text>
+<text x="876.0" y="866.0" class="h" text-anchor="end">1.23</text>
+<text x="24.0" y="900.0" class="l">vpipe D8S = D8L + SageAttention (lossy)</text>
+<text x="24.0" y="914.0" class="s">failed the sharpness and flicker gates vs vpipe D</text>
+<path d="M310.0,891.0h151.0a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-151.0z" fill="url(#lossy)"/>
+<text x="473.0" y="904.0" class="v">18.45 s</text>
+<text x="876.0" y="904.0" class="h" text-anchor="end">1.27</text>
+<text x="24.0" y="948.0" class="s">Ratios: ours (in S5 v0.3.0) ÷ vpipe wall clock in the same session (below 1: our run finished sooner).</text>
+<text x="24.0" y="966.0" class="s">S5: every weight file in the page cache; vpipe D's three runs spread over 1.16 s; other processes held 17.6–18.6 GB of memory in most runs.</text>
+<text x="24.0" y="984.0" class="s">S4 is the best case for both sides (every weight file in the page cache) and started from different memory conditions than the other sessions.</text>
+<text x="24.0" y="1002.0" class="s">S4: vpipe D's three runs spread over 1.63 s. D8 finished sooner than v0.2.0 in every timed round of S4 and S5, by 0.49–0.67 s (2–3%).</text>
+<text x="24.0" y="1020.0" class="s">On an M5, D8 is the closer comparison: vpipe's guide says it is slower there without int8 GEMM, which D does not use.</text>
+<text x="24.0" y="1038.0" class="s">Apple M5 Ultra, 256 GB · fox prompt, seed 43, 864x480, 124 frames · n = 3 per arm · profiler off · our fast path is lossy relative to stock</text>
+<text x="24.0" y="1056.0" class="s">Ours: 2 video evaluations (--steps 3; the first on a 448x256 draft canvas) + 1 audio-only step (--audio-extra-steps 1) · vpipe: 2 at full size</text>
+<text x="24.0" y="1074.0" class="s">Data: docs/data/vpipe-compare.json (S5: vpipe-compare-release.json) · method and caveats: docs/compare-vpipe.md</text>
+</svg>

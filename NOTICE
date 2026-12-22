@@ -18,6 +18,31 @@ Parts of the image path follow the P-Image-OSS modular pipeline in Hugging Face 
 decoder in minimax_h3_mlx/image_vae.py and the request layout in minimax_h3_mlx/image_pipeline.py are MLX
 re-implementations checked against it. scripts/p_image_reference.py runs diffusers itself as the reference.
 
+The five pipeline graphs in docs/data/vpipe-graphs (V, D, D8, D8L and D8S, each .plan.json) are adapted from
+docs/pipelines/pi-h3-text-to-video.vpipeline in vpipe (https://github.com/tgo-app-dev/vpipe), commit
+2d1b8b16fc60e6cbacbd3fa94fd3632373c4a9b1, Apache License 2.0. We changed these files:
+- all five: the prompt text; height 768 to 480; width 1344 to 864; steps 4 to 2; seed 42 to 43; the output path from
+  pi-h3-text-to-video.mp4 to out.mp4; the adapter (lora) from Lakonik/pi-H3-4step-dwd to Lakonik/pi-H3-1.5-2step in V
+  and to Lakonik/pi-H3-1.5-2step-dwd in D, D8, D8L and D8S;
+- D8, D8L and D8S also: i8_gemm true and i8_gemm_tier token added;
+- D8L and D8S also: sol_attn true and sol_tau 1.0 added;
+- D8S also: sage_attn true and sage_pv8 true added.
+vpipe's NOTICE file, without its paragraph on third-party components, none of which is in these files:
+
+    Vpipe
+    Copyright 2026 T-Go LLC
+
+    Vpipe is developed by T-Go LLC.
+    https://github.com/tgo-app-dev/vpipe
+
+    This product includes software developed at T-Go LLC.
+
+    Licensed under the Apache License, Version 2.0 (the "License"); you may
+    not use this file except in compliance with the License. You may obtain
+    a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
 Picture sizing, packing order and some file layouts were matched to the behaviour of ComfyUI (GPL-3.0) and its
 node packs by reading their code; no code from them was copied into this repository.
 

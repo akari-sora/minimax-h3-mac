@@ -25,6 +25,8 @@
 [每次執行的原始時間、指令與雜湊](docs/fox-benchmark.md)（英文）· [速度從哪裡來](docs/optimizations.zh-TW.md) ·
 [品質檢查](docs/quality.zh-TW.md)
 
+**與 [vpipe](https://github.com/tgo-app-dev/vpipe) 同機比較**：<!-- gen:compare-vpipe -->在一台 Apple M5 Ultra 上（256 GB；同一個提示詞、同一場次，各跑 3 次取中位數），我們 v0.3.0 的快速路徑（有損）18.19 秒；我們把 vpipe 的 pi-H3 圖改成這支影片的設定，不開 int8 開關（D）29.21 秒，打開（D8，在 M5 上是較接近的比較對象，vpipe 文件列為有損）23.12 秒。兩邊的權重和取樣器不同，畫面也就不同：[方法、記憶體與限制](docs/compare-vpipe.zh-TW.md)。<!-- /gen:compare-vpipe -->
+
 ## 開始之前
 
 - **磁碟：** 快速路徑要下載約 117 GB，另外還要在本機建構兩個權重檔（[選擇 Mac](docs/start.zh-TW.md)）。

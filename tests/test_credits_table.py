@@ -45,7 +45,8 @@ def needed_repos():
         for pat in (HF_LINK, HF_CMD):
             for m in pat.finditer(text):
                 linked.setdefault(m.group(1), rel)
-        if p.suffix in (".py", ".json"):
+        # The vpipe graphs name entries of vpipe's own model registry; this project neither links nor downloads them.
+        if p.suffix in (".py", ".json") and p.parent.name != "vpipe-graphs":
             for m in QUOTED.finditer(text):
                 quoted.setdefault(m.group(1), rel)
     publishers = {repo.split("/")[0] for repo in linked} | {repo.split("/")[0] for repo in table_repos("en")}

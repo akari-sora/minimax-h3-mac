@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="998" viewBox="0 0 900 998" role="img" aria-labelledby="t d">
+<title id="t">Peak memory on one Apple M5 Ultra (256 GB): MiniMax-H3 for Mac and vpipe</title>
+<desc id="d">S5 Ours v0.3.0 fast path: 9.32 GB; S5 Ours v0.2.0 fast path: 10.09 GB; S5 vpipe D, adapted graph, DWD head: 27.60 GB; S5 vpipe D8 = D + int8 GEMM (lossy): 27.73 GB; S4 Ours v0.2.0 fast path: 10.09 GB; S4 vpipe D, adapted graph, DWD head: 27.57 GB; S4 vpipe D8 = D + int8 GEMM (lossy): 27.73 GB; S1 Ours v0.2.0 fast path: 10.09 GB; S1 vpipe V, adapted graph, VAE decode: 25.43 GB; S1 vpipe D, adapted graph, DWD head: 27.58 GB; S2 Ours v0.2.0 fast path: 10.09 GB; S2 vpipe D8 = D + int8 GEMM (lossy): 27.75 GB; S2 vpipe D8S = D8L + SageAttention (lossy): 28.07 GB; S3 Ours v0.2.0 fast path: 10.09 GB; S3 vpipe D, adapted graph, DWD head: 27.57 GB; S3 vpipe D8L = D8 + Sol-Attn (lossy): 27.76 GB; S3 vpipe D8S = D8L + SageAttention (lossy): 28.11 GB</desc>
+<style>text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;fill:#191919}.s{fill:#666666;font-size:12px}.l{font-size:13px}.v{font-size:12px}.h{font-size:13px;font-weight:600}.t{font-size:18px;font-weight:600}.g{font-size:12px;font-weight:600;fill:#666666}.in{font-size:12px;fill:#ffffff}</style>
+<defs><pattern id="lossy" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)"><rect width="6" height="6" fill="#f47230"/><rect width="2" height="6" fill="#b84d14"/></pattern></defs>
+<rect width="900" height="998" rx="10" fill="#ffffff"/>
+<text x="24.0" y="34.0" class="t">Peak memory on one Apple M5 Ultra (256 GB): MiniMax-H3 for Mac and vpipe</text>
+<text x="24.0" y="56.0" class="s">Peak memory footprint per run from /usr/bin/time -l, median of 3. vpipe keeps more of the model resident when</text>
+<text x="24.0" y="74.0" class="s">free memory allows, so on a 256 GB Mac its peak says little about the least memory it needs.</text>
+<rect x="24.0" y="92.0" width="12" height="12" rx="3" fill="#257de0"/>
+<text x="42.0" y="102.0" class="s">MiniMax-H3 for Mac</text>
+<rect x="172.7" y="92.0" width="12" height="12" rx="3" fill="#f47230"/>
+<text x="190.7" y="102.0" class="s">vpipe</text>
+<rect x="242.0" y="92.0" width="12" height="12" rx="3" fill="url(#lossy)"/>
+<text x="260.0" y="102.0" class="s">vpipe, lossy mode (per its docs)</text>
+<line x1="310.0" y1="118.0" x2="310.0" y2="916.0" stroke="#c2c2c2" stroke-width="1"/>
+<text x="310.0" y="932.0" class="s" text-anchor="middle">0 GB</text>
+<line x1="380.0" y1="118.0" x2="380.0" y2="916.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="380.0" y="932.0" class="s" text-anchor="middle">5 GB</text>
+<line x1="450.0" y1="118.0" x2="450.0" y2="916.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="450.0" y="932.0" class="s" text-anchor="middle">10 GB</text>
+<line x1="520.0" y1="118.0" x2="520.0" y2="916.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="520.0" y="932.0" class="s" text-anchor="middle">15 GB</text>
+<line x1="590.0" y1="118.0" x2="590.0" y2="916.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="590.0" y="932.0" class="s" text-anchor="middle">20 GB</text>
+<line x1="660.0" y1="118.0" x2="660.0" y2="916.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="660.0" y="932.0" class="s" text-anchor="middle">25 GB</text>
+<line x1="730.0" y1="118.0" x2="730.0" y2="916.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="730.0" y="932.0" class="s" text-anchor="middle">30 GB</text>
+<rect x="20" y="126.0" width="310.1" height="19" fill="#ffffff"/>
+<text x="24.0" y="140.0" class="g">S5 · both sides' weights pre-read into the page cache</text>
+<text x="24.0" y="172.0" class="l">Ours v0.3.0 fast path</text>
+<path d="M310.0,163.0h126.5a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-126.5z" fill="#257de0"/>
+<text x="448.5" y="176.0" class="v">9.32 GB</text>
+<text x="24.0" y="210.0" class="l">Ours v0.2.0 fast path</text>
+<path d="M310.0,201.0h137.3a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-137.3z" fill="#257de0"/>
+<text x="459.3" y="214.0" class="v">10.09 GB</text>
+<text x="24.0" y="248.0" class="l">vpipe D, adapted graph, DWD head</text>
+<path d="M310.0,239.0h382.4a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-382.4z" fill="#f47230"/>
+<text x="704.4" y="252.0" class="v">27.60 GB</text>
+<text x="24.0" y="286.0" class="l">vpipe D8 = D + int8 GEMM (lossy)</text>
+<text x="24.0" y="300.0" class="s">passed the quality screen vs vpipe D (S2 runs)</text>
+<path d="M310.0,277.0h384.2a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-384.2z" fill="url(#lossy)"/>
+<text x="706.2" y="290.0" class="v">27.73 GB</text>
+<rect x="20" y="308.0" width="310.1" height="19" fill="#ffffff"/>
+<text x="24.0" y="322.0" class="g">S4 · both sides' weights pre-read into the page cache</text>
+<text x="24.0" y="354.0" class="l">Ours v0.2.0 fast path</text>
+<path d="M310.0,345.0h137.3a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-137.3z" fill="#257de0"/>
+<text x="459.3" y="358.0" class="v">10.09 GB</text>
+<text x="24.0" y="392.0" class="l">vpipe D, adapted graph, DWD head</text>
+<path d="M310.0,383.0h382.0a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-382.0z" fill="#f47230"/>
+<text x="704.0" y="396.0" class="v">27.57 GB</text>
+<text x="24.0" y="430.0" class="l">vpipe D8 = D + int8 GEMM (lossy)</text>
+<text x="24.0" y="444.0" class="s">passed the quality screen vs vpipe D (S2 runs)</text>
+<path d="M310.0,421.0h384.2a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-384.2z" fill="url(#lossy)"/>
+<text x="706.2" y="434.0" class="v">27.73 GB</text>
+<rect x="20" y="452.0" width="641.0" height="19" fill="#ffffff"/>
+<text x="24.0" y="466.0" class="g">S1 · read from disk: vpipe D about 0 GB per run, V 5.04 GB in round 3, ours 3.80 and 4.41 GB in rounds 1 and 2</text>
+<text x="24.0" y="498.0" class="l">Ours v0.2.0 fast path</text>
+<path d="M310.0,489.0h137.3a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-137.3z" fill="#257de0"/>
+<text x="459.3" y="502.0" class="v">10.09 GB</text>
+<text x="24.0" y="536.0" class="l">vpipe V, adapted graph, VAE decode</text>
+<path d="M310.0,527.0h352.0a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-352.0z" fill="#f47230"/>
+<text x="674.0" y="540.0" class="v">25.43 GB</text>
+<text x="24.0" y="574.0" class="l">vpipe D, adapted graph, DWD head</text>
+<path d="M310.0,565.0h382.1a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-382.1z" fill="#f47230"/>
+<text x="704.1" y="578.0" class="v">27.58 GB</text>
+<rect x="20" y="596.0" width="265.4" height="19" fill="#ffffff"/>
+<text x="24.0" y="610.0" class="g">S2 · every vpipe run read 58.44 GB from disk</text>
+<text x="24.0" y="642.0" class="l">Ours v0.2.0 fast path</text>
+<path d="M310.0,633.0h137.3a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-137.3z" fill="#257de0"/>
+<text x="459.3" y="646.0" class="v">10.09 GB</text>
+<text x="24.0" y="680.0" class="l">vpipe D8 = D + int8 GEMM (lossy)</text>
+<text x="24.0" y="694.0" class="s">passed the quality screen vs vpipe D</text>
+<path d="M310.0,671.0h384.5a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-384.5z" fill="url(#lossy)"/>
+<text x="706.5" y="684.0" class="v">27.75 GB</text>
+<text x="24.0" y="718.0" class="l">vpipe D8S = D8L + SageAttention (lossy)</text>
+<text x="24.0" y="732.0" class="s">failed the sharpness and flicker gates vs vpipe D</text>
+<path d="M310.0,709.0h389.0a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-389.0z" fill="url(#lossy)"/>
+<text x="711.0" y="722.0" class="v">28.07 GB</text>
+<rect x="20" y="740.0" width="265.4" height="19" fill="#ffffff"/>
+<text x="24.0" y="754.0" class="g">S3 · every vpipe run read 58.44 GB from disk</text>
+<text x="24.0" y="786.0" class="l">Ours v0.2.0 fast path</text>
+<path d="M310.0,777.0h137.3a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-137.3z" fill="#257de0"/>
+<text x="459.3" y="790.0" class="v">10.09 GB</text>
+<text x="24.0" y="824.0" class="l">vpipe D, adapted graph, DWD head</text>
+<path d="M310.0,815.0h382.0a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-382.0z" fill="#f47230"/>
+<text x="704.0" y="828.0" class="v">27.57 GB</text>
+<text x="24.0" y="862.0" class="l">vpipe D8L = D8 + Sol-Attn (lossy)</text>
+<text x="24.0" y="876.0" class="s">failed the sharpness gate vs vpipe D</text>
+<path d="M310.0,853.0h384.6a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-384.6z" fill="url(#lossy)"/>
+<text x="706.6" y="866.0" class="v">27.76 GB</text>
+<text x="24.0" y="900.0" class="l">vpipe D8S = D8L + SageAttention (lossy)</text>
+<text x="24.0" y="914.0" class="s">failed the sharpness and flicker gates vs vpipe D</text>
+<path d="M310.0,891.0h389.5a4.0,4.0 0 0 1 4.0,4.0v8.0a4.0,4.0 0 0 1 -4.0,4.0h-389.5z" fill="url(#lossy)"/>
+<text x="711.5" y="904.0" class="v">28.11 GB</text>
+<text x="24.0" y="948.0" class="s">Apple M5 Ultra, 256 GB · fox prompt, seed 43, 864x480, 124 frames · n = 3 per arm · profiler off · our fast path is lossy relative to stock</text>
+<text x="24.0" y="966.0" class="s">Ours: 2 video evaluations (--steps 3; the first on a 448x256 draft canvas) + 1 audio-only step (--audio-extra-steps 1) · vpipe: 2 at full size</text>
+<text x="24.0" y="984.0" class="s">Data: docs/data/vpipe-compare.json (S5: vpipe-compare-release.json) · method and caveats: docs/compare-vpipe.md</text>
+</svg>

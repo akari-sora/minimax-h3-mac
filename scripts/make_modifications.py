@@ -13,6 +13,7 @@ whole fork, and NOTICE points to it.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import subprocess
 import sys
 from pathlib import Path
@@ -20,6 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "MODIFICATIONS.md"
 UPSTREAM_URL = "https://github.com/Argus-AiTeam/minimax-h3-mac"
+NOTES = {"docs/data/vpipe-graphs/*.plan.json": "adapted from vpipe (Apache-2.0); NOTICE lists the changes"}
 STATUS = {"A": "added", "M": "modified", "D": "deleted", "R": "renamed", "C": "copied", "T": "type changed"}
 
 
@@ -36,7 +38,8 @@ def render(upstream: str) -> str:
         if code == "R" or code == "C":
             rows.append((parts[2], STATUS[code], f"from `{parts[1]}`"))
         else:
-            rows.append((parts[1], STATUS.get(code, code), "this file" if parts[1] == OUT.name else ""))
+            rows.append((parts[1], STATUS.get(code, code), "this file" if parts[1] == OUT.name else
+                         next((n for pat, n in NOTES.items() if fnmatch.fnmatch(parts[1], pat)), "")))
     if not any(r[0] == OUT.name for r in rows):
         rows.append((OUT.name, "added", "this file"))
     rows.sort()
