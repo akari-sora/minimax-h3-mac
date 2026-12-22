@@ -91,6 +91,7 @@ before starting it. Setup replaces a mismatched `$H3MAC_HOME/minimax-h3-mac` dir
    - It fetches the engine at the commit the skill pins, applies the skill's patches and checks every engine file.
    - It runs `uv sync --frozen` and downloads the models at pinned revisions.
    - The engine and models go under `~/h3` (set `H3MAC_HOME` to change that). The nodes never start this download themselves.
+
 Queue H3 Mac Check again afterwards: every job type should read OK.
 
 ## How a node runs

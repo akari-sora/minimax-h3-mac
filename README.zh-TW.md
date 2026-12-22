@@ -83,6 +83,7 @@ setup 會替換版本不符的 `$H3MAC_HOME/minimax-h3-mac` 目錄（預設為 `
    - 它抓 skill 釘住的那個 commit 的引擎、套上 skill 的補丁，並檢查每個引擎檔案。
    - 它跑 `uv sync --frozen`，再下載釘住版本的模型。
    - 引擎和模型放在 `~/h3`（用 `H3MAC_HOME` 改位置）。節點不會自己開始這個下載。
+
 裝好後再跑一次 H3 Mac Check：每種工作都應該是 OK。
 
 ## 節點怎麼跑
