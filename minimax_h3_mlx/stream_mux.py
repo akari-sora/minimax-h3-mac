@@ -96,7 +96,8 @@ class StreamMux:
         self.started = True
 
     def push(self, frames_cl: np.ndarray) -> None:
-        """Queue ``(1, F, H, W, 3)`` float32 decoder frames (final, in clip order)."""
+        """Queue ``(1, F, H, W, 3)`` float32 decoder frames, or ``(F, H, W, 3)`` uint8 frames already converted
+        (final, in clip order)."""
         self._queue.put(frames_cl)
 
     def wait_video(self) -> np.ndarray:
@@ -150,8 +151,9 @@ class StreamMux:
                 if item is _STOP:
                     break
                 try:
-                    # decoded chunks can arrive as strided views; the pipe needs C order
-                    frames = np.ascontiguousarray(frames_to_uint8(item, mean, std))
+                    # decoded chunks can arrive as strided views; the pipe needs C order. uint8 chunks were
+                    # converted on the GPU already (--video-vae-gpu-post)
+                    frames = np.ascontiguousarray(item if item.dtype == np.uint8 else frames_to_uint8(item, mean, std))
                 except Exception as exc:  # pragma: no cover - defensive
                     converted_all = False
                     pipe_open = self._fail(f"frame conversion failed: {type(exc).__name__}: {exc}", pipe_open)

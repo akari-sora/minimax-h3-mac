@@ -57,6 +57,8 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
   重現那些場次時，在預設組合後加上 `--sdpa-serial-heads-min-rows 0 --no-video-vae-no-block-eval
   --no-w8a8-fused-residual --no-w8a8-fused-swiglu-quant --no-w8a8-fused-adaln-quant`（M5 Ultra 再加
   `--sdpa-serial-heads 1`），或從展開的指令刪掉它們。各自省多少：[開關](optimizations.zh-TW.md#開關)。
+- 影片解碼器還有幾個不改輸出的開關，預設關閉，預設組合也不包含：`--video-vae-gpu-post`、
+  `--video-vae-gemm-tile SPEC` 與 `--video-vae-one-pass-kernels`。用途見[開關](optimizations.zh-TW.md#開關)。
 - 只有我們量測過的晶片才會加上專屬參數，目前只有 M5 Ultra 的 `--sdpa-serial-heads 0`。在其他 Mac 上，可以自己試
   `--preset fast-24gb --sdpa-serial-heads 0` 並比較耗時，兩種設定的 MP4 與 WAV 都相同。你自己加的參數一律優先於預設
   組合，包括 `--sdpa-serial-heads 1`。

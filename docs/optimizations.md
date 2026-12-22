@@ -156,6 +156,18 @@ rows are measured against the fast path, one run each, in a third session.
 
 The last two rows are on the M5 Ultra, profiler off, one warm-up then three rotating rounds ([data](data/m5-ultra-exact-switches.json)).
 
+**More exact switches for the video decoder.** Off by default and not part of the preset. The frames stay the same, byte
+for byte. Clip timings are not published yet.
+
+- `--video-vae-gpu-post`: converts the decoded frames to uint8 on the GPU, so only those bytes are copied back, a
+  quarter of the float32 frames. It also works with `--stream-mux`.
+- `--video-vae-gemm-tile SPEC` (with `--video-vae-w8a8 fused`): the int8 GEMM tile of the video decoder alone; it wins
+  over `--w8a8-tile` there. `SPEC` is one tile such as `128/64/4/2`, one per projection such as
+  `qkv:256/64/8/2,w2:128/64/4/4`, or `default` for the built-in table. A tile that does not fit a projection is skipped
+  with a message. `scripts/vae_exact_probe.py` checks every tile on your Mac and prints the fastest spec.
+- `--video-vae-one-pass-kernels` (with `--video-vae-w8a8 fused`): the decoder's quantization kernels read each row once
+  instead of twice, and the Q/K norm + rotary kernel moves its rows 16 bytes at a time. Same operations, same order.
+
 ---
 
 ← Prev: [Benchmarks and method](bench-method.md) · Next: [Quality](quality.md) → · [Troubleshooting](troubleshooting.md)

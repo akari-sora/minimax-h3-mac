@@ -58,6 +58,8 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
   those sessions, add `--sdpa-serial-heads-min-rows 0 --no-video-vae-no-block-eval --no-w8a8-fused-residual
   --no-w8a8-fused-swiglu-quant --no-w8a8-fused-adaln-quant` to the preset (and `--sdpa-serial-heads 1` on an M5
   Ultra), or remove them from the expanded command. Their timings: [the switches](optimizations.md#the-switches).
+- More exact switches for the video decoder are off by default, also in the preset: `--video-vae-gpu-post`,
+  `--video-vae-gemm-tile SPEC` and `--video-vae-one-pass-kernels`. What they do: [the switches](optimizations.md#the-switches).
 - A chip gets its own flags only after we have measured them on that chip; today that is the M5 Ultra's
   `--sdpa-serial-heads 0`. On another Mac, try `--preset fast-24gb --sdpa-serial-heads 0` yourself and compare the
   time: the MP4 and WAV stay the same either way. Your own flag always wins over the preset's, `--sdpa-serial-heads 1`

@@ -570,6 +570,21 @@ def build_parser() -> argparse.ArgumentParser:
         "output; default off; the --no- form turns it off after --preset)",
     )
     parser.add_argument(
+        "--video-vae-gemm-tile", default=None, metavar="SPEC",
+        help="int8 GEMM tile for the fused W8A8 video decoder only: default | TM/TN/NSG/SWZ | qkv:T,out:T,w1:T,w2:T "
+        "(overrides --w8a8-tile there; same output bits; default off)",
+    )
+    parser.add_argument(
+        "--video-vae-one-pass-kernels", action="store_true",
+        help="fused W8A8 video decoder only: rotate-and-quantize each row in one read and move Q/K rows 16 bytes at a "
+        "time (same output bits; default off)",
+    )
+    parser.add_argument(
+        "--video-vae-gpu-post", action="store_true",
+        help="convert the decoded frames to uint8 on the GPU: the same float32 operations, byte-identical frames, a "
+        "quarter of the bytes copied back (default off)",
+    )
+    parser.add_argument(
         "--dump-video-latent", default=None, metavar="PATH.npy",
         help="save the final VAE-space video latent (float32 .npy) right before decoding (diagnostic, default off)",
     )
@@ -946,6 +961,17 @@ def _validate(parser: argparse.ArgumentParser, args: argparse.Namespace, env: Ma
         parser.error("--video-vae-stage-profile profiles the float decoder path; it cannot be combined with --video-vae-w8a8")
     if args.video_vae_batch_tiles < 1:
         parser.error("--video-vae-batch-tiles must be >= 1")
+    if args.video_vae_gemm_tile:
+        from minimax_h3_mlx.vae_w8a8 import parse_gemm_tile
+
+        try:
+            parse_gemm_tile(args.video_vae_gemm_tile)
+        except ValueError as exc:
+            parser.error(str(exc))
+        if args.video_vae_w8a8 != "fused":
+            parser.error("--video-vae-gemm-tile applies to --video-vae-w8a8 fused")
+    if args.video_vae_one_pass_kernels and args.video_vae_w8a8 != "fused":
+        parser.error("--video-vae-one-pass-kernels applies to --video-vae-w8a8 fused")
     if args.video_vae_decode_overlap is not None:
         value = args.video_vae_decode_overlap
         if value <= 0 or value >= 256 or value % 16:
@@ -1156,6 +1182,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         from minimax_h3_mlx.video_vae import set_decoder_block_eval
 
         set_decoder_block_eval(False)
+    # set every run (also to off), so one process running main() twice does not keep the last run's choice
+    from minimax_h3_mlx.vae_w8a8 import set_decode_gemm_tile, set_one_pass_kernels
+    from minimax_h3_mlx.video_vae import set_gpu_post
+
+    set_gpu_post(args.video_vae_gpu_post)
+    set_decode_gemm_tile(args.video_vae_gemm_tile)
+    set_one_pass_kernels(args.video_vae_one_pass_kernels)
     set_sdpa_serial_heads(args.sdpa_serial_heads)
     if args.sdpa_serial_heads_min_rows:
         from minimax_h3_mlx.dit import set_sdpa_serial_min_rows

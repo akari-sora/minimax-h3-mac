@@ -555,6 +555,55 @@ def set_decoder_block_eval(enabled: bool) -> None:
     _DECODER_BLOCK_EVAL = bool(enabled)
 
 
+_GPU_POST = False
+
+
+def set_gpu_post(enabled: bool) -> None:
+    """``--video-vae-gpu-post``: the pipeline converts decoded frames to uint8 with :func:`frames_to_uint8`."""
+    global _GPU_POST
+    _GPU_POST = bool(enabled)
+
+
+def gpu_post_enabled() -> bool:
+    return _GPU_POST
+
+
+def frames_to_uint8(decoded: mx.array, pixel_mean, pixel_std, *, channels_last: bool = False) -> mx.array:
+    """The pipeline's pixel post-processing on the GPU (``--video-vae-gpu-post``): ``(1, 3, F, H, W)`` decoder
+    output (ImageNet-normalized RGB), or ``(1, F, H, W, 3)`` with ``channels_last``, -> ``(F, H, W, 3)`` uint8.
+
+    The same float32 operations in the same order as the numpy version in ``MiniMaxH3Pipeline._decode_video``:
+    a separate multiply and add (each rounded once, no fused multiply-add), the clip, ``* 255`` then ``+ 0.5``, and
+    the truncating cast, so the bytes match; only the uint8 frames (a quarter of the float32 bytes) are copied back.
+    """
+    shape = (1, 1, 1, 1, 3) if channels_last else (1, 3, 1, 1, 1)
+    mean = mx.array(pixel_mean, dtype=mx.float32).reshape(shape)
+    std = mx.array(pixel_std, dtype=mx.float32).reshape(shape)
+    x = decoded.astype(mx.float32) * std
+    x = x + mean
+    x = mx.clip(x, 0.0, 1.0)[0]
+    if not channels_last:
+        x = x.transpose(1, 2, 3, 0)
+    x = x * 255.0
+    x = x + 0.5
+    return x.astype(mx.uint8)
+
+
+def frames_to_uint8_host(decoded: mx.array, pixel_mean, pixel_std, *, frames_per_step: int = 16):
+    """:func:`frames_to_uint8` of a ``(1, 3, F, H, W)`` decode, ``frames_per_step`` frames at a time, into one
+    numpy ``(F, H, W, 3)`` uint8 array. Per element the same operations, so the same bytes; the float32 temporaries
+    stay a few frames long instead of the whole clip."""
+    import numpy as np
+
+    mx.eval(decoded)
+    frames = decoded.shape[2]
+    out = np.empty((frames, decoded.shape[3], decoded.shape[4], 3), np.uint8)
+    for start in range(0, frames, frames_per_step):
+        stop = min(start + frames_per_step, frames)
+        out[start:stop] = np.array(frames_to_uint8(decoded[:, :, start:stop], pixel_mean, pixel_std))
+    return out
+
+
 class VideoVAE(nn.Module):
     """The MiniMax-H3 video autoencoder: causal CNN encoder + ViT decoder, tiled and chunked.
 

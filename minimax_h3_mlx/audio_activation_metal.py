@@ -4,7 +4,7 @@ BigVGAN wraps every activation in ``upsample 2x -> SnakeBeta -> downsample 2x`` 
 MiniMax-H3 decoder). The resamplers are depthwise 12-tap Kaiser-sinc convolutions, and MLX runs a
 depthwise (``groups == channels``) strided or transposed convolution through its generic grouped
 path: an im2col unfold plus one steel GEMM per channel with ``N = 1`` output column, or an implicit
-GEMM of the same shape. On an Apple M6 those two convolutions took ~1.8 s of the ~3.4 s decode.
+GEMM of the same shape. On a 24 GB Apple M6 those two convolutions took ~1.8 s of the ~3.4 s decode.
 
 The kernels here compute the same sums directly, one thread per output sample:
 

@@ -43,7 +43,10 @@ NEW_KEYS = {"preset": None, "models_dir": None, "print_argv": False, "print_argv
             # the exact fast-path switches (default off)
             "sdpa_serial_heads_min_rows": 0, "video_vae_no_block_eval": False, "w8a8_fused_residual": False,
             "w8a8_fused_swiglu_quant": False, "w8a8_fused_adaln_quant": False,
-            "audio_fast_activation": False, "stream_mux": False, "warm_video_vae": None}
+            "audio_fast_activation": False, "stream_mux": False, "warm_video_vae": None,
+            # the exact video VAE switches (default off)
+            "video_vae_gemm_tile": None, "video_vae_gpu_post": False,
+            "video_vae_one_pass_kernels": False}
 
 
 @pytest.fixture(autouse=True)

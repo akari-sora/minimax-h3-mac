@@ -146,6 +146,17 @@ python scripts/generate.py "$PROMPT" "${BASE[@]}" "${PDMD[@]}" "${AUDIO[@]}" "${
 
 最后两行在 M5 Ultra 上测量，profiler 关闭，先预热一次再轮换三轮（[数据](data/m5-ultra-exact-switches.json)）。
 
+**视频解码器另有几个不改变输出的开关。** 默认关闭，预设也不包含。视频帧逐字节相同，整段视频的耗时尚未公布。
+
+- `--video-vae-gpu-post`：在 GPU 上把解码后的帧转成 uint8，只复制这些字节回来，是 float32 帧的四分之一。
+  也可以配合 `--stream-mux`。
+- `--video-vae-gemm-tile SPEC`（需要 `--video-vae-w8a8 fused`）：只给视频解码器用的 int8 GEMM tile，在那里优先于
+  `--w8a8-tile`。`SPEC` 可以是单个 tile，例如 `128/64/4/2`；也可以按投影指定，例如
+  `qkv:256/64/8/2,w2:128/64/4/4`；或用 `default` 采用内置表。不适用于某个投影的 tile 会跳过并打印消息。
+  `scripts/vae_exact_probe.py` 会在你的 Mac 上检查每种 tile，并打印最快的设置。
+- `--video-vae-one-pass-kernels`（需要 `--video-vae-w8a8 fused`）：解码器的量化 kernel 每行只读一次，而不是两次；
+  Q/K norm + rotary 的 kernel 每次搬 16 字节。运算与顺序都不变。
+
 ---
 
 ← 上一步：[测速与方法](bench-method.zh-CN.md) · 下一步：[质量](quality.zh-CN.md) → · [排错](troubleshooting.zh-CN.md)

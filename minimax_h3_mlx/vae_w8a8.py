@@ -117,6 +117,121 @@ _QK_ROPE_SRC = r"""
   else { for (int i = 0; i < D; ++i) vo[off + i] = static_cast<T>(v[i]); }
 """
 
+# --video-vae-one-pass-kernels: the same arithmetic as _QK_ROPE_SRC with each head row read and written 16 bytes
+# at a time (bf16, head dim a multiple of 8). bf16 -> float32 is a bit shift, so the values are identical.
+_QK_ROPE_V2_SRC = _QK_ROPE_SRC.replace(
+    "  const device T* src = qkv + (size_t)bn * (3 * H * D) + (h * 3 + which) * D;\n"
+    "  float v[D];\n"
+    "  for (int i = 0; i < D; ++i) v[i] = float(src[i]);\n",
+    r"""  const device uint4* src = (const device uint4*)(qkv + (size_t)bn * (3 * H * D) + (h * 3 + which) * D);
+  float v[D];
+  for (int i = 0; i < D / 8; ++i) {
+    const uint4 w = src[i];
+    v[8 * i + 0] = as_type<float>(w.x << 16); v[8 * i + 1] = as_type<float>(w.x & 0xffff0000u);
+    v[8 * i + 2] = as_type<float>(w.y << 16); v[8 * i + 3] = as_type<float>(w.y & 0xffff0000u);
+    v[8 * i + 4] = as_type<float>(w.z << 16); v[8 * i + 5] = as_type<float>(w.z & 0xffff0000u);
+    v[8 * i + 6] = as_type<float>(w.w << 16); v[8 * i + 7] = as_type<float>(w.w & 0xffff0000u);
+  }
+""").replace(
+    "  if (which == 0) { for (int i = 0; i < D; ++i) qo[off + i] = static_cast<T>(v[i]); }\n"
+    "  else if (which == 1) { for (int i = 0; i < D; ++i) ko[off + i] = static_cast<T>(v[i]); }\n"
+    "  else { for (int i = 0; i < D; ++i) vo[off + i] = static_cast<T>(v[i]); }\n",
+    r"""  device T* dst = which == 0 ? qo : (which == 1 ? ko : vo);
+  device uint4* d4 = (device uint4*)(dst + off);
+  for (int i = 0; i < D / 8; ++i) {
+    uint p[8];
+    for (int j = 0; j < 8; ++j) p[j] = uint(as_type<ushort>(static_cast<T>(v[8 * i + j])));
+    d4[i] = uint4(p[0] | (p[1] << 16), p[2] | (p[3] << 16), p[4] | (p[5] << 16), p[6] | (p[7] << 16));
+  }
+""")
+assert "uint4" in _QK_ROPE_V2_SRC and "qo[off + i]" not in _QK_ROPE_V2_SRC
+
+# --video-vae-one-pass-kernels: rotate-and-quantize in one read. The two-pass kernels (_QROT_NORM_SRC above,
+# w8a8._QROT_SRC and w8a8._QROT_SWIGLU_SRC) read the row, apply SiLU * up and the Hadamard transform once for the
+# row maximum and again for the codes. Here each simdgroup keeps its BPS rotated blocks in registers between the
+# reduction and the quantization: the same operations in the same order, so the codes and scales are identical.
+_QROT_ONCE_SRC = r"""
+  const int K = KDIM;
+  const int row = threadgroup_position_in_grid.x;
+  const uint sg = simdgroup_index_in_threadgroup;
+  const uint lane = thread_index_in_simdgroup;
+  const int nb = K / (32 * EPL);
+  const float norm = rsqrt(float(32 * EPL));
+  float mxv = 0.0f;
+  float ssv = 0.0f;
+  float vv[BPS][EPL];
+  for (int ib = 0; ib < BPS; ++ib) {
+    const int blk = (int)sg + ib * NSGQ;
+    if (blk < nb) {
+      const int base = blk * 32 * EPL + lane * EPL;
+      float v[EPL];
+      LOAD_ROW
+      for (int s = 1; s < EPL; s <<= 1) {
+        for (int j = 0; j < EPL; ++j) {
+          if ((j & s) == 0) { float a = v[j], b = v[j + s]; v[j] = a + b; v[j + s] = a - b; }
+        }
+      }
+      for (ushort ls = 1; ls < 32; ls <<= 1) {
+        const bool upper = (lane & ls) != 0;
+        for (int j = 0; j < EPL; ++j) {
+          float o = simd_shuffle_xor(v[j], ls);
+          v[j] = upper ? (o - v[j]) : (v[j] + o);
+        }
+      }
+      ACCUMULATE
+      for (int j = 0; j < EPL; ++j) vv[ib][j] = v[j];
+    }
+  }
+  float inv;
+  {
+    threadgroup float red[32];
+    threadgroup float red2[32];
+    mxv = simd_max(mxv);
+    ssv = simd_sum(ssv);
+    if (lane == 0) { red[sg] = mxv; red2[sg] = ssv; }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    float v = lane < NSGQ ? red[lane] : 0.0f;
+    float v2 = lane < NSGQ ? red2[lane] : 0.0f;
+    float s = max(simd_max(v), 1e-8f) / 127.0f;
+    float tot = simd_sum(v2);
+    if (sg == 0 && lane == 0) sx[row] = s * (NORM ? rsqrt(tot / float(K) + EPS_VALUE) : 1.0f);
+    inv = 1.0f / s;
+  }
+  for (int ib = 0; ib < BPS; ++ib) {
+    const int blk = (int)sg + ib * NSGQ;
+    if (blk < nb) {
+      const int base = blk * 32 * EPL + lane * EPL;
+      device char* qr = (device char*)(q + (size_t)row * K + base);
+      for (int j = 0; j < EPL; ++j) qr[j] = char(clamp(rint(vv[ib][j] * norm * inv), -127.0f, 127.0f));
+    }
+  }
+"""
+_QROT_ONCE_ACC = {
+    "norm": "for (int j = 0; j < EPL; ++j) { float t = v[j] * norm; mxv = max(mxv, abs(t)); ssv += t * t; }",
+    "plain": "for (int j = 0; j < EPL; ++j) mxv = max(mxv, abs(v[j] * norm));",
+}
+_QROT_ONCE_LOAD = {
+    "plain": "const device T* xr = x + (size_t)row * K;\n"
+             "      for (int j = 0; j < EPL; ++j) v[j] = float(xr[base + j]);",
+    "swiglu": "const device T* xr = x + (size_t)row * 2 * K;\n"
+              "      for (int j = 0; j < EPL; ++j) { float g = float(xr[base + j]); float u = float(xr[K + base + j]);"
+              " v[j] = g / (1.0f + metal::exp(-g)) * u; }",
+}
+
+_ONE_PASS = False
+
+
+def set_one_pass_kernels(enabled: bool) -> None:
+    """``--video-vae-one-pass-kernels``: one-read rotate-and-quantize and 16-byte Q/K norm + rotary rows in the
+    fused decoder block. Same values, bit for bit; default off."""
+    global _ONE_PASS
+    _ONE_PASS = bool(enabled)
+
+
+def one_pass_kernels_enabled() -> bool:
+    return _ONE_PASS
+
+
 _kernels: dict = {}
 
 
@@ -163,7 +278,10 @@ def qrot_norm(x, hb, eps, *, nsgq=8):
 def qk_norm_rope(qkv, cos, sin, heads, dim_head, eps, batch, tokens):
     """Per-head interleaved qkv [B*N, H*3*D] -> q, k (RMS-normed, rotary on the first R dims), v as (B, H, N, D)."""
     rdim = int(cos.shape[-1])
-    k = _kernel("vae_qk_norm_rope", ["qkv", "cosv", "sinv"], ["qo", "ko", "vo"], _eps_src(_QK_ROPE_SRC, eps))
+    if _ONE_PASS and qkv.dtype == mx.bfloat16 and dim_head % 8 == 0:
+        k = _kernel("vae_qk_norm_rope_v2", ["qkv", "cosv", "sinv"], ["qo", "ko", "vo"], _eps_src(_QK_ROPE_V2_SRC, eps))
+    else:
+        k = _kernel("vae_qk_norm_rope", ["qkv", "cosv", "sinv"], ["qo", "ko", "vo"], _eps_src(_QK_ROPE_SRC, eps))
     cos = cos.reshape(cos.shape[0], cos.shape[1], rdim).astype(mx.float32)
     sin = sin.reshape(sin.shape[0], sin.shape[1], rdim).astype(mx.float32)
     if cos.shape[0] != batch:
@@ -175,6 +293,24 @@ def qk_norm_rope(qkv, cos, sin, heads, dim_head, eps, batch, tokens):
                  grid=(total, 1, 1), threadgroup=(256, 1, 1),
                  output_shapes=[shape, shape, shape], output_dtypes=[qkv.dtype] * 3)
     return q, kk, v
+
+
+def qrot_once(x, hb, *, mode, eps=0.0, nsgq=8):
+    """One-read rotate-and-quantize. ``mode``: ``norm`` (as :func:`qrot_norm`), ``plain``
+    (as ``w8a8.quant_rows_int8_hadamard``) or ``swiglu`` (as ``w8a8.quant_swiglu_rows_int8_hadamard``)."""
+    m, width = x.shape
+    k = width // 2 if mode == "swiglu" else width
+    if (mode == "swiglu" and width % 2) or k % hb or hb % 32:
+        raise ValueError(f"rotation block {hb} must be a multiple of 32 dividing K={k}")
+    nb = k // hb
+    bps = (nb + nsgq - 1) // nsgq
+    src = (_QROT_ONCE_SRC.replace("LOAD_ROW", _QROT_ONCE_LOAD["swiglu" if mode == "swiglu" else "plain"])
+           .replace("ACCUMULATE", _QROT_ONCE_ACC["norm" if mode == "norm" else "plain"]))
+    kern = _kernel(f"vae_w8a8_qrot_once_{mode}", ["x"], ["q", "sx"], _eps_src(src, eps))
+    return kern(inputs=[x], template=[("T", x.dtype), ("EPL", hb // 32), ("NSGQ", nsgq), ("BPS", bps), ("KDIM", k),
+                                      ("NORM", mode == "norm")],
+                grid=(m * nsgq * 32, 1, 1), threadgroup=(nsgq * 32, 1, 1),
+                output_shapes=[(m, k), (m,)], output_dtypes=[mx.int8, mx.float32])
 
 
 _hadamards: dict = {}
@@ -258,18 +394,87 @@ class FusedBlock:
         return self
 
 
+# --video-vae-gemm-tile: int8 GEMM tiles for the fused decoder only (None = each projection's tile from conversion,
+# which follows a global --w8a8-tile).
+_DECODE_TILE: dict | None = None
+
+
+def parse_gemm_tile(spec: str | None) -> dict | None:
+    """``default`` (the per-shape table in ``w8a8.pick_tile``, ignoring a global ``--w8a8-tile``), ``TM/TN/NSG/SWZ``
+    for all four projections, or ``qkv:T,out:T,w1:T,w2:T`` (any subset). Speed only: int8 products accumulate
+    exactly in int32, and the float32 epilogue is the same per element, so every tile gives the same output bits."""
+    if not spec:
+        return None
+
+    def one(t: str):
+        if t == "default":
+            return "default"
+        try:
+            tm, tn, nsg, swz = (int(v) for v in t.split("/"))
+        except ValueError:
+            raise ValueError(f"VAE GEMM tile must look like 128/64/4/2 or default, got {t!r}") from None
+        if tm not in (128, 256) or tn not in (32, 64, 128) or nsg not in (4, 8) or swz not in (1, 2, 4):
+            raise ValueError(f"unsupported VAE GEMM tile {t!r}: tm 128|256, tn 32|64|128, nsg 4|8, swz 1|2|4")
+        return dict(tm=tm, tn=tn, nsg=nsg, swz=swz)
+
+    if ":" not in spec:
+        return {"*": one(spec)}
+    out = {}
+    for part in spec.split(","):
+        name, _, t = part.partition(":")
+        if name not in FusedBlock.PROJECTIONS:
+            names = ", ".join(FusedBlock.PROJECTIONS)
+            raise ValueError(f"VAE GEMM tile projection must be one of {names}, got {name!r}")
+        if name in out:
+            raise ValueError(f"VAE GEMM tile names projection {name!r} twice in {spec!r}")
+        out[name] = one(t)
+    return out
+
+
+_tile_fallbacks: set[str] = set()  # projections whose fallback has been printed for the current spec
+
+
+def set_decode_gemm_tile(spec: str | None) -> None:
+    global _DECODE_TILE
+    _DECODE_TILE = parse_gemm_tile(spec)
+    _tile_fallbacks.clear()
+
+
+def _tile(p: FusedProjection, name: str) -> dict:
+    """The GEMM tile for projection ``name``: the switch's, or the conversion-time tile when the switch is off, does
+    not name this projection, or asks for a ``tn`` that does not divide its N (printed once per projection)."""
+    if _DECODE_TILE is None:
+        return p.tile
+    t = _DECODE_TILE.get(name, _DECODE_TILE.get("*"))
+    n, k = p.codes.shape
+    if t == "default":
+        return w8.default_tile(int(k), int(n))
+    if t is None:
+        return p.tile
+    if int(n) % t["tn"]:
+        if name not in _tile_fallbacks:
+            _tile_fallbacks.add(name)
+            asked, kept = ("/".join(str(d[key]) for key in ("tm", "tn", "nsg", "swz")) for d in (t, p.tile))
+            print(f"  --video-vae-gemm-tile: {name} keeps {kept}, because tn {t['tn']} of {asked} does not divide "
+                  f"its {int(n)} outputs", flush=True)
+        return p.tile
+    return t
+
+
 def fused_block_forward(f: FusedBlock, x: mx.array, rotary) -> mx.array:
     b, n, dim = x.shape
     x2 = x.reshape(b * n, dim)
-    qa, sa = qrot_norm(x2, f.qkv.hb, f.norm1_eps)
-    qkv = gemm_ep(qa, f.qkv.codes, sa, f.qkv.scale, f.qkv.bias, tile=f.qkv.tile, out_dtype=x.dtype)
+    once = _ONE_PASS
+    qa, sa = qrot_once(x2, f.qkv.hb, mode="norm", eps=f.norm1_eps) if once else qrot_norm(x2, f.qkv.hb, f.norm1_eps)
+    qkv = gemm_ep(qa, f.qkv.codes, sa, f.qkv.scale, f.qkv.bias, tile=_tile(f.qkv, "qkv"), out_dtype=x.dtype)
     q, k, v = qk_norm_rope(qkv, rotary[0], rotary[1], f.heads, f.dim_head, f.attn_eps, b, n)
     o = mx.fast.scaled_dot_product_attention(q, k, v, scale=f.scale)
     o = o.transpose(0, 2, 1, 3).reshape(b * n, f.heads * f.dim_head)
-    qo, so = w8.quant_rows_int8_hadamard(o, f.out.hb)
-    x2 = gemm_ep(qo, f.out.codes, so, f.out.scale, f.out.bias, x2, tile=f.out.tile, out_dtype=x.dtype)
-    qf, sf = qrot_norm(x2, f.w1.hb, f.norm2_eps)
-    fused = gemm_ep(qf, f.w1.codes, sf, f.w1.scale, f.w1.bias, tile=f.w1.tile, out_dtype=x.dtype)
-    qs, ss = w8.quant_swiglu_rows_int8_hadamard(fused, f.w2.hb)
-    x2 = gemm_ep(qs, f.w2.codes, ss, f.w2.scale, f.w2.bias, x2, tile=f.w2.tile, out_dtype=x.dtype)
+    qo, so = qrot_once(o, f.out.hb, mode="plain") if once else w8.quant_rows_int8_hadamard(o, f.out.hb)
+    x2 = gemm_ep(qo, f.out.codes, so, f.out.scale, f.out.bias, x2, tile=_tile(f.out, "out"), out_dtype=x.dtype)
+    qf, sf = qrot_once(x2, f.w1.hb, mode="norm", eps=f.norm2_eps) if once else qrot_norm(x2, f.w1.hb, f.norm2_eps)
+    fused = gemm_ep(qf, f.w1.codes, sf, f.w1.scale, f.w1.bias, tile=_tile(f.w1, "w1"), out_dtype=x.dtype)
+    qs, ss = (qrot_once(fused, f.w2.hb, mode="swiglu") if once
+              else w8.quant_swiglu_rows_int8_hadamard(fused, f.w2.hb))
+    x2 = gemm_ep(qs, f.w2.codes, ss, f.w2.scale, f.w2.bias, x2, tile=_tile(f.w2, "w2"), out_dtype=x.dtype)
     return x2.reshape(b, n, dim)

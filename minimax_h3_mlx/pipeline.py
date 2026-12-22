@@ -1899,6 +1899,11 @@ class MiniMaxH3Pipeline:
         # by np.array below, after it has been emptied, so the final assembly peaks as before.
         with decode_buffer_cache(self._video_vae_cache_mb), decoder_rope_cache(self._video_vae_rope_cache):
             decoded = self.video_vae.decode(decode_latents_fn(), **tile_options)
+        from .video_vae import frames_to_uint8_host, gpu_post_enabled
+
+        if gpu_post_enabled():
+            # --video-vae-gpu-post: the same float32 post-processing on the GPU; only uint8 frames come back
+            return frames_to_uint8_host(decoded, PIXEL_MEAN, PIXEL_STD)
         frames = np.array(decoded.astype(mx.float32))
         del decoded
         # The VAE decodes into ImageNet-normalized RGB over a [0, 1] base range.
@@ -1909,7 +1914,8 @@ class MiniMaxH3Pipeline:
         return (frames * 255.0 + 0.5).astype(np.uint8)
 
     def _decode_video_streamed(self, rows, num_latent_frames, latent_height, latent_width, sink) -> np.ndarray:
-        """``_decode_video`` for ``--stream-mux``: each finished chunk goes to ``sink`` as float32.
+        """``_decode_video`` for ``--stream-mux``: each finished chunk goes to ``sink`` as float32 (as uint8 frames
+        with ``--video-vae-gpu-post``).
 
         Same latents, same tile decodes and the same stitching graph per element; each chunk's
         stitch is evaluated as soon as its tiles are done (inside the buffer cache) and copied to the
@@ -1917,11 +1923,16 @@ class MiniMaxH3Pipeline:
         decodes the next chunk. Returns the whole uint8 clip the sink assembled.
         """
         decode_latents_fn, tile_options = self._prepare_video_decode(rows, num_latent_frames, latent_height, latent_width)
-        from .video_vae import decode_buffer_cache, decoder_rope_cache
+        from .video_vae import decode_buffer_cache, decoder_rope_cache, frames_to_uint8, gpu_post_enabled
 
+        gpu_post = gpu_post_enabled()
         with decode_buffer_cache(self._video_vae_cache_mb), decoder_rope_cache(self._video_vae_rope_cache):
             for chunk in self.video_vae.decode_chunks(decode_latents_fn(), **tile_options):
-                sink.push(np.array(chunk.astype(mx.float32)))
+                if gpu_post:
+                    # --video-vae-gpu-post: the chunk leaves the GPU as uint8 frames; the sink only writes them
+                    sink.push(np.array(frames_to_uint8(chunk, PIXEL_MEAN, PIXEL_STD, channels_last=True)))
+                else:
+                    sink.push(np.array(chunk.astype(mx.float32)))
                 del chunk
         video = sink.wait_video()
         if video is None:

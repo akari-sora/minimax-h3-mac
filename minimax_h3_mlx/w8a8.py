@@ -408,13 +408,18 @@ def set_w8a8_tile(spec: str | None) -> None:
     _TILE_OVERRIDE = dict(tm=tm, tn=tn, nsg=nsg, swz=swz)
 
 
-def pick_tile(k: int, n: int) -> dict:
-    """Tile config from the Apple M6 sweep (research/m6-matmul/results/05, 06, 14)."""
-    if _TILE_OVERRIDE is not None and n % _TILE_OVERRIDE["tn"] == 0:
-        return dict(_TILE_OVERRIDE)
+def default_tile(k: int, n: int) -> dict:
+    """Per-shape tile from the Apple M6 sweep (research/m6-matmul/results/05, 06, 14), ignoring ``set_w8a8_tile``."""
     if k >= 2 * n:
         return dict(tm=256, tn=32, nsg=4, swz=1)
     return dict(tm=256, tn=64, nsg=8, swz=2)
+
+
+def pick_tile(k: int, n: int) -> dict:
+    """``set_w8a8_tile``'s tile when it fits ``n``, else :func:`default_tile`."""
+    if _TILE_OVERRIDE is not None and n % _TILE_OVERRIDE["tn"] == 0:
+        return dict(_TILE_OVERRIDE)
+    return default_tile(k, n)
 
 
 def int8_gemm(a, b, sa, sb, *, tm=256, tn=64, nsg=8, swz=2, out_dtype=mx.bfloat16):
