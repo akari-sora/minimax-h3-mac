@@ -19,6 +19,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 
+import minimax_h3_mlx.dit as dit_module  # noqa: E402
 import minimax_h3_mlx.load as load_module  # noqa: E402
 import minimax_h3_mlx.pipeline as pipeline_module  # noqa: E402
 import minimax_h3_mlx.streaming as streaming_module  # noqa: E402
@@ -30,8 +31,10 @@ from minimax_h3_mlx.overhead import set_overhead_options  # noqa: E402
 from minimax_h3_mlx.stream_mux import StreamMux  # noqa: E402
 from minimax_h3_mlx.worker import Worker  # noqa: E402
 from test_audio_jobs import AudioVAE, RecordingDiT, TextEncoder  # noqa: E402
+from test_streaming_block import write_checkpoint  # noqa: E402
 
 FFMPEG = resolve_ffmpeg()
+STREAMING_LOADER = streaming_module.load_streaming_dit  # the real one: the fixture replaces it
 pytestmark = pytest.mark.skipif(FFMPEG is None, reason="needs ffmpeg")
 gpu = pytest.mark.skipif(not mx.metal.is_available(), reason="needs the Metal GPU")
 
@@ -97,6 +100,9 @@ def tiny(monkeypatch, tmp_path):
     video_vae.set_decoder_block_eval(True)
     vae_w8a8.set_decode_gemm_tile(None)
     vae_w8a8.set_one_pass_kernels(False)
+    dit_module.set_sdpa_serial_heads(dit_module.SDPA_SERIAL_HEADS_DEFAULT)
+    dit_module.set_sdpa_serial_min_rows(0)
+    streaming_module.set_dit_resident_gb(0.0)
 
 
 # canvas A, canvas B, then A again with another seed, and a draft-then-refine clip with a duration of its own
@@ -107,8 +113,7 @@ CLIPS = [("a fox", "--resolution", "96x64", "--seed", "3", "--duration", "1"),
 
 
 def _argv(clip, out, switches):
-    # --keep-adaln: the tiny DiT has no block provider to read its AdaLN projections from again for the next clip
-    return [*clip, "--checkpoint", "models/none", "--low-memory", "--keep-adaln", "--steps", "3", "--ffmpeg", FFMPEG,
+    return [*clip, "--checkpoint", "models/none", "--low-memory", "--steps", "3", "--ffmpeg", FFMPEG,
             "--output", str(out), *switches]
 
 
@@ -116,8 +121,11 @@ def _files(out: Path) -> tuple[str, str]:
     return tuple(hashlib.sha256(p.read_bytes()).hexdigest() for p in (out, out.with_suffix(".wav")))
 
 
-def _cold_then_worker(loads, tmp_path, switches):
+def _cold_then_worker(loads, tmp_path, switches, streamed=False):
     from minimax_h3_mlx import generate_cli
+
+    if not streamed:  # without a block provider the AdaLN projections cannot be read again for the next clip
+        switches = [*switches, "--keep-adaln"]
 
     cold, warm = [], []
     for name in ("cold", "warm"):
@@ -152,6 +160,36 @@ def test_worker_clips_are_the_cold_runs_files(tiny, tmp_path, mux, post):
 def test_worker_clips_are_the_cold_runs_files_fused_w8a8(tiny, tmp_path, mux, chip):
     """The production decoder: fused W8A8 in bf16, converted once and kept, with the exact and the per-chip switches."""
     _cold_then_worker(tiny, tmp_path, [*mux, *EXACT, "--video-vae-gpu-post", *FUSED, *CHIP[chip]])
+
+
+@pytest.mark.parametrize("resident", [[], ["--dit-resident-gb", "32"]], ids=["streamed", "resident"])
+def test_worker_clips_are_the_cold_runs_files_streamed_dit(tiny, monkeypatch, tmp_path, resident):
+    """The DiT as a worker keeps it: blocks streamed from a checkpoint, one attention call over all heads, and with
+    --dit-resident-gb the blocks of the first clip's first forward serve every later forward of every clip."""
+    root = tmp_path / "dit"
+    root.mkdir()
+    dit = RecordingDiT()
+    write_checkpoint(root, dit._dit, dit.config, quantized=False)
+    providers = []
+
+    def load(*a, **kw):
+        tiny.append("dit")
+        model, provider = STREAMING_LOADER(root)
+        providers.append(provider)
+        return model, provider
+
+    monkeypatch.setattr(streaming_module, "load_streaming_dit", load)
+    _cold_then_worker(tiny, tmp_path, ["--stream-mux", "--video-vae-gpu-post", "--video-vae-no-block-eval", "--stream-blocks",
+                                       "--sdpa-serial-heads", "0", "--sdpa-serial-heads-min-rows", "8000",
+                                       "--memory-limit-gb", "48", *resident], streamed=True)
+    assert dit_module._sdpa_serial_heads == 0
+    assert len(providers) == len(CLIPS) + 1  # one per cold run, one for the worker
+    kept, blocks = providers[-1], dit.config.num_layers
+    if resident:
+        assert len(kept._resident) == blocks
+        assert kept.resident_hits == sum(p.resident_hits + blocks for p in providers[:-1]) - blocks
+    else:
+        assert kept.resident_hits == 0
 
 
 @pytest.mark.parametrize("route", ["default", "audio-first", "stream", "no-audio"])
