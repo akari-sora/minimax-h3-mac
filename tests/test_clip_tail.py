@@ -275,6 +275,23 @@ def test_the_file_and_what_cannot_be_combined():
     raises("gain", pipe, "p", duration_seconds=2, seed=3, hold_tail=again, **CLIP)
 
 
+def test_the_command_line_wants_a_name_the_next_clip_can_open():
+    import contextlib
+    import io
+
+    from minimax_h3_mlx.generate_cli import parse_args
+
+    base = ["prompt", "--checkpoint", "unused", "--save-tail"]
+    assert parse_args(base + ["a/clip.safetensors"], env={}).save_tail == "a/clip.safetensors"
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        try:
+            parse_args(base + ["clip.tail"], env={})
+        except SystemExit:
+            pass
+    assert "must end in .safetensors" in err.getvalue()
+
+
 if __name__ == "__main__":
     mx.set_default_device(mx.cpu)
     for name, test in list(globals().items()):

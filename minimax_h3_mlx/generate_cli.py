@@ -1194,6 +1194,8 @@ def _validate(parser: argparse.ArgumentParser, args: argparse.Namespace, env: Ma
             parser.error("--hold-tail keeps the gain of the clip it continues: no --audio-loudness-lufs")
     if args.save_tail and args.audio_only:
         parser.error("--save-tail needs a picture: not with --audio-only")
+    if args.save_tail and Path(args.save_tail).suffix != ".safetensors":  # mlx would add it to any other name
+        parser.error("--save-tail writes a safetensors file: the name must end in .safetensors")
     if args.context_audio_frames < 0:
         parser.error("--context-audio-frames must be non-negative")
     if args.audio_extra_steps < 0:

@@ -134,6 +134,13 @@ for tag in ['warmF', 'warmS', *bench['order']]:
 PYTHON
 ```
 
-Compare each timed MP4 with the matching checksum above using `shasum -a 256`. Results on other devices
+The checksums above belong to engines up to v0.3.0. Later engines end the sound exactly with the picture, so the MP4 and
+the WAV are other files while the picture is the same. The picture alone compares across versions:
+
+```bash
+ffmpeg -v error -i clip.mp4 -map 0:v -c copy -f md5 -   # presets b1c8f12c88fe3f97a5d6cf7654df2b99, stock 7a8ba29dbccf3a7fc7d62929ab4ac89d
+```
+
+With an engine up to v0.3.0, compare each timed MP4 with the matching checksum above using `shasum -a 256`. Results on other devices
 and software versions may differ. [Report a run](https://github.com/akari-sora/minimax-h3-mac/issues/new?template=timing-report.yml)
 with your hardware, flags, cache state and all individual times.
