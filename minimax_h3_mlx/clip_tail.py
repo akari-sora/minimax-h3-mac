@@ -137,16 +137,17 @@ def carry_gain(raw: np.ndarray, gain: float, cut_seconds: float, sample_rate: in
     """The decoder's sound ``(2, samples)`` at the gain of the earlier clip, and the gain at its end.
 
     That gain was measured on the earlier clip: a quiet one gets a large one, and louder sound after it would clip. The
-    level is kept up to the join and then goes down to what the new sound can take: over half a second, or by the time the
-    first loud sound comes (no faster than in GAIN_RAMP_MIN_SECONDS, which would click).
+    level is kept up to the join and then goes down to what the new sound can take: over half a second, or as slowly as
+    the loud sounds on the way allow (no faster than in GAIN_RAMP_MIN_SECONDS, which would click).
     """
-    level = np.abs(raw[:, int(round(cut_seconds * sample_rate)):]).max(axis=0, initial=0.0)
+    level = np.abs(raw[:, int(round(cut_seconds * sample_rate)):]).max(axis=0, initial=0.0).astype(np.float64)
     peak = float(level.max(initial=0.0))
     end = min(gain, PEAK_LIMIT / peak) if peak > 0 else gain
     if end < gain:
         seconds = np.arange(raw.shape[1]) / sample_rate
-        loud = float(np.argmax(level * gain > PEAK_LIMIT)) / sample_rate
-        ramp = min(GAIN_RAMP_SECONDS, max(GAIN_RAMP_MIN_SECONDS, loud))
+        over = np.flatnonzero(level * gain > PEAK_LIMIT)  # each of them must have come down enough at its own time
+        fits = np.min(over / sample_rate * np.log(gain / end) / np.log(level[over] * gain / PEAK_LIMIT))
+        ramp = min(GAIN_RAMP_SECONDS, max(GAIN_RAMP_MIN_SECONDS, float(fits)))
         gains = np.exp(np.interp(seconds, [cut_seconds, cut_seconds + ramp], np.log([gain, end])))
     else:
         gains = gain

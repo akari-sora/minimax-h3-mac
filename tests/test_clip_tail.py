@@ -190,6 +190,11 @@ def test_loud_sound_after_a_quiet_clip_does_not_clip():
         raw = np.where(t < loud_from, 0.002, 0.2) * np.sin(2 * np.pi * 200 * t)
         out, _ = carry_gain(np.stack([raw, raw]).astype(np.float32), 90.0, 1.0, RATE)
         assert (np.abs(out) >= 1.0).sum() / RATE < 0.03, loud_from
+    raw = np.where(t < 3.0, 0.002, 0.2) * np.sin(2 * np.pi * 200 * t)
+    raw[int(1.01 * RATE)] = 0.0105  # one crackle a little over the limit: the room does not drop because of it
+    out, _ = carry_gain(np.stack([raw, raw]).astype(np.float32), 90.0, 1.0, RATE)
+    assert np.abs(out[:, int(1.045 * RATE):int(1.055 * RATE)]).max() > 0.002 * 90 / 2
+    assert (np.abs(out) >= 1.0).sum() == 0
 
 
 def test_sound_that_ends_early_is_mirrored_not_silent():
