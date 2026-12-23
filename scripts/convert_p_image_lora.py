@@ -10,7 +10,7 @@ The ComfyUI file targets ``blocks.N`` / ``token_refiner.blocks.N`` ``attn.qkv_pr
 ``mlp.fc1`` and ``mlp.fc2`` with ``alpha`` per projection. Its fused-QKV adapter (rank 3r) is block
 diagonal: ``lora_B``'s q / k / v row thirds each read only their own third of the rank. That is
 checked and the adapter split into exact ``attn.to_q`` / ``to_k`` / ``to_v`` adapters of rank r, which
-lets the engine run its fused q/k/v LoRA kernel and does a third of the ``lora_B`` work. ``mlp.fc1``
+does a third of the ``lora_B`` work. ``mlp.fc1``
 (``[gate; value]`` rows) becomes ``ff.net.0.proj`` in diffusers' ``[value; gate]`` order, ``out_proj``
 becomes ``attn.to_out.0`` and ``fc2`` ``ff.net.2``. ``alpha / rank`` is folded into ``lora_B``
 (refused unless it is a power of two, so the fold is exact).

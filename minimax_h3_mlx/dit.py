@@ -1985,8 +1985,9 @@ class Attention(nn.Module):
     def _lora_fused_qkv_applies(self, x: mx.array, rotary, lora) -> bool:
         if not (_lora_fused_qkv and lora is not None and rotary is not None):
             return False
+        split = [lora.has(t) for t in ("attn.to_q", "attn.to_k", "attn.to_v")]
         ok = (
-            (lora.has("attn.qkv_proj") or all(lora.has(t) for t in ("attn.to_q", "attn.to_k", "attn.to_v")))
+            (not any(split) if lora.has("attn.qkv_proj") else all(split))
             and int(x.shape[0]) == 1
             and self.head_dim == 128
             and int(rotary[0].shape[-1]) == 96
@@ -2034,8 +2035,9 @@ class Attention(nn.Module):
             metadata={"sequence_length": S},
         )
 
-    def _lora_fused_qkv_tensors(self, x: mx.array, rotary, lora) -> tuple[mx.array, mx.array, mx.array]:
-        """``--lora-fused-qkv``: one pass for the q/k/v LoRA adds, q/k RMSNorm, RoPE and SDPA layout."""
+    def _lora_fused_qkv_tensors(self, x: mx.array, rotary, lora) -> tuple[mx.array, mx.array, mx.array] | None:
+        """``--lora-fused-qkv``: one pass for the q/k/v LoRA adds, q/k RMSNorm, RoPE and SDPA layout. None when the
+        projection is not in the dtype of ``x`` (quantized weights whose scales are not bf16): the MLX ops then."""
         B, S, _ = x.shape
         qkv = profiled_call(
             "attention.qkv_projection",
@@ -2043,6 +2045,9 @@ class Attention(nn.Module):
             lambda: self._qkv_project(x, lora=lora).reshape(B, S, self.heads, 3, self.head_dim),
             metadata={"heads": self.heads, "head_dim": self.head_dim, "sequence_length": S},
         )
+        if qkv.dtype != x.dtype:
+            _warn_fused_fallback("--lora-fused-qkv", f"the q/k/v projection is {qkv.dtype}, not {x.dtype}")
+            return None
 
         def glue() -> tuple[mx.array, mx.array, mx.array]:
             if lora.has("attn.qkv_proj"):  # one delta for the interleaved projection
@@ -2086,8 +2091,9 @@ class Attention(nn.Module):
         if rotary is not None and self.use_qkv_rmsnorm_rotary_sdpa_metal_candidate and lora is None:
             q, k, v = self._qkv_rmsnorm_rotary_sdpa_tensors(x, rotary)
             fused_rotary = True
-        elif self._lora_fused_qkv_applies(x, rotary, lora):
-            q, k, v = self._lora_fused_qkv_tensors(x, rotary, lora)
+        elif (self._lora_fused_qkv_applies(x, rotary, lora)
+              and (fused := self._lora_fused_qkv_tensors(x, rotary, lora)) is not None):
+            q, k, v = fused
             fused_rotary = True
         elif self._base_fused_qkv_applies(x, rotary, lora):
             q, k, v = self._base_fused_qkv_tensors(x, rotary)

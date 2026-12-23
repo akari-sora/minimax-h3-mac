@@ -52,7 +52,7 @@ def compare_with_whole_chunks(exact: bool):
     for change in ({}, {"token_drop": 0}, {"token_drop": 4}, {"clip_length": 5, "token_drop": 1}):
         vae = tiny(**change)
         for frames in (1, 3, 5, 17, 20, 22, 39):
-            x = mx.random.normal((1, 3, frames, 24, 20))
+            x = mx.random.normal((2 if frames == 22 else 1, 3, frames, 24, 20))
             expected = whole_chunks(vae, x)
             seen, encode_clip = [], vae._encode_clip
             vae._encode_clip = lambda clip: (seen.append(clip.shape[1]), encode_clip(clip))[1]
@@ -127,6 +127,19 @@ def test_every_condition_encode_runs_under_the_cache_and_gives_the_limit_back():
             assert limit_now() == 0 and mx.get_cache_memory() == 0
             assert [block.kind for block in blocks] == ["image", "video"]
             runs.append((rows, frames))
+        def broken(clip):
+            raise RuntimeError("encode failed")
+
+        vae._encode_clip = broken
+        for encode in (lambda: pipe._encode_conditions(prepared, context, None),
+                       lambda: pipe._encode_keyframes_cached([picture], 32, 32)):
+            try:
+                encode()
+            except RuntimeError as error:
+                assert "encode failed" in str(error)
+            else:
+                raise AssertionError("the failed encode went unnoticed")
+            assert limit_now() == 0 and mx.get_cache_memory() == 0
     finally:
         mx.set_cache_limit(previous)
     assert all(mx.array_equal(a, b).item() for a, b in zip(*runs))

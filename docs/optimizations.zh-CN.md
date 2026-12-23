@@ -184,12 +184,16 @@ python scripts/generate.py "$PROMPT" "${BASE[@]}" "${PDMD[@]}" "${AUDIO[@]}" "${
 | 22 帧，M6 24 GB | 84.6 s | 55.2 s | 4,096 时 54.0 s，不用开 |
 
 `--lora-fused-qkv` 现在也支持整个 q/k/v 投影共用一个 delta 的 adapter（`attn.qkv_proj`），例如 Turbo v4 和参考生成的 adapter；
-之前遇到它们只会打印警告，没有作用。加一段 5 秒参考视频的整段片子（480x864、5 秒、两次 DiT 前向、W8A8 权重、M5 Ultra 256 GB，各跑
-一次）从 281.9 s 降到 153.4 s，MP4 和 WAV 相同。那次用的开关：`--text-encoder-fast-stream --adaln-disk-cache DIR
---video-vae-decoder-only --video-vae-param-cache DIR --video-vae-cache-mb 256 --video-vae-encode-cache-mb 8192 --lora-fused-qkv
---sdpa-out-concat --lora-fused-swiglu --lora-fused-residual --adaln-affine-metal --w8a8-fused-residual --w8a8-fused-swiglu-quant
---w8a8-fused-adaln-quant --w8a8-tile 128/64/4/2 --w8a8-fc2-split-k 4 --dit-cache-mb 6144 --dit-resident-gb 24 --memory-limit-gb 32
---sdpa-serial-heads 0`。峰值从 13.6 GB 升到 35.7 GB，所以只适合内存远大于 36 GB 的 Mac。对照组本来就开了 AdaLN 缓存。
+之前遇到它们只会打印警告，没有作用。
+
+全部合起来：加一段 5 秒参考视频的片子（480x864、5 秒、两次 DiT 前向、W8A8 权重、M5 Ultra 256 GB，各跑一次）从 281.9 s 降到
+153.4 s，MP4 和 WAV 相同。两次都开了 `--low-memory --stream-blocks --w8a8-prefetch --adaln-disk-cache DIR --video-vae-no-block-eval --video-vae-gpu-post
+--audio-fast-activation --stream-mux`；第二次再加上
+`--text-encoder-fast-stream --video-vae-decoder-only --video-vae-param-cache DIR --video-vae-cache-mb 256
+--video-vae-encode-cache-mb 8192 --lora-fused-qkv --sdpa-out-concat --lora-fused-swiglu --lora-fused-residual
+--adaln-affine-metal --w8a8-fused-residual --w8a8-fused-swiglu-quant --w8a8-fused-adaln-quant --w8a8-tile 128/64/4/2
+--w8a8-fc2-split-k 4 --dit-cache-mb 6144 --dit-resident-gb 24 --memory-limit-gb 32 --sdpa-serial-heads 0`。
+峰值从 13.6 GB 升到 35.7 GB，所以只适合内存远大于 36 GB 的 Mac。
 
 **没有 LoRA 时的融合 DiT 内核。** 默认关闭，也不在 preset 里。没有加载 LoRA 时（例如基础模型跑 20 步），`--lora-fused-*`、
 `--w8a8-fused-residual` 和 `--w8a8-fused-swiglu-quant` 都不起作用。`--base-fused-kernels LIST` 打开同样的合并、但不含 LoRA 项；输出比特不变。目前还没有公布计时。

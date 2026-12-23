@@ -196,13 +196,15 @@ included, it adds none of them. The frames stay the same, byte for byte. Timings
 | 22 frames, M6 24 GB | 84.6 s | 55.2 s | 54.0 s with 4,096: leave it off |
 
 `--lora-fused-qkv` now also covers adapters with one delta for the whole q/k/v projection (`attn.qkv_proj`), such as Turbo v4 and
-the reference adapters; before, it printed a warning and changed nothing there. A whole clip next to a 5 s reference video
-(480x864, 5 s, two DiT forwards, W8A8 weights, M5 Ultra 256 GB, one run each) went from 281.9 to 153.4 s with the same MP4 and
-WAV. That run had `--text-encoder-fast-stream --adaln-disk-cache DIR --video-vae-decoder-only --video-vae-param-cache DIR
---video-vae-cache-mb 256 --video-vae-encode-cache-mb 8192 --lora-fused-qkv --sdpa-out-concat --lora-fused-swiglu
+the reference adapters; before, it printed a warning and changed nothing there.
+
+All of it together: a clip next to a 5 s reference video (480x864, 5 s, two DiT forwards, W8A8 weights, M5 Ultra 256 GB, one run
+each) went from 281.9 to 153.4 s with the same MP4 and WAV. Both runs had `--low-memory --stream-blocks --w8a8-prefetch
+--adaln-disk-cache DIR --video-vae-no-block-eval --video-vae-gpu-post --audio-fast-activation --stream-mux`; the second one added
+`--text-encoder-fast-stream --video-vae-decoder-only --video-vae-param-cache DIR --video-vae-cache-mb 256 --video-vae-encode-cache-mb 8192 --lora-fused-qkv --sdpa-out-concat --lora-fused-swiglu
 --lora-fused-residual --adaln-affine-metal --w8a8-fused-residual --w8a8-fused-swiglu-quant --w8a8-fused-adaln-quant
---w8a8-tile 128/64/4/2 --w8a8-fc2-split-k 4 --dit-cache-mb 6144 --dit-resident-gb 24 --memory-limit-gb 32 --sdpa-serial-heads 0`, and a peak of
-35.7 GB instead of 13.6 GB, so it is for Macs with far more than 36 GB. The baseline already had the AdaLN cache.
+--w8a8-tile 128/64/4/2 --w8a8-fc2-split-k 4 --dit-cache-mb 6144 --dit-resident-gb 24 --memory-limit-gb 32 --sdpa-serial-heads 0`.
+The peak rose from 13.6 to 35.7 GB, so this is for Macs with far more than 36 GB.
 
 **Fused DiT kernels for a run without a LoRA.** Off by default and not part of the preset. `--lora-fused-*`,
 `--w8a8-fused-residual` and `--w8a8-fused-swiglu-quant` do nothing when no LoRA is loaded, for example with the base model at

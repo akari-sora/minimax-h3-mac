@@ -252,9 +252,20 @@ def _qkv_kernel():
 
 
 # The same pass for an adapter with one delta for the whole interleaved projection ("attn.qkv_proj", the released naming).
-_QKV_JOINT_SRC = (_QKV_SRC.replace("  const size_t dl_base = ((size_t)s * H + h) * D;\n", "")
-                  .replace("(which == 0 ? dq : dk) + dl_base + d0", "delta + qkv_base + which * D + d0")
-                  .replace("dv + dl_base + d0", "delta + qkv_base + 2 * D + d0"))
+def _edited(src: str, *edits: tuple[str, str]) -> str:
+    for old, new in edits:
+        if src.count(old) != 1:
+            raise RuntimeError(f"kernel source changed: {old!r} found {src.count(old)} times")
+        src = src.replace(old, new)
+    return src
+
+
+_QKV_JOINT_SRC = _edited(
+    _QKV_SRC,
+    ("  const size_t dl_base = ((size_t)s * H + h) * D;\n", ""),
+    ("(which == 0 ? dq : dk) + dl_base + d0", "delta + qkv_base + which * D + d0"),
+    ("dv + dl_base + d0", "delta + qkv_base + 2 * D + d0"),
+)
 
 
 @lru_cache(maxsize=None)
@@ -275,8 +286,9 @@ def lora_qkv_glue(qkv: mx.array, dq: mx.array, dk: mx.array, dv: mx.array, q_wei
         raise ValueError(f"expected qkv [1, S, H, 3, D], got {qkv.shape}")
     _, seq, heads, _, head_dim = (int(v) for v in qkv.shape)
     rot = int(cos.shape[-1])
-    if head_dim != 128 or rot % 8 or rot > head_dim or rot // 2 != 48:
-        raise ValueError(f"lora_qkv_glue is laid out for head_dim 128 and rotary dim 96, got {head_dim}, {rot}")
+    if head_dim != 128 or rot != 96 or tuple(cos.shape) != (seq, rot) or cos.shape != sin.shape:
+        raise ValueError(f"lora_qkv_glue is laid out for head_dim 128 and [S, 96] rotary tables, got {head_dim}, "
+                         f"{cos.shape}, {sin.shape}")
     for d in (dq, dk, dv):
         if int(d.size) != seq * heads * head_dim or d.dtype != qkv.dtype:
             raise ValueError(f"delta {d.shape}/{d.dtype} does not match qkv {qkv.shape}/{qkv.dtype}")
@@ -301,8 +313,9 @@ def lora_qkv_glue_joint(qkv: mx.array, delta: mx.array, q_weight: mx.array, k_we
         raise ValueError(f"expected qkv [1, S, H, 3, D], got {qkv.shape}")
     _, seq, heads, _, head_dim = (int(v) for v in qkv.shape)
     rot = int(cos.shape[-1])
-    if head_dim != 128 or rot != 96:
-        raise ValueError(f"lora_qkv_glue_joint is laid out for head_dim 128 and rotary dim 96, got {head_dim}, {rot}")
+    if head_dim != 128 or rot != 96 or tuple(cos.shape) != (seq, rot) or cos.shape != sin.shape:
+        raise ValueError(f"lora_qkv_glue_joint is laid out for head_dim 128 and [S, 96] rotary tables, got {head_dim}, "
+                         f"{cos.shape}, {sin.shape}")
     if int(delta.size) != int(qkv.size) or delta.dtype != qkv.dtype:
         raise ValueError(f"delta {delta.shape}/{delta.dtype} does not match qkv {qkv.shape}/{qkv.dtype}")
     eps_bits = int(np.array(float(eps), dtype=np.float32).view(np.uint32))

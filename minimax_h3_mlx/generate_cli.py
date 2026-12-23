@@ -457,7 +457,8 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=0.0,
         help="the same for the encodes of keyframes, reference pictures and videos, and the tail of an extended clip "
-        "(same output; emptied when they are done, before the DiT loads; 0 = off)",
+        "(same output; emptied when they are done, before the DiT loads; 0 = off; like --video-vae-cache-mb it only "
+        "acts where the cache limit is lower, as --low-memory sets it)",
     )
     parser.add_argument(
         "--video-vae-decoder",

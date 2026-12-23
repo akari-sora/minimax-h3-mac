@@ -20,7 +20,7 @@ from minimax_h3_mlx.config import DiTConfig  # noqa: E402
 
 
 LORA_TARGETS = {
-    # target -> output width; "diffusers" is the pDMD adapter's naming (it takes the --lora-fused-qkv path)
+    # target -> output width; "diffusers" is the pDMD adapter's naming, "native" that of Turbo v4 and the reference adapters
     "diffusers": {"attn.to_q": "inner", "attn.to_k": "inner", "attn.to_v": "inner", "attn.to_out.0": "hidden",
                   "ff.net.0.proj": "ffn2", "ff.net.2": "hidden"},
     "native": {"attn.qkv_proj": "inner3", "attn.out_proj": "hidden", "mlp.fc1": "ffn2", "mlp.fc2": "hidden"},
@@ -240,12 +240,58 @@ def test_lora_fused_qkv_same_block_bits_in_both_namings(fast_path, monkeypatch, 
     assert calls[0] == 1
 
 
+def test_lora_fused_qkv_leaves_other_adapters_and_projections_to_the_mlx_ops(fast_path, monkeypatch):
+    """An adapter with both kinds of targets, and a quantized projection whose scales are float16 (MLX then returns float32):
+    no fused kernel, no error, the bits of the switch off."""
+    from mlx import nn
+
+    calls = [0]
+    for kernel in ("lora_qkv_glue", "lora_qkv_glue_joint"):
+        monkeypatch.setattr(dit, kernel, lambda *a, **k: calls.__setitem__(0, calls[0] + 1))
+    for case in ("both", "float16 scales, native", "float16 scales, diffusers"):
+        block, inputs, lora = _block_case("diffusers" if "diffusers" in case else "native", 2)
+        if case == "both":
+            lora.ab.update({k: v for k, v in _block_case("diffusers", 2)[2].ab.items() if k.startswith("attn.to_")
+                            and k != "attn.to_out.0"})
+        else:
+            w8a8.attach_block(block, None)
+            quantized = nn.QuantizedLinear.from_linear(block.attn.qkv_proj, group_size=64, bits=8)
+            quantized.scales = quantized.scales.astype(mx.float16)
+            block.attn.qkv_proj = quantized
+            assert quantized(mx.zeros((1, 2, 256), mx.bfloat16)).dtype == mx.float32
+        out = {}
+        for on in (False, True):
+            dit.set_lora_fused_kernels(swiglu=True, residual=True, adaln=True, qkv=on, sdpa_out_concat=True)
+            out[on] = _run(block, inputs, lora)
+        assert mx.array_equal(out[False], out[True]).item() and calls[0] == 0, case
+
+
+@pytest.mark.parametrize("dtype", [mx.bfloat16, mx.float32])
+def test_lora_fused_qkv_joint_gives_the_bits_of_the_mlx_ops(dtype):
+    from minimax_h3_mlx.dit import apply_rotary
+    from minimax_h3_mlx.lora_fused import lora_qkv_glue_joint
+
+    seq, heads = 37, 3
+    qkv = mx.random.normal((1, seq, heads, 3, 128)).astype(dtype)
+    delta = (mx.random.normal((1, seq, heads * 3 * 128)) * 0.1).astype(dtype)
+    wq, wk = (mx.random.uniform(0.5, 1.5, (128,)).astype(dtype) for _ in range(2))
+    turn = mx.random.uniform(0, 6.28, (seq, 48)).astype(mx.float32)
+    cos, sin = (mx.concatenate([f(turn)] * 2, axis=-1).astype(dtype) for f in (mx.cos, mx.sin))
+    q, k, v = (t.squeeze(3) for t in mx.split(qkv + delta.reshape(qkv.shape), 3, axis=3))
+    q, k = mx.fast.rms_norm(q, wq, 1e-6), mx.fast.rms_norm(k, wk, 1e-6)
+    q, k, v = (t.transpose(0, 2, 1, 3) for t in (q, k, v))
+    expected = (apply_rotary(q, cos, sin), apply_rotary(k, cos, sin), v)
+    for got, want in zip(lora_qkv_glue_joint(qkv, delta, wq, wk, cos, sin, 1e-6), expected):
+        assert mx.array_equal(got, want).item()
+
+
 def test_lora_fused_qkv_joint_checks_its_shapes():
     from minimax_h3_mlx.lora_fused import lora_qkv_glue_joint
 
     qkv, weight = mx.zeros((1, 4, 2, 3, 128), mx.bfloat16), mx.ones((128,), mx.bfloat16)
     table = mx.ones((4, 96), mx.bfloat16)
     for delta, turn in ((mx.zeros((1, 4, 256), mx.bfloat16), table), (mx.zeros((1, 4, 768)), table),
-                        (mx.zeros((1, 4, 768), mx.bfloat16), mx.ones((4, 64), mx.bfloat16))):
+                        (mx.zeros((1, 4, 768), mx.bfloat16), mx.ones((4, 64), mx.bfloat16)),
+                        (mx.zeros((1, 4, 768), mx.bfloat16), mx.ones((3, 96), mx.bfloat16))):
         with pytest.raises(ValueError):
             lora_qkv_glue_joint(qkv, delta, weight, weight, turn, turn, 1e-6)
