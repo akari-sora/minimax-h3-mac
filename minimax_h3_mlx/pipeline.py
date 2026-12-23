@@ -228,6 +228,7 @@ class MiniMaxH3Pipeline:
         self._memory_limit_gb = 16.0
         self._video_vae_dtype = mx.float32
         self._video_vae_cache_mb = 0.0
+        self._video_vae_encode_cache_mb = 0.0
         self._video_vae_fast_qk_norm = False
         self._video_vae_rope_cache = False
         self._video_vae_decode_overlap = None
@@ -267,6 +268,7 @@ class MiniMaxH3Pipeline:
         memory_pressure_guard: bool = False,
         video_vae_dtype: str = "float32",
         video_vae_cache_mb: float = 0.0,
+        video_vae_encode_cache_mb: float = 0.0,
         video_vae_fast_qk_norm: bool = False,
         video_vae_rope_cache: bool = False,
         video_vae_decode_overlap: int | None = None,
@@ -345,6 +347,7 @@ class MiniMaxH3Pipeline:
             pipeline._memory_limit_gb = float(memory_limit_gb)
             pipeline._video_vae_dtype = _video_vae_dtype(video_vae_dtype)
             pipeline._video_vae_cache_mb = float(video_vae_cache_mb)
+            pipeline._video_vae_encode_cache_mb = float(video_vae_encode_cache_mb)
             pipeline._video_vae_fast_qk_norm = bool(video_vae_fast_qk_norm)
             pipeline._video_vae_rope_cache = bool(video_vae_rope_cache)
             pipeline._video_vae_decode_overlap = video_vae_decode_overlap
@@ -423,6 +426,7 @@ class MiniMaxH3Pipeline:
         pipeline._memory_limit_gb = float(memory_limit_gb)
         pipeline._video_vae_dtype = vae_dtype
         pipeline._video_vae_cache_mb = float(video_vae_cache_mb)
+        pipeline._video_vae_encode_cache_mb = float(video_vae_encode_cache_mb)
         pipeline._video_vae_fast_qk_norm = bool(video_vae_fast_qk_norm)
         pipeline._video_vae_rope_cache = bool(video_vae_rope_cache)
         pipeline._video_vae_decode_overlap = video_vae_decode_overlap
@@ -975,6 +979,15 @@ class MiniMaxH3Pipeline:
             rows.append(patchify_video_latents(normalized, self._dit_config.patch_size))
         return mx.concatenate(rows)
 
+    def _encode_keyframes_cached(self, images: list, height: int, width: int) -> mx.array:
+        """:meth:`_encode_keyframes`, evaluated under ``--video-vae-encode-cache-mb``."""
+        from .video_vae import decode_buffer_cache
+
+        with decode_buffer_cache(self._video_vae_encode_cache_mb):
+            rows = self._encode_keyframes(images, height, width)
+            mx.eval(rows)
+        return rows
+
     # -- Ref2VA references and timeline conditions ---------------------------------------------
 
     def _encode_visual(self, frames: np.ndarray) -> tuple[mx.array, tuple[int, int, int]]:
@@ -1124,6 +1137,7 @@ class MiniMaxH3Pipeline:
         pipeline runs low-memory."""
         from .load import load_audio_vae, load_video_vae
         from .packing import ReferenceBlock
+        from .video_vae import decode_buffer_cache
 
         video_rows, audio_rows, blocks = [], [], []
         needs_video = (motion_context is not None) or any(r["kind"] in ("image", "video") for r in prepared)
@@ -1133,15 +1147,16 @@ class MiniMaxH3Pipeline:
         if needs_video:
             if self._low_memory:
                 self.video_vae = load_video_vae(self._checkpoint_root / "video_vae", encoder_only=True)
-            if motion_context is not None:
-                rows, _ = self._encode_visual(motion_context["frames"])
-                video_rows.append(rows)
             encoded = {}
-            for index, ref in enumerate(prepared):
-                if ref["kind"] == "image":
-                    encoded[index] = self._encode_visual(np.asarray(ref["image"], dtype=np.uint8)[None])
-                elif ref["kind"] == "video":
-                    encoded[index] = self._encode_visual(ref["frames"])
+            with decode_buffer_cache(self._video_vae_encode_cache_mb):
+                if motion_context is not None:
+                    rows, _ = self._encode_visual(motion_context["frames"])
+                    video_rows.append(rows)
+                for index, ref in enumerate(prepared):
+                    if ref["kind"] == "image":
+                        encoded[index] = self._encode_visual(np.asarray(ref["image"], dtype=np.uint8)[None])
+                    elif ref["kind"] == "video":
+                        encoded[index] = self._encode_visual(ref["frames"])
             if self._low_memory:
                 self._release_component("video_vae")
         else:
@@ -1412,14 +1427,14 @@ class MiniMaxH3Pipeline:
                 early_condition_rows = profiled_call(
                     "pipeline.encode_keyframes",
                     "conditioning_encode",
-                    lambda: self._encode_keyframes(images, height, width),
+                    lambda: self._encode_keyframes_cached(images, height, width),
                 )
                 early_condition_rows = mx.array(np.array(early_condition_rows), dtype=mx.float32)
                 if draft_images is not None:
                     draft_condition_rows = profiled_call(
                         "pipeline.encode_keyframes_draft",
                         "conditioning_encode",
-                        lambda: self._encode_keyframes(draft_images, draft_height, draft_width),
+                        lambda: self._encode_keyframes_cached(draft_images, draft_height, draft_width),
                     )
                     draft_condition_rows = mx.array(np.array(draft_condition_rows), dtype=mx.float32)
                 self._release_component("video_vae")
@@ -1552,13 +1567,13 @@ class MiniMaxH3Pipeline:
             condition_rows = profiled_call(
                 "pipeline.encode_keyframes",
                 "conditioning_encode",
-                lambda: self._encode_keyframes(images, height, width),
+                lambda: self._encode_keyframes_cached(images, height, width),
             )
             if draft_images is not None:
                 draft_condition_rows = profiled_call(
                     "pipeline.encode_keyframes_draft",
                     "conditioning_encode",
-                    lambda: self._encode_keyframes(draft_images, draft_height, draft_width),
+                    lambda: self._encode_keyframes_cached(draft_images, draft_height, draft_width),
                 )
         if draft and draft_layout.num_condition_video_rows != (
             0 if draft_condition_rows is None else draft_condition_rows.shape[0]

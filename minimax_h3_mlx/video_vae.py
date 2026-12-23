@@ -859,25 +859,30 @@ class VideoVAE(nn.Module):
         """Encode ``(B, C, F, H, W)`` pixels into ``(B, 2*latent_channels, F', H', W')`` moments.
 
         The video is encoded in ``clip_length``-frame chunks and the ``token_drop`` trailing latent
-        frames are dropped.
+        frames are dropped. The encoder is causal (latent ``k`` of a chunk sees its frames up to
+        ``k * temporal_compression_ratio`` and nothing later), so the last chunk only runs the frames its
+        kept latents see: the same bits without the dropped latents' work. For the ``17n + 5`` frames of a
+        reference video that is 5 frames of the last 17, and none of the repeated ones.
         """
         clip_length = self.config.clip_length
         x = x.transpose(0, 2, 3, 4, 1)  # -> (B, D, H, W, C)
         num_frames = x.shape[1]
-        if num_frames % clip_length != 0:
-            pad = (-num_frames) % clip_length
-            tail = mx.broadcast_to(x[:, -1:], (x.shape[0], pad, *x.shape[2:]))
+        num_clips = math.ceil(num_frames / clip_length)
+        kept = self.tokens_chunk_size - self.config.token_drop  # latents left of the last chunk
+        if kept < 1:
+            raise ValueError(f"token_drop {self.config.token_drop} drops a whole chunk of {self.tokens_chunk_size} latents")
+        needed = (num_clips - 1) * clip_length + (kept - 1) * self.config.temporal_compression_ratio + 1
+        if num_frames < needed:
+            tail = mx.broadcast_to(x[:, -1:], (x.shape[0], needed - num_frames, *x.shape[2:]))
             x = mx.concatenate([x, tail], axis=1)
 
         moments = mx.concatenate(
             [
-                self._encode_clip(x[:, i * clip_length : (i + 1) * clip_length])
-                for i in range(x.shape[1] // clip_length)
+                self._encode_clip(x[:, i * clip_length : min((i + 1) * clip_length, needed)])
+                for i in range(num_clips)
             ],
             axis=1,
         )
-        if self.config.token_drop > 0:
-            moments = moments[:, : -self.config.token_drop]
         return moments.transpose(0, 4, 1, 2, 3)
 
     def decode(self, z: mx.array, *, decode_overlap: int | None = None, tight_tiles: bool = False) -> mx.array:

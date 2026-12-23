@@ -453,6 +453,13 @@ def build_parser() -> argparse.ArgumentParser:
         "0 = off; the measured knee is 256 for a bfloat16 decode, 512 for float32)",
     )
     parser.add_argument(
+        "--video-vae-encode-cache-mb",
+        type=float,
+        default=0.0,
+        help="the same for the encodes of keyframes, reference pictures and videos, and the tail of an extended clip "
+        "(same output; emptied when they are done, before the DiT loads; 0 = off)",
+    )
+    parser.add_argument(
         "--video-vae-decoder",
         default=None,
         help="decode with this pruned ViT decoder instead of the released 36-block one, e.g. LightVAE-Lite's "
@@ -1473,6 +1480,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             memory_pressure_guard=args.memory_pressure_guard,
             video_vae_dtype=args.video_vae_dtype,
             video_vae_cache_mb=args.video_vae_cache_mb,
+            video_vae_encode_cache_mb=args.video_vae_encode_cache_mb,
             video_vae_fast_qk_norm=args.video_vae_fast_qk_norm,
             video_vae_rope_cache=args.video_vae_rope_cache,
             video_vae_decode_overlap=args.video_vae_decode_overlap,

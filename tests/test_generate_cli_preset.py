@@ -58,7 +58,9 @@ NEW_KEYS = {"preset": None, "models_dir": None, "print_argv": False, "print_argv
             # the fused DiT kernels for a run without a LoRA (default off)
             "base_fused_kernels": "off",
             # the limit on the loudness gain (default: none)
-            "audio_loudness_max_gain_db": None}
+            "audio_loudness_max_gain_db": None,
+            # the buffer cache of the keyframe and reference encodes (default off)
+            "video_vae_encode_cache_mb": 0.0}
 
 
 @pytest.fixture(autouse=True)
