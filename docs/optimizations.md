@@ -183,6 +183,27 @@ included, it adds none of them. The frames stay the same, byte for byte. Timings
   `qkv:256/64/8/2,w2:128/64/4/4`, `default` for the built-in table, or `off`. A tile that does not fit a projection is
   skipped with a message. `scripts/vae_exact_probe.py` checks every tile on your Mac and prints the fastest spec.
 
+**Reference pictures, reference videos and continued clips.** Two changes to the video encoder, both with the same bits:
+
+- Always on: the last chunk of a video runs only the frames that the kept latents see (5 of 17 for the `17n + 5` frames of a
+  reference video or of the 22-frame head of a continued clip).
+- `--video-vae-encode-cache-mb N`, off by default: the encoder reuses up to N MB of freed memory. It is emptied before the DiT loads.
+
+| Encode at 480x864, one run each | before | last chunk | and the cache |
+|---|---:|---:|---:|
+| 124 frames (5 s), M5 Ultra 256 GB | 99.0 s | 93.4 s | 53.6 s with 16,384 (peak 5.4 -> 7.0 GB) |
+| 22 frames, M5 Ultra 256 GB | 25.5 s | 18.5 s | 10.5 s with 8,192 |
+| 22 frames, M6 24 GB | 84.6 s | 55.2 s | 54.0 s with 4,096: leave it off |
+
+`--lora-fused-qkv` now also covers adapters with one delta for the whole q/k/v projection (`attn.qkv_proj`), such as Turbo v4 and
+the reference adapters; before, it printed a warning and changed nothing there. A whole clip next to a 5 s reference video
+(480x864, 5 s, two DiT forwards, W8A8 weights, M5 Ultra 256 GB, one run each) went from 281.9 to 153.4 s with the same MP4 and
+WAV. That run had `--text-encoder-fast-stream --adaln-disk-cache DIR --video-vae-decoder-only --video-vae-param-cache DIR
+--video-vae-cache-mb 256 --video-vae-encode-cache-mb 8192 --lora-fused-qkv --sdpa-out-concat --lora-fused-swiglu
+--lora-fused-residual --adaln-affine-metal --w8a8-fused-residual --w8a8-fused-swiglu-quant --w8a8-fused-adaln-quant
+--w8a8-tile 128/64/4/2 --w8a8-fc2-split-k 4 --dit-cache-mb 6144 --dit-resident-gb 24 --memory-limit-gb 32 --sdpa-serial-heads 0`, and a peak of
+35.7 GB instead of 13.6 GB, so it is for Macs with far more than 36 GB. The baseline already had the AdaLN cache.
+
 **Fused DiT kernels for a run without a LoRA.** Off by default and not part of the preset. `--lora-fused-*`,
 `--w8a8-fused-residual` and `--w8a8-fused-swiglu-quant` do nothing when no LoRA is loaded, for example with the base model at
 20 steps. `--base-fused-kernels LIST` turns on the same passes without the LoRA terms; the output keeps the same bits. No

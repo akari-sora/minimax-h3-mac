@@ -172,6 +172,26 @@ python scripts/generate.py "$PROMPT" "${BASE[@]}" "${PDMD[@]}" "${AUDIO[@]}" "${
   `qkv:256/64/8/2,w2:128/64/4/4`；或用 `default` 採用內建表，用 `off` 關閉。不適用於某個投影的 tile 會略過並印出訊息。
   `scripts/vae_exact_probe.py` 會在你的 Mac 上檢查每種 tile，並印出最快的設定。
 
+**參考圖、參考影片與接續片段。** 影片編碼器有兩項改動，輸出都逐位元相同：
+
+- 一律啟用：影片的最後一段只算保留下來的 latent 看得到的影格（參考影片的 `17n + 5` 格、接續片段開頭的 22 格，最後一段都只要算
+  17 格中的 5 格）。
+- `--video-vae-encode-cache-mb N`（預設關閉）：編碼器最多重複利用 N MB 已釋放的記憶體，DiT 載入前會清空。
+
+| 480x864 的編碼，各跑一次 | 之前 | 最後一段的改動 | 再加快取 |
+|---|---:|---:|---:|
+| 124 格（5 秒），M5 Ultra 256 GB | 99.0 s | 93.4 s | 16,384 時 53.6 s（峰值 5.4 -> 7.0 GB） |
+| 22 格，M5 Ultra 256 GB | 25.5 s | 18.5 s | 8,192 時 10.5 s |
+| 22 格，M6 24 GB | 84.6 s | 55.2 s | 4,096 時 54.0 s，不用開 |
+
+`--lora-fused-qkv` 現在也支援整個 q/k/v 投影共用一個 delta 的 adapter（`attn.qkv_proj`），例如 Turbo v4 和參考生成的 adapter；
+之前遇到它們只會印警告，沒有作用。加一支 5 秒參考影片的整段片子（480x864、5 秒、兩次 DiT 前向、W8A8 權重、M5 Ultra 256 GB，各跑
+一次）從 281.9 s 降到 153.4 s，MP4 和 WAV 相同。那次用的開關：`--text-encoder-fast-stream --adaln-disk-cache DIR
+--video-vae-decoder-only --video-vae-param-cache DIR --video-vae-cache-mb 256 --video-vae-encode-cache-mb 8192 --lora-fused-qkv
+--sdpa-out-concat --lora-fused-swiglu --lora-fused-residual --adaln-affine-metal --w8a8-fused-residual --w8a8-fused-swiglu-quant
+--w8a8-fused-adaln-quant --w8a8-tile 128/64/4/2 --w8a8-fc2-split-k 4 --dit-cache-mb 6144 --dit-resident-gb 24 --memory-limit-gb 32
+--sdpa-serial-heads 0`。峰值從 13.6 GB 升到 35.7 GB，所以只適合記憶體遠大於 36 GB 的 Mac。對照組本來就開了 AdaLN 快取。
+
 **沒有 LoRA 時的融合 DiT 核心。** 預設關閉，也不在 preset 裡。沒有載入 LoRA 時（例如基礎模型跑 20 步），`--lora-fused-*`、
 `--w8a8-fused-residual` 和 `--w8a8-fused-swiglu-quant` 都不會作用。`--base-fused-kernels LIST` 開啟同樣的合併、但不含 LoRA 項；輸出位元不變。目前還沒有公布計時。
 

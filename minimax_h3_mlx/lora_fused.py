@@ -292,7 +292,6 @@ def lora_qkv_glue(qkv: mx.array, dq: mx.array, dk: mx.array, dv: mx.array, q_wei
         output_shapes=[out_shape] * 3, output_dtypes=[qkv.dtype] * 3))
 
 
-
 def lora_qkv_glue_joint(qkv: mx.array, delta: mx.array, q_weight: mx.array, k_weight: mx.array, cos: mx.array,
                         sin: mx.array, eps: float, sgs: int = 8):
     """:func:`lora_qkv_glue` with one ``[1, S, H*3*D]`` delta laid out as the projection itself.

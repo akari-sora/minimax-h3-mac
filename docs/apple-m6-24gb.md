@@ -155,8 +155,8 @@ peak is then set by the DiT (7.5 GB with one picture). No run increased swap.
 
 - BF16 streaming costs about 5 % per step against the INT8 DiT at the same row count; the SSD reads ~40 GB per step
   at ~380 MB/s on top of the compute, so the BF16 release needs no conversion here.
-- The continuation's pinned head adds 7 latent frames (2,835 rows at 480x864) and its tail encode takes ~90 s
-  (34 frames through the float32 encoder).
+- The continuation's pinned head adds 7 latent frames (2,835 rows at 480x864) and its tail encode took ~90 s
+  (34 frames through the float32 encoder). Since 2026-12-24 only the 22 frames the kept latents see are encoded: 84.6 -> 55.2 s, same bits.
 - `--ref-image-size max` (2048-pixel short edge) would add ~5,400 picture rows and as many vision tokens per photo:
   not measured here.
 
@@ -176,8 +176,8 @@ is what fits this machine:
 |---|---:|---:|---:|---:|---|
 | one picture + a 5 s 480x864 reference video with speech, `match` | 34,454 (3,265 text, 15,376 condition) | 316.3 | 1,743 s | 13.3 GB | the desk, window, lamp and inking motion of the video with the person of the picture; speech at -17.7 dB |
 
-- The video's VAE encode (124 frames, encoder-only, float32, 256-pixel tiles) takes ~330 s at a 7.6 GB peak, a fifth
-  of the run.
+- The video's VAE encode (124 frames, encoder-only, float32, 256-pixel tiles) took ~330 s at a 7.6 GB peak, a fifth
+  of the run. Since 2026-12-24 it runs 124 frames instead of 136 (same bits); not timed again here.
 - The clip is decoded at most at the area it is encoded at (the canvas, or the target's at `match`), so a 4K phone
   clip is not held at full size (124 frames of 2160x3840 would be 3 GB) for the whole run.
 - Step time grows with rows to the power ~1.45 (108 s at 16.4k rows, 316 s at 34.5k), so a shorter reference clip is

@@ -63,8 +63,8 @@ of 3 runs on one Mac in one session unless marked.
 | 15 s line (63 characters): stock command | 78.0 s (n=1) | 42.5 s (n=1) |
 | 15 s line: the recipe | 31.5 s | 11.9 s |
 
-(The timed recipe runs also passed `--lora-fused-qkv --sdpa-out-concat`, which do not apply here: the Ref2V LoRA has
-no separate q/k/v targets and there is one SDPA call, so the engine runs the same ops.)
+(The timed recipe runs also passed `--lora-fused-qkv --sdpa-out-concat`, which did nothing here: there is one SDPA call, and
+the Ref2V LoRA has one delta for q, k and v, which the switch has covered only since 2026-12-24. The output is the same.)
 
 The recipe is 4.2x faster than the stock command on the M6 and 5.3x on the M5 Ultra for the 5 s line (2.5x and 3.6x
 for the 15 s line). The stock mp4 itself is the same file (md5) on both Macs.
