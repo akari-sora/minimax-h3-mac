@@ -186,6 +186,10 @@ def test_loud_sound_after_a_quiet_clip_does_not_clip():
     out, end = carry_gain(raw, 3.0, 1.0, RATE)  # it fits: one gain, sample for sample
     assert end == 3.0 and np.array_equal(out, np.clip(raw * np.float32(3.0), -1, 1))
     assert carry_gain(np.zeros((2, 100), np.float32), 5.0, 0.0, RATE)[1] == 5.0
+    for loud_from in (1.0, 1.2):  # loud right at the join, or before a half-second ramp would end
+        raw = np.where(t < loud_from, 0.002, 0.2) * np.sin(2 * np.pi * 200 * t)
+        out, _ = carry_gain(np.stack([raw, raw]).astype(np.float32), 90.0, 1.0, RATE)
+        assert (np.abs(out) >= 1.0).sum() / RATE < 0.03, loud_from
 
 
 def test_sound_that_ends_early_is_mirrored_not_silent():
@@ -210,6 +214,30 @@ def test_the_mp4_keeps_every_frame_when_the_sound_is_shorter():
             out = subprocess.run([str(tool.command), "-hide_banner", "-i", str(path), "-map", "0:v:0", "-c", "copy", "-f",
                                   "null", "-"], capture_output=True, text=True).stderr
             assert int(re.findall(r"frame=\s*(\d+)", out)[-1]) == frames, (frames, samples, out[-300:])
+
+
+def test_the_mp4_has_sound_up_to_its_last_frame():
+    from minimax_h3_mlx.media import save_mp4
+    from minimax_h3_mlx.media_tools import resolve_media_tool
+    from minimax_h3_mlx.packing import audio_latent_num_frames
+
+    tool = resolve_media_tool("ffmpeg", None, env_var="MINIMAX_H3_FFMPEG", cwd=Path.cwd())
+    if not tool.ok:
+        print("  no ffmpeg: skipped")
+        return
+    noise = np.random.default_rng(3).standard_normal(32000 * 16).astype(np.float32) * 0.2
+    with tempfile.TemporaryDirectory() as d:
+        for frames, short in ((56, 0), (73, 0), (124, 0), (175, 0), (192, 0), (124, 3200)):  # short: a tenth of a second is missing
+            samples = audio_latent_num_frames(frames) * 800 - short
+            path = Path(d) / f"{frames}.mp4"
+            save_mp4(path, np.zeros((frames, 32, 32, 3), np.uint8), 24, np.stack([noise[:samples]] * 2), RATE)
+            raw = subprocess.run([str(tool.command), "-v", "error", "-i", str(path), "-f", "f32le", "-ac", "1", "-ar", str(RATE),
+                                  "-"], capture_output=True, check=True).stdout
+            out = np.frombuffer(raw, np.float32)
+            end = round(frames / 24 * RATE)
+            level = [float(np.abs(out[end - ms * 32:end - ms * 32 + 32]).mean()) for ms in range(2, 60)]
+            quiet = sum(x < 0.05 for x in level)
+            assert (quiet > 50) if short else (quiet == 0), (frames, short, quiet, level[:12])
 
 
 def test_a_worker_takes_clips_that_save_or_hold_a_tail():
