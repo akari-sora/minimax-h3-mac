@@ -210,3 +210,42 @@ def test_one_sdpa_call_over_all_heads_same_block_bits(fast_path, monkeypatch, na
             assert mx.array_equal(_run(block, inputs, lora), ref).item(), (fused, min_rows)
             assert calls[0] == before  # the one-call path ran
             dit.set_sdpa_serial_heads(dit.SDPA_SERIAL_HEADS_DEFAULT)
+
+
+@pytest.mark.parametrize("naming,kernel", [("diffusers", "lora_qkv_glue"), ("native", "lora_qkv_glue_joint")])
+@pytest.mark.parametrize("weights", ["w8a8", "bf16"])
+def test_lora_fused_qkv_same_block_bits_in_both_namings(fast_path, monkeypatch, naming, kernel, weights):
+    """--lora-fused-qkv also fuses an adapter with one delta for the whole q/k/v projection (Turbo v4, the reference
+    adapters), with converted and with plain projections; a batch of two still takes the MLX ops."""
+    block, inputs, lora = _block_case(naming, 2)
+    if weights == "bf16":
+        w8a8.attach_block(block, None)
+    calls = [0]
+    real = getattr(dit, kernel)
+
+    def counted(*args, **kwargs):
+        calls[0] += 1
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(dit, kernel, counted)
+    out = {}
+    for on in (False, True):
+        dit.set_lora_fused_kernels(swiglu=True, residual=True, adaln=True, qkv=on, sdpa_out_concat=True)
+        out[on] = _run(block, inputs, lora)
+        assert calls[0] == int(on)
+    assert float(mx.max(mx.abs(out[True])).item()) > 0.0
+    assert mx.array_equal(out[False], out[True]).item()
+    block, inputs, lora = _block_case(naming, 2, batch=2)
+    _run(block, inputs, lora)
+    assert calls[0] == 1
+
+
+def test_lora_fused_qkv_joint_checks_its_shapes():
+    from minimax_h3_mlx.lora_fused import lora_qkv_glue_joint
+
+    qkv, weight = mx.zeros((1, 4, 2, 3, 128), mx.bfloat16), mx.ones((128,), mx.bfloat16)
+    table = mx.ones((4, 96), mx.bfloat16)
+    for delta, turn in ((mx.zeros((1, 4, 256), mx.bfloat16), table), (mx.zeros((1, 4, 768)), table),
+                        (mx.zeros((1, 4, 768), mx.bfloat16), mx.ones((4, 64), mx.bfloat16))):
+        with pytest.raises(ValueError):
+            lora_qkv_glue_joint(qkv, delta, weight, weight, turn, turn, 1e-6)

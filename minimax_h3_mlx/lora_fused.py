@@ -251,6 +251,20 @@ def _qkv_kernel():
         output_names=["q_out", "k_out", "v_out"], source=_QKV_SRC, compile_options=SAFE_MATH)
 
 
+# The same pass for an adapter with one delta for the whole interleaved projection ("attn.qkv_proj", the released naming).
+_QKV_JOINT_SRC = (_QKV_SRC.replace("  const size_t dl_base = ((size_t)s * H + h) * D;\n", "")
+                  .replace("(which == 0 ? dq : dk) + dl_base + d0", "delta + qkv_base + which * D + d0")
+                  .replace("dv + dl_base + d0", "delta + qkv_base + 2 * D + d0"))
+
+
+@lru_cache(maxsize=None)
+def _qkv_joint_kernel():
+    return mx.fast.metal_kernel(
+        name="h3_lora_qkv_glue_joint",
+        input_names=["qkv", "delta", "q_weight", "k_weight", "cosv", "sinv"],
+        output_names=["q_out", "k_out", "v_out"], source=_QKV_JOINT_SRC, compile_options=SAFE_MATH)
+
+
 def lora_qkv_glue(qkv: mx.array, dq: mx.array, dk: mx.array, dv: mx.array, q_weight: mx.array,
                   k_weight: mx.array, cos: mx.array, sin: mx.array, eps: float, sgs: int = 8):
     """q/k/v ``[B=1, H, S, D]`` from the raw interleaved projection ``[1, S, H, 3, D]`` and the three
@@ -272,6 +286,32 @@ def lora_qkv_glue(qkv: mx.array, dq: mx.array, dk: mx.array, dv: mx.array, q_wei
     return tuple(_qkv_kernel()(
         inputs=[qkv, dq, dk, dv, q_weight.astype(qkv.dtype), k_weight.astype(qkv.dtype),
                 cos.astype(qkv.dtype), sin.astype(qkv.dtype)],
+        template=[("T", qkv.dtype), ("S", seq), ("H", heads), ("D", head_dim), ("R", rot), ("SGS", int(sgs)),
+                  ("EPS_BITS", eps_bits)],
+        grid=(groups * sgs * 32, 1, 1), threadgroup=(sgs * 32, 1, 1),
+        output_shapes=[out_shape] * 3, output_dtypes=[qkv.dtype] * 3))
+
+
+
+def lora_qkv_glue_joint(qkv: mx.array, delta: mx.array, q_weight: mx.array, k_weight: mx.array, cos: mx.array,
+                        sin: mx.array, eps: float, sgs: int = 8):
+    """:func:`lora_qkv_glue` with one ``[1, S, H*3*D]`` delta laid out as the projection itself.
+
+    Bit-identical to ``qkv + delta -> split -> q_norm / k_norm -> transpose -> apply_rotary``."""
+    if len(qkv.shape) != 5 or int(qkv.shape[0]) != 1 or int(qkv.shape[3]) != 3:
+        raise ValueError(f"expected qkv [1, S, H, 3, D], got {qkv.shape}")
+    _, seq, heads, _, head_dim = (int(v) for v in qkv.shape)
+    rot = int(cos.shape[-1])
+    if head_dim != 128 or rot != 96:
+        raise ValueError(f"lora_qkv_glue_joint is laid out for head_dim 128 and rotary dim 96, got {head_dim}, {rot}")
+    if int(delta.size) != int(qkv.size) or delta.dtype != qkv.dtype:
+        raise ValueError(f"delta {delta.shape}/{delta.dtype} does not match qkv {qkv.shape}/{qkv.dtype}")
+    eps_bits = int(np.array(float(eps), dtype=np.float32).view(np.uint32))
+    out_shape = (1, heads, seq, head_dim)
+    groups = (seq * heads + sgs - 1) // sgs
+    return tuple(_qkv_joint_kernel()(
+        inputs=[qkv, delta, q_weight.astype(qkv.dtype), k_weight.astype(qkv.dtype), cos.astype(qkv.dtype),
+                sin.astype(qkv.dtype)],
         template=[("T", qkv.dtype), ("S", seq), ("H", heads), ("D", head_dim), ("R", rot), ("SGS", int(sgs)),
                   ("EPS_BITS", eps_bits)],
         grid=(groups * sgs * 32, 1, 1), threadgroup=(sgs * 32, 1, 1),

@@ -38,7 +38,7 @@ from .activation_quant import project_linear
 from .block_cache import BlockResidualCache
 from .config import MODALITY_NUM, DiTConfig
 from .forward_profile import profiled_call
-from .lora_fused import adaln_affine, lora_gated_residual, lora_qkv_glue, lora_swiglu
+from .lora_fused import adaln_affine, lora_gated_residual, lora_qkv_glue, lora_qkv_glue_joint, lora_swiglu
 
 
 DENSE_DEQUANT_PROFILE_OFF = "off"
@@ -1986,8 +1986,7 @@ class Attention(nn.Module):
         if not (_lora_fused_qkv and lora is not None and rotary is not None):
             return False
         ok = (
-            not lora.has("attn.qkv_proj")
-            and all(lora.has(t) for t in ("attn.to_q", "attn.to_k", "attn.to_v"))
+            (lora.has("attn.qkv_proj") or all(lora.has(t) for t in ("attn.to_q", "attn.to_k", "attn.to_v")))
             and int(x.shape[0]) == 1
             and self.head_dim == 128
             and int(rotary[0].shape[-1]) == 96
@@ -2046,6 +2045,9 @@ class Attention(nn.Module):
         )
 
         def glue() -> tuple[mx.array, mx.array, mx.array]:
+            if lora.has("attn.qkv_proj"):  # one delta for the interleaved projection
+                return lora_qkv_glue_joint(qkv, lora.apply("attn.qkv_proj", x), self.q_norm.weight, self.k_norm.weight,
+                                           rotary[0], rotary[1], self.qk_norm_eps)
             dq = lora.apply("attn.to_q", x)
             dk = lora.apply("attn.to_k", x)
             dv = lora.apply("attn.to_v", x)
