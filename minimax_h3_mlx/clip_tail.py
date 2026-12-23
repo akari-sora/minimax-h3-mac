@@ -30,6 +30,7 @@ from pathlib import Path
 import mlx.core as mx
 import numpy as np
 
+from .media import fit_sound
 from .packing import AUDIO_CHANNELS, AUDIO_LATENTS_PER_SECOND, FPS, video_latent_num_frames
 
 TAIL_FRAMES = 22
@@ -158,9 +159,5 @@ def carry_gain(raw: np.ndarray, gain: float, cut_seconds: float, sample_rate: in
 def continue_media(tail: ClipTail, video: np.ndarray, audio: np.ndarray, sample_rate: int) -> tuple[np.ndarray, np.ndarray]:
     """Cut the held head off the decoded clip, picture ``(F, H, W, 3)`` and sound ``(2, samples)`` together."""
     video = video[tail.frames:]
-    first = int(round(tail.cut_seconds * sample_rate))
-    want = int(round(video.shape[0] / FPS * sample_rate))
-    sound = audio[:, first:first + want]
-    if sound.shape[1] < want:  # the sound latents can end up to 17 ms before the last frame: mirrored, not a gap
-        sound = np.pad(sound, ((0, 0), (0, want - sound.shape[1])), mode="symmetric")
-    return video, sound
+    sound = audio[:, int(round(tail.cut_seconds * sample_rate)):]
+    return video, fit_sound(sound, len(video), FPS, sample_rate)

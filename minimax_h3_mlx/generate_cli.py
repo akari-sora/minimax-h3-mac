@@ -1651,7 +1651,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     label_error = f"{type(exc).__name__}: {exc}"
                     print(f"--ai-label failed, {path} is NOT labelled: {label_error}", file=sys.stderr)
             print(f"--ai-label: marked {marked} file(s) as {LABEL!r}")
-        if result.tail is not None:  # last: the clip is on disk whatever happens here
+        if getattr(result, "tail", None) is not None:  # last: the clip is on disk whatever happens here
             from minimax_h3_mlx.clip_tail import save_tail
 
             try:

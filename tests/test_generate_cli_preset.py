@@ -48,6 +48,7 @@ PLAIN_CHIP = "Apple M4 Pro"  # a chip without flags of its own
 P = "A fox runs through a forest."
 PROJECT_VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
 NEW_KEYS = {"preset": None, "models_dir": None, "print_argv": False, "print_argv_json": False,
+            "hold_tail": None, "save_tail": None,
             # the exact fast-path switches (default off)
             "sdpa_serial_heads_min_rows": 0, "video_vae_no_block_eval": False, "w8a8_fused_residual": False,
             "w8a8_fused_swiglu_quant": False, "w8a8_fused_adaln_quant": False,
