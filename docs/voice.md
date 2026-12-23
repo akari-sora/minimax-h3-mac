@@ -10,7 +10,8 @@ own gives it the voice of up to three reference recordings. With a 4-bit Ref2VA 
 24 GB M6** (64.3-64.7 s with the stock command; peak about 12.7 GB) and **6.1 s on an M5 Ultra** (32.4 s). The 4-bit
 DiT scores like BF16 over four voices (character error rate 0, mean DNSMOS SIG 3.26 against 3.27) but changes the
 voice slightly (speaker similarity 0.91 to the BF16 line at the same seed, one line). `scripts/generate_worker.py` runs several
-lines in one process: a batch of five took 14 % less on the M5 Ultra, every WAV identical to its single run.
+lines in one process: a batch of five took 14 % less on the M5 Ultra, every WAV identical to its single run. Video clips can share one too:
+[clips in a kept worker](clip-worker.md).
 
 Weights (official links only; this repository mirrors none):
 
