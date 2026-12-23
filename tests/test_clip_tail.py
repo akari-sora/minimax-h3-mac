@@ -195,6 +195,8 @@ def test_loud_sound_after_a_quiet_clip_does_not_clip():
     out, _ = carry_gain(np.stack([raw, raw]).astype(np.float32), 90.0, 1.0, RATE)
     assert np.abs(out[:, int(1.045 * RATE):int(1.055 * RATE)]).max() > 0.002 * 90 / 2
     assert (np.abs(out) >= 1.0).sum() == 0
+    peak = np.full((2, 100), 0.46626442670822144, np.float32)  # one rounding step over: no sample counts as too loud
+    assert np.isfinite(carry_gain(peak, 1.9114710174779683, 0.0, RATE)[1])
 
 
 def test_sound_that_ends_early_is_mirrored_not_silent():

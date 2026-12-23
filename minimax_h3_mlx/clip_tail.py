@@ -146,7 +146,8 @@ def carry_gain(raw: np.ndarray, gain: float, cut_seconds: float, sample_rate: in
     if end < gain:
         seconds = np.arange(raw.shape[1]) / sample_rate
         over = np.flatnonzero(level * gain > PEAK_LIMIT)  # each of them must have come down enough at its own time
-        fits = np.min(over / sample_rate * np.log(gain / end) / np.log(level[over] * gain / PEAK_LIMIT))
+        fits = np.min(over / sample_rate * np.log(gain / end) / np.log(level[over] * gain / PEAK_LIMIT),
+                      initial=GAIN_RAMP_SECONDS)
         ramp = min(GAIN_RAMP_SECONDS, max(GAIN_RAMP_MIN_SECONDS, float(fits)))
         gains = np.exp(np.interp(seconds, [cut_seconds, cut_seconds + ramp], np.log([gain, end])))
     else:
