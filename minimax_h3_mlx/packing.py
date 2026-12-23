@@ -214,6 +214,11 @@ def unpack_audio_tokens(rows: mx.array, num_audio_latents: int) -> mx.array:
     return x.transpose(0, 2, 1)
 
 
+def pack_audio_latents(latents: mx.array) -> mx.array:
+    """Inverse of :func:`unpack_audio_tokens`: ``(2, latent_channels, T)`` into channel-major rows."""
+    return latents.transpose(0, 2, 1).reshape(-1, latents.shape[1])
+
+
 def _spatial_position_grid(dim: int, patch: int, sqrt_area: float) -> np.ndarray:
     """One aspect-normalized spatial rotary axis.
 
@@ -351,12 +356,17 @@ def build_row_timesteps(
     audio_timestep: float,
     condition_video_timestep: float,
     condition_audio_timestep: float,
+    held_video: np.ndarray | None = None,
+    held_audio: np.ndarray | None = None,
 ) -> tuple[mx.array, mx.array]:
     """Assign a timestep to every row and reduce to the transformer's ``(timestep, indices)`` pair.
 
     One forward serves rows at different noise levels: generated video and audio rows step down
     their own schedules while conditioning rows stay pinned at their noise-augmentation level. Text
     rows never reach an output head and inherit the video timestep.
+
+    ``held_video`` / ``held_audio`` mark (one boolean per generated row) the rows of the clip itself that are already
+    known, :mod:`.clip_tail`: they sit at the conditioning timesteps like a keyframe.
 
     Returns:
         The distinct timesteps, sorted, and the index of every row into them.
@@ -372,6 +382,10 @@ def build_row_timesteps(
     rows[video_idx[:n_cond_v]] = float(condition_video_timestep)
     rows[audio_idx[n_cond_a:]] = float(audio_timestep)
     rows[audio_idx[:n_cond_a]] = float(condition_audio_timestep)
+    if held_video is not None:
+        rows[video_idx[n_cond_v:][held_video]] = float(condition_video_timestep)
+    if held_audio is not None:
+        rows[audio_idx[n_cond_a:][held_audio]] = float(condition_audio_timestep)
 
     distinct, inverse = np.unique(rows, return_inverse=True)
     return mx.array(distinct.astype(np.float32)), mx.array(inverse.astype(np.int32))

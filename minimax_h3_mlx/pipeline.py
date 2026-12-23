@@ -19,6 +19,7 @@ import math
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import mlx.core as mx
 import numpy as np
@@ -51,6 +52,9 @@ from .packing import (
     video_latent_num_frames,
 )
 from .scheduler import MiniMaxH3Scheduler
+
+if TYPE_CHECKING:
+    from .clip_tail import ClipTail
 
 
 def _call_mlx_memory_control(name: str, *args) -> bool:
@@ -96,6 +100,7 @@ class GenerationResult:
     seconds_per_step: float = 0.0
     total_seconds: float = 0.0
     block_cache_stats: dict[str, int | float] | None = None
+    tail: "ClipTail | None" = None  # the clip's end as a latent (save_tail=True), see clip_tail
 
 
 def _video_vae_dtype(name: str) -> mx.Dtype:
@@ -237,6 +242,7 @@ class MiniMaxH3Pipeline:
         self._video_vae_w8a8 = "off"
         self._video_vae_batch_tiles = 1
         self._dump_video_latent: Path | None = None
+        self._audio_gain = 1.0  # the static gain on the last decoded sound
         self._audio_loudness_lufs: float | None = None
         self._audio_true_peak_db = -1.0
         self._audio_loudness_max_gain_db: float | None = None
@@ -569,19 +575,20 @@ class MiniMaxH3Pipeline:
         audio.set_timesteps(num_inference_steps)
         return video, audio
 
-    def _row_timestep_plan(self, layout, video_timesteps, audio_timesteps):
+    def _row_timestep_plan(self, layout, video_timesteps, audio_timesteps, held=None):
         """Per-step ``(timestep_indices,)`` against one global timestep table.
 
         The transformer is handed the same table at every step, so a single
         :class:`ModulationCache` covers the whole run. Conditioning video rows sit at
-        ``max(t, 0.999)`` and reference audio rows at ``1.0``, matching the reference.
+        ``max(t, 0.999)`` and reference audio rows at ``1.0``, matching the reference. ``held``
+        is ``(video, audio)``, a boolean per generated row: rows taken from an earlier clip.
         """
         return self._row_timestep_plan_steps(
-            [(layout, t, at) for t, at in zip(video_timesteps.tolist(), audio_timesteps.tolist())]
+            [(layout, t, at) for t, at in zip(video_timesteps.tolist(), audio_timesteps.tolist())], held
         )
 
     @staticmethod
-    def _row_timestep_plan_steps(steps):
+    def _row_timestep_plan_steps(steps, held=None):
         """:meth:`_row_timestep_plan` over ``(layout, video_t, audio_t)`` per forward.
 
         The layouts may differ from one forward to the next (a draft canvas, then the full one);
@@ -590,7 +597,8 @@ class MiniMaxH3Pipeline:
         per_step = []
         for layout, t, at in steps:
             distinct, inverse = build_row_timesteps(
-                layout, float(t), float(at), max(float(t), KEYFRAME_NOISE_AUG), 1.0
+                layout, float(t), float(at), max(float(t), KEYFRAME_NOISE_AUG), 1.0,
+                *(held if held is not None else ()),
             )
             per_step.append((np.array(distinct), np.array(inverse)))
 
@@ -1221,6 +1229,8 @@ class MiniMaxH3Pipeline:
         decode_audio: bool = True,
         drive_audio: np.ndarray | None = None,
         video_sink=None,
+        hold_tail: "ClipTail | None" = None,
+        save_tail: bool = False,
     ) -> GenerationResult:
         """Generate a clip.
 
@@ -1277,10 +1287,16 @@ class MiniMaxH3Pipeline:
                 stepped: the model hears the recording where its own audio would be and draws the
                 picture to match it. Not with draft-then-refine or a motion context.
             video_sink: ``--stream-mux``: a :class:`~minimax_h3_mlx.stream_mux.StreamMux`. On the
-                low-memory route with both decoders and no motion context, audio is decoded first,
+                low-memory route with both decoders and nothing held or pinned, audio is decoded first,
                 ffmpeg is started on it, and every finished chunk of frames is handed to the sink
                 while the next one decodes; ``video_sink.started`` tells the caller to
                 ``finish()`` it instead of muxing ``result.video`` itself. Ignored elsewhere.
+            hold_tail: continue the clip this latent tail was taken from (:mod:`.clip_tail`): its
+                frames and sound are the first latent steps here, held instead of generated, and
+                they are cut off the result, which starts on the first new frame. The canvas must be
+                the earlier clip's. Not with a motion context, keyframes, drive_audio, a loudness
+                target or draft-then-refine.
+            save_tail: also return this clip's own tail, as ``result.tail``.
         """
         run_started = time.perf_counter()
         self._prewarm_thread = None
@@ -1293,10 +1309,17 @@ class MiniMaxH3Pipeline:
             drive_audio = np.asarray(drive_audio, dtype=np.float32)
             if drive_audio.ndim != 2 or drive_audio.shape[0] != AUDIO_CHANNELS or drive_audio.shape[1] == 0:
                 raise ValueError(f"drive_audio must be a (2, samples) waveform, got {drive_audio.shape}")
+        if hold_tail is not None:
+            if motion_context is not None or images or draft_height is not None or draft_width is not None:
+                raise ValueError("hold_tail cannot be combined with a motion context, keyframes or draft-then-refine")
+            if drive_audio is not None or not decode_video or not decode_audio:
+                raise ValueError("hold_tail continues picture and sound: no drive_audio, and both are decoded")
+            if self._audio_loudness_lufs is not None:
+                raise ValueError("hold_tail keeps the gain of the clip it continues: no loudness target")
         if (not decode_video or not decode_audio) and motion_context is not None:
             raise ValueError("decode_video=False / decode_audio=False cannot be combined with a motion context")
         drive_rows = None
-        conditioned = references is not None or motion_context is not None
+        conditioned = references is not None or motion_context is not None or hold_tail is not None
         draft = draft_height is not None or draft_width is not None
         if draft:
             from .latent_resize import KERNELS
@@ -1597,6 +1620,27 @@ class MiniMaxH3Pipeline:
         audio_rows = mx.random.normal(
             (num_audio_latents * AUDIO_CHANNELS, self._audio_config.latent_channels)
         ).astype(mx.float32)
+        held = None
+        if hold_tail is not None:
+            # the end of the earlier clip is this clip's start: known rows, held at the timesteps of a keyframe
+            # (picture, with a keyframe's touch of noise) and of a reference clip (sound), never stepped
+            from .clip_tail import held_rows
+
+            tail_video, tail_audio, *held = held_rows(
+                hold_tail, num_latent_frames, latent_height, latent_width, num_audio_latents, patch_size
+            )
+            held_v, held_a = (mx.array(mask)[:, None] for mask in held)
+            video_rows = mx.where(
+                held_v,
+                MiniMaxH3Scheduler(shift=self.config.sigma_shift_video).scale_noise(
+                    tail_video, KEYFRAME_NOISE_AUG, video_rows
+                ),
+                video_rows,
+            )
+            audio_rows = mx.where(held_a, tail_audio, audio_rows)
+            if verbose:
+                print(f"continuing a clip from its latent: {hold_tail.video.shape[2]} latent frames and "
+                      f"{hold_tail.audio.shape[2]} audio latents held, gain {hold_tail.gain:.4f}")
         if drive_rows is not None:
             # the noise is still drawn, so the video noise of a seed is the same with or without a lock
             if drive_rows.shape != audio_rows.shape:
@@ -1652,6 +1696,7 @@ class MiniMaxH3Pipeline:
                 video_sched.timesteps,
                 # a locked recording is clean at every forward, like a reference clip
                 audio_sched.timesteps if drive_rows is None else mx.ones_like(audio_sched.timesteps),
+                held,
             )
         profiled_call(
             "pipeline.adaln_cache_build",
@@ -1762,6 +1807,9 @@ class MiniMaxH3Pipeline:
                     float(audio_sched.timesteps[i].item()),
                     audio_rows[n_cond_a:],
                 ) if drive_rows is None else audio_rows[n_cond_a:]
+                if held is not None:
+                    stepped_video = mx.where(held_v, video_rows[n_cond_v:], stepped_video)
+                    stepped_audio = mx.where(held_a, audio_rows[n_cond_a:], stepped_audio)
                 video_rows = (
                     mx.concatenate([video_rows[:n_cond_v], stepped_video]) if n_cond_v else stepped_video
                 )
@@ -1782,6 +1830,18 @@ class MiniMaxH3Pipeline:
                     eta = mean * (len(video_sched.timesteps) - done)
                     print(f"  step {done}/{len(video_sched.timesteps)}  "
                           f"{step_times[-1]:.1f}s  eta {eta / 60:.1f} min", flush=True)
+
+        if held is not None:  # decode (and pass on) the earlier clip's own latent, without the keyframe noise
+            video_rows = mx.concatenate([video_rows[:n_cond_v], mx.where(held_v, tail_video, video_rows[n_cond_v:])])
+            mx.eval(video_rows)
+        clip_end = None
+        if save_tail:
+            clip_end = (
+                np.array(unpatchify_video_tokens(video_rows[n_cond_v:], num_latent_frames, latent_height, latent_width,
+                                                 self._video_config.latent_channels, patch_size)),
+                np.array(unpack_audio_tokens(audio_rows[n_cond_a:], num_audio_latents)),
+            )
+        self._audio_gain = 1.0 if hold_tail is None else hold_tail.gain
 
         # 7. Decode both modalities.
         self._prewarm_pending = False
@@ -1807,7 +1867,8 @@ class MiniMaxH3Pipeline:
 
             audio_first = overhead_options().audio_first
             video = audio = None
-            stream = video_sink is not None and decode_video and decode_audio and motion_context is None
+            stream = (video_sink is not None and decode_video and decode_audio and motion_context is None
+                      and hold_tail is None)  # both cut the held head off the decoded clip
             if stream:
                 # --stream-mux: audio first (ffmpeg needs the WAV to start), then the video chunks go
                 # to ffmpeg as they finish. --decode-audio-first still adds the page-cache warm.
@@ -1969,6 +2030,15 @@ class MiniMaxH3Pipeline:
             video = video[head:]
             audio = audio[:, int(round(head / FPS * rate)):]
             audio = audio[:, : int(round(video.shape[0] / FPS * rate))]
+        if hold_tail is not None:
+            from .clip_tail import continue_media
+
+            video, audio = continue_media(hold_tail, video, audio, self._audio_config.sampling_rate)
+        tail = None
+        if clip_end is not None:
+            from .clip_tail import take_tail
+
+            tail = take_tail(*clip_end, num_frames, self._audio_gain, 0.0 if hold_tail is None else hold_tail.sound_shift)
         total = time.perf_counter() - run_started
         return GenerationResult(
             video=video,
@@ -1977,6 +2047,7 @@ class MiniMaxH3Pipeline:
             seconds_per_step=sum(step_times) / max(len(step_times), 1),
             total_seconds=total,
             block_cache_stats=block_cache.stats() if block_cache is not None else None,
+            tail=tail,
         )
 
     # -- decoding -----------------------------------------------------------------------------
@@ -2068,6 +2139,9 @@ class MiniMaxH3Pipeline:
         mean = mx.array(np.array(cfg.latents_mean, np.float32)).reshape(1, -1, 1)
         std = mx.array(np.array(cfg.latents_std, np.float32)).reshape(1, -1, 1)
         latents = latents * std + mean
+        if self._audio_gain != 1.0:  # a continued clip: the gain of the clip before it
+            raw = np.array(self.audio_vae.decode(latents.astype(mx.float32), clamp=False))[:, 0, :].astype(np.float32)
+            return np.clip(raw * np.float32(self._audio_gain), -1.0, 1.0).astype(np.float32)
         if self._audio_loudness_lufs is None:
             waveform = np.array(self.audio_vae.decode(latents.astype(mx.float32)))
             return waveform[:, 0, :].astype(np.float32)  # (2, samples), one row per stereo channel
@@ -2079,4 +2153,5 @@ class MiniMaxH3Pipeline:
             raw, cfg.sampling_rate, self._audio_loudness_lufs, self._audio_true_peak_db, self._audio_loudness_max_gain_db
         )
         print(f"  {gain.describe()}", flush=True)
+        self._audio_gain = float(gain.gain)
         return np.clip(raw * np.float32(gain.gain), -1.0, 1.0).astype(np.float32)

@@ -356,6 +356,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="length of the --context-video audio window, in 24 fps frames, ending where the pinned frames end (0 = no audio)",
     )
     parser.add_argument(
+        "--save-tail",
+        default=None,
+        metavar="PATH.safetensors",
+        help="also save the end of this clip as the latent it was decoded from (last 22 frames and their sound), for --hold-tail",
+    )
+    parser.add_argument(
+        "--hold-tail",
+        default=None,
+        metavar="PATH.safetensors",
+        help="continue the clip this --save-tail file came from: its latent is this clip's start, held and not drawn again, "
+        "and cut off the output. Same --resolution as that clip",
+    )
+    parser.add_argument(
         "--keep-adaln",
         action="store_true",
         help="keep the 13B adaln_proj resident instead of caching and dropping it",
@@ -1174,6 +1187,13 @@ def _validate(parser: argparse.ArgumentParser, args: argparse.Namespace, env: Ma
             parser.error("--drive-audio writes an mp4: --output must end in .mp4")
     if args.context_video and (args.context_frames % 17 != 5):
         parser.error("--context-frames must be 17n+5 (5, 22, 39, 56)")
+    if args.hold_tail:
+        if args.context_video or args.image or args.drive_audio or args.audio_only or args.draft_resolution is not None:
+            parser.error("--hold-tail cannot be combined with --context-video, --image, --drive-audio, --audio-only or --draft-resolution")
+        if args.audio_loudness_lufs is not None:
+            parser.error("--hold-tail keeps the gain of the clip it continues: no --audio-loudness-lufs")
+    if args.save_tail and args.audio_only:
+        parser.error("--save-tail needs a picture: not with --audio-only")
     if args.context_audio_frames < 0:
         parser.error("--context-audio-frames must be non-negative")
     if args.audio_extra_steps < 0:
@@ -1516,6 +1536,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                                                 args.context_audio_frames / 24, rate, args.ffmpeg)
                 motion_context = {"frames": frames, "waveform": wave}
         drive_kwargs = {}
+        if args.hold_tail:
+            from minimax_h3_mlx.clip_tail import load_tail
+
+            drive_kwargs["hold_tail"] = load_tail(args.hold_tail)
+        if args.save_tail:
+            drive_kwargs["save_tail"] = True
         if args.audio_only:
             drive_kwargs["decode_video"] = False
         if args.drive_audio:
@@ -1575,6 +1601,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             **({"video_sink": video_sink} if video_sink is not None else {}),
         )
 
+        if result.tail is not None:
+            from minimax_h3_mlx.clip_tail import save_tail
+
+            save_tail(args.save_tail, result.tail)
         output = Path(args.output)
         written = [output]  # the files --ai-label marks
         if args.audio_only:

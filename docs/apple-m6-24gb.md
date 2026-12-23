@@ -137,6 +137,17 @@ python scripts/generate.py "$PROMPT" ... --ref-image person.jpg --ref-image out_
   --context-video out.mp4 --context-frames 22 --context-audio-frames 24 --output next.mp4
 ```
 
+A clip made here can be continued from its latent instead of its mp4. `--save-tail` keeps the last 22 frames and their
+sound as they were before decoding (1 to 5 MB); `--hold-tail` puts them at the head of the next clip and holds them
+there, so they are neither encoded again nor drawn again, and cuts them off the output. Both clips need the same size.
+Pinned frames cost extra rows in every forward pass; held ones do not.
+
+```bash
+python scripts/generate.py "$PROMPT" ... --output out.mp4 --save-tail out.tail.safetensors
+python scripts/generate.py "$PROMPT" ... --ref-image person.jpg --ref-image out_last_frame.png \
+  --hold-tail out.tail.safetensors --output next.mp4 --save-tail next.tail.safetensors
+```
+
 Same machine, 480x864, 5 s, `--steps 5` (4 NFE), bfloat16 VAE decode. References are iPhone photos stored landscape
 with EXIF orientation 6 (4284x5712 upright), sized like ComfyUI's default (`match`: 544x736, 391 rows).
 
