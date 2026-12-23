@@ -5,6 +5,8 @@ No weights are needed: see test_draft_refine. ``python -I tests/test_clip_tail.p
 
 from __future__ import annotations
 
+import re
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -18,7 +20,7 @@ import mlx.core as mx
 import numpy as np
 from test_draft_refine import FakeText, build
 
-from minimax_h3_mlx.clip_tail import ClipTail, continue_media, held_rows, load_tail, save_tail, take_tail
+from minimax_h3_mlx.clip_tail import ClipTail, carry_gain, continue_media, held_rows, load_tail, save_tail, take_tail
 from minimax_h3_mlx.packing import (
     KEYFRAME_NOISE_AUG,
     audio_latent_num_frames,
@@ -165,15 +167,55 @@ def test_the_gain_of_the_first_clip_goes_with_the_tail():
     pipe = MiniMaxH3Pipeline(None, FakeText(), SimpleNamespace(config=None), audio_vae)
     rows = pack_audio_latents(mx.full((2, 8, 5), 0.25))
     assert np.allclose(pipe._decode_audio(rows, 5), 0.25)
-    pipe._audio_gain = 3.0
-    assert np.allclose(pipe._decode_audio(rows, 5), 0.75)
-    pipe._audio_gain = 8.0
-    assert np.allclose(pipe._decode_audio(rows, 5), 1.0)  # clipped, never wrapped
+    pipe._audio_join, pipe._audio_gain = 0.0, 3.0
+    assert np.allclose(pipe._decode_audio(rows, 5), 0.75) and pipe._audio_gain == 3.0
     pipe, _ = pipeline()
     tail = pipe("p", duration_seconds=2, seed=3, save_tail=True, **CLIP).tail
     tail.gain = 2.5
     pipe, _ = pipeline()
     assert pipe("p", duration_seconds=2, seed=4, hold_tail=tail, save_tail=True, **CLIP).tail.gain == 2.5
+
+
+def test_loud_sound_after_a_quiet_clip_does_not_clip():
+    t = np.arange(4 * RATE) / RATE
+    raw = np.where(t < 1.0, 0.002, 0.2) * np.sin(2 * np.pi * 200 * t)
+    raw = np.stack([raw, raw]).astype(np.float32)
+    out, end = carry_gain(raw, 90.0, 1.0, RATE)
+    assert np.allclose(out[:, :RATE], raw[:, :RATE] * 90.0, atol=1e-5)  # the level is the same up to the join
+    assert abs(np.abs(out[:, int(1.5 * RATE):]).max() - 10 ** (-1 / 20)) < 1e-3 and abs(end * 0.2 - 0.891) < 1e-2
+    out, end = carry_gain(raw, 3.0, 1.0, RATE)  # it fits: one gain, sample for sample
+    assert end == 3.0 and np.array_equal(out, np.clip(raw * np.float32(3.0), -1, 1))
+    assert carry_gain(np.zeros((2, 100), np.float32), 5.0, 0.0, RATE)[1] == 5.0
+
+
+def test_sound_that_ends_early_is_mirrored_not_silent():
+    tail = ClipTail(np.zeros((1, 4, 7, 2, 2), np.float32), np.zeros((2, 3, 37), np.float32), 22 / 24)
+    sound = np.arange(1, 22 * RATE // 24 + 136000 - 400 + 1, dtype=np.float32)
+    video, audio = continue_media(tail, np.zeros((124, 1, 1, 3)), np.stack([sound, sound]), RATE)
+    assert audio.shape[1] == 136000 and np.array_equal(audio[0, -400:], audio[0, -800:-400][::-1])
+
+
+def test_the_mp4_keeps_every_frame_when_the_sound_is_shorter():
+    from minimax_h3_mlx.media import save_mp4
+    from minimax_h3_mlx.media_tools import resolve_media_tool
+
+    tool = resolve_media_tool("ffmpeg", None, env_var="MINIMAX_H3_FFMPEG", cwd=Path.cwd())
+    if not tool.ok:
+        print("  no ffmpeg: skipped")
+        return
+    with tempfile.TemporaryDirectory() as d:
+        for frames, samples in ((56, 73600), (56, 74667), (124, 165600)):  # 2 s: 34 ms short; exact; 5 s: longer
+            path = Path(d) / f"{frames}-{samples}.mp4"
+            save_mp4(path, np.zeros((frames, 32, 32, 3), np.uint8), 24, np.zeros((2, samples), np.float32), RATE)
+            out = subprocess.run([str(tool.command), "-hide_banner", "-i", str(path), "-map", "0:v:0", "-c", "copy", "-f",
+                                  "null", "-"], capture_output=True, text=True).stderr
+            assert int(re.findall(r"frame=\s*(\d+)", out)[-1]) == frames, (frames, samples, out[-300:])
+
+
+def test_a_worker_takes_clips_that_save_or_hold_a_tail():
+    from minimax_h3_mlx.worker import PER_CLIP
+
+    assert {"save_tail", "hold_tail"} <= PER_CLIP
 
 
 def test_the_file_and_what_cannot_be_combined():

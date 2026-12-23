@@ -1601,10 +1601,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             **({"video_sink": video_sink} if video_sink is not None else {}),
         )
 
-        if result.tail is not None:
-            from minimax_h3_mlx.clip_tail import save_tail
-
-            save_tail(args.save_tail, result.tail)
         output = Path(args.output)
         written = [output]  # the files --ai-label marks
         if args.audio_only:
@@ -1655,6 +1651,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                     label_error = f"{type(exc).__name__}: {exc}"
                     print(f"--ai-label failed, {path} is NOT labelled: {label_error}", file=sys.stderr)
             print(f"--ai-label: marked {marked} file(s) as {LABEL!r}")
+        if result.tail is not None:  # last: the clip is on disk whatever happens here
+            from minimax_h3_mlx.clip_tail import save_tail
+
+            try:
+                save_tail(args.save_tail, result.tail)
+            except (OSError, RuntimeError, ValueError) as exc:
+                print(f"the clip's end was not saved ({type(exc).__name__}: {exc}); a later clip cannot continue from it",
+                      file=sys.stderr)
 
     if profiler is not None:
         profile_path = Path(args.forward_profile_json)

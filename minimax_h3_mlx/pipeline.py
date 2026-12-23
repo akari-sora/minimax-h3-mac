@@ -242,7 +242,8 @@ class MiniMaxH3Pipeline:
         self._video_vae_w8a8 = "off"
         self._video_vae_batch_tiles = 1
         self._dump_video_latent: Path | None = None
-        self._audio_gain = 1.0  # the static gain on the last decoded sound
+        self._audio_gain = 1.0  # the gain at the end of the last decoded sound
+        self._audio_join: float | None = None  # a continued clip: where the earlier one ends, in seconds
         self._audio_loudness_lufs: float | None = None
         self._audio_true_peak_db = -1.0
         self._audio_loudness_max_gain_db: float | None = None
@@ -1842,6 +1843,7 @@ class MiniMaxH3Pipeline:
                 np.array(unpack_audio_tokens(audio_rows[n_cond_a:], num_audio_latents)),
             )
         self._audio_gain = 1.0 if hold_tail is None else hold_tail.gain
+        self._audio_join = None if hold_tail is None else hold_tail.cut_seconds
 
         # 7. Decode both modalities.
         self._prewarm_pending = False
@@ -2139,9 +2141,15 @@ class MiniMaxH3Pipeline:
         mean = mx.array(np.array(cfg.latents_mean, np.float32)).reshape(1, -1, 1)
         std = mx.array(np.array(cfg.latents_std, np.float32)).reshape(1, -1, 1)
         latents = latents * std + mean
-        if self._audio_gain != 1.0:  # a continued clip: the gain of the clip before it
+        if self._audio_join is not None:  # a continued clip starts with the gain of the clip before it
+            from .clip_tail import carry_gain
+
             raw = np.array(self.audio_vae.decode(latents.astype(mx.float32), clamp=False))[:, 0, :].astype(np.float32)
-            return np.clip(raw * np.float32(self._audio_gain), -1.0, 1.0).astype(np.float32)
+            waveform, end = carry_gain(raw, self._audio_gain, self._audio_join, cfg.sampling_rate)
+            if end < self._audio_gain:
+                print(f"  audio gain {self._audio_gain:.3f} -> {end:.3f} after the join: the new sound is louder", flush=True)
+            self._audio_gain = end
+            return waveform
         if self._audio_loudness_lufs is None:
             waveform = np.array(self.audio_vae.decode(latents.astype(mx.float32)))
             return waveform[:, 0, :].astype(np.float32)  # (2, samples), one row per stereo channel

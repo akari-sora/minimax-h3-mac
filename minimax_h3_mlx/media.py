@@ -50,6 +50,25 @@ def resolve_ffmpeg(explicit: str | Path | None = None) -> str | None:
         return None
 
 
+MIRROR_S = 0.02
+
+
+def fit_sound(audio: np.ndarray, frames: int, fps: float, sample_rate: int) -> np.ndarray:
+    """``(..., samples)`` audio exactly as long as ``frames`` of picture.
+
+    The decoder's sound comes in steps of 25 ms, so it ends up to 12.5 ms before or after the last frame. What is too long is
+    cut. A clip that is continued needs sound up to its very end, so a missing bit is mirrored; more than ``MIRROR_S`` is not
+    ours to invent and becomes silence. (ffmpeg's ``-shortest`` would drop the last frame, or up to 34 ms of sound.)
+    """
+    audio = np.asarray(audio)
+    want = round(frames / fps * sample_rate)
+    missing = want - audio.shape[-1]
+    if missing <= 0:
+        return audio[..., :want]
+    mirror = missing <= min(MIRROR_S * sample_rate, audio.shape[-1])
+    return np.pad(audio, [(0, 0)] * (audio.ndim - 1) + [(0, missing)], mode="symmetric" if mirror else "constant")
+
+
 def save_mp4(
     path: str | Path,
     video: np.ndarray,
@@ -73,11 +92,9 @@ def save_mp4(
     audio_path = None
     if audio is not None:
         audio_path = path.with_suffix(".wav")
-        save_wav(audio_path, audio, sample_rate)
+        save_wav(audio_path, fit_sound(audio, frames, fps, sample_rate), sample_rate)
 
-    cmd = mp4_command(ffmpeg_path, path, width=width, height=height, fps=fps, frames=frames,
-                      audio_path=audio_path, samples=np.asarray(audio).shape[-1] if audio is not None else 0,
-                      sample_rate=sample_rate, crf=crf)
+    cmd = mp4_command(ffmpeg_path, path, width=width, height=height, fps=fps, audio_path=audio_path, crf=crf)
     process = subprocess.run(cmd, input=video.tobytes(), capture_output=True)
     if process.returncode != 0:
         raise RuntimeError(f"ffmpeg failed: {process.stderr.decode()[:500]}")
@@ -91,15 +108,13 @@ def mp4_command(
     width: int,
     height: int,
     fps: int,
-    frames: int,
     audio_path: str | Path | None,
-    samples: int,
-    sample_rate: int,
     crf: int = 18,
 ) -> list[str]:
     """The ffmpeg argv :func:`save_mp4` runs: raw RGB frames on stdin, the WAV as the second input.
 
-    Shared with the streamed mux (``--stream-mux``) so both routes run the same command.
+    Shared with the streamed mux (``--stream-mux``) so both routes run the same command. The WAV is as long as the
+    picture (:func:`fit_sound`), so nothing is said about the length.
     """
     cmd = [
         str(ffmpeg_path), "-y", "-loglevel", "error",
@@ -108,10 +123,6 @@ def mp4_command(
     ]
     if audio_path is not None:
         cmd += ["-i", str(audio_path), "-c:a", "aac", "-b:a", "192k"]
-        # A recording padded to the clip can round down by half a sample.
-        # In that case -shortest would drop the final video frame.
-        if samples != round(frames / fps * sample_rate):
-            cmd.append("-shortest")
     cmd += ["-c:v", "libx264", "-crf", str(crf), "-pix_fmt", "yuv420p", str(path)]
     return cmd
 

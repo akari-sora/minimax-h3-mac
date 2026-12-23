@@ -13,8 +13,8 @@ Why the MP4 is byte-identical:
 * The float -> uint8 conversion is the same element-wise NumPy arithmetic as
   ``MiniMaxH3Pipeline._decode_video`` (``x * std + mean``, clip to [0, 1], ``x * 255 + 0.5``,
   truncate), applied per chunk in channels-last layout, which only changes where each value lands.
-* The ``-shortest`` decision needs the frame count up front; it is derived from the latent geometry
-  and checked against the frames actually written. A mismatch (or any ffmpeg failure) is reported
+* The WAV is fitted to the picture's length (:func:`minimax_h3_mlx.media.fit_sound`), which needs the frame
+  count up front; it is derived from the latent geometry and checked against the frames actually written. A mismatch (or any ffmpeg failure) is reported
   by :meth:`StreamMux.finish`, and the caller falls back to the one-shot mux with the full video,
   which this class assembles as it goes.
 
@@ -35,7 +35,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .media import mp4_command, save_wav
+from .media import fit_sound, mp4_command, save_wav
 
 _STOP = object()
 
@@ -105,13 +105,12 @@ class StreamMux:
               pixel_mean, pixel_std) -> None:
         """Write the WAV and start ffmpeg for a ``frames`` x ``height`` x ``width`` clip (temporary names)."""
         audio_path = self._partial_wav
-        save_wav(audio_path, audio, sample_rate)
+        save_wav(audio_path, fit_sound(audio, int(frames), self.fps, int(sample_rate)), sample_rate)
         self._expected_frames = int(frames)
         self._shape = (int(height), int(width))
         self._pixel = (np.asarray(pixel_mean, np.float32), np.asarray(pixel_std, np.float32))
         cmd = mp4_command(self.ffmpeg, self._partial_mp4, width=int(width), height=int(height), fps=self.fps,
-                          frames=self._expected_frames, audio_path=audio_path,
-                          samples=int(np.asarray(audio).shape[-1]), sample_rate=int(sample_rate), crf=self.crf)
+                          audio_path=audio_path, crf=self.crf)
         self._process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                                          stderr=subprocess.PIPE)
         self._process_box[0] = self._process

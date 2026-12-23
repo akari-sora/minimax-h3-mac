@@ -93,7 +93,7 @@ def _clip(frames: int, height: int = 14, width: int = 18, seed: int = 0):
 
 
 @needs_ffmpeg
-@pytest.mark.parametrize("samples_extra", [0, 267])  # exact length (no -shortest) and longer audio (-shortest)
+@pytest.mark.parametrize("samples_extra", [0, 267, -267, -3200])  # exact, longer, a little shorter, much shorter
 def test_stream_mux_mp4_bytes_match_save_mp4(tmp_path, samples_extra):
     frames = 29
     frames_cf, channels_last = _clip(frames)
@@ -120,14 +120,10 @@ def test_stream_mux_mp4_bytes_match_save_mp4(tmp_path, samples_extra):
 
 
 def test_mp4_command_is_save_mp4s_argv():
-    cmd = mp4_command("ffmpeg", "out.mp4", width=864, height=480, fps=24, frames=124, audio_path="out.wav",
-                      samples=165600, sample_rate=32000)
+    cmd = mp4_command("ffmpeg", "out.mp4", width=864, height=480, fps=24, audio_path="out.wav")
     assert cmd == ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "864x480",
-                   "-r", "24", "-i", "pipe:0", "-i", "out.wav", "-c:a", "aac", "-b:a", "192k", "-shortest",
+                   "-r", "24", "-i", "pipe:0", "-i", "out.wav", "-c:a", "aac", "-b:a", "192k",
                    "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", "out.mp4"]
-    exact = mp4_command("ffmpeg", "out.mp4", width=864, height=480, fps=24, frames=124, audio_path="out.wav",
-                        samples=165333, sample_rate=32000)
-    assert "-shortest" not in exact
 
 
 @needs_ffmpeg

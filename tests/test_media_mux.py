@@ -8,19 +8,15 @@ import pytest
 from minimax_h3_mlx import media
 
 
-@pytest.mark.parametrize("samples, shortest", [(97333, False), (96000, True), (104000, True)])
-def test_mux_duration_policy(tmp_path, monkeypatch, samples, shortest):
-    commands = []
-    monkeypatch.setattr(media, "_resolve_executable", lambda *args, **kwargs: "ffmpeg")
-
-    def run(cmd, **kwargs):
-        commands.append(cmd)
-        return subprocess.CompletedProcess(cmd, 0)
-
-    monkeypatch.setattr(media.subprocess, "run", run)
-    frames = np.zeros((73, 32, 32, 3), dtype=np.uint8)
-    media.save_mp4(tmp_path / "clip.mp4", frames, 24, np.zeros((2, samples)), 32000)
-    assert ("-shortest" in commands[0]) is shortest
+def test_the_sound_is_as_long_as_the_picture():
+    sound = np.arange(1, 104001, dtype=np.float32)
+    want = round(73 / 24 * 32000)
+    exact, longer = media.fit_sound(sound[:want], 73, 24, 32000), media.fit_sound(sound, 73, 24, 32000)
+    assert want == 97333 and np.array_equal(exact, sound[:want]) and np.array_equal(longer, sound[:want])
+    mirrored = media.fit_sound(np.stack([sound[:want - 400]] * 2), 73, 24, 32000)      # 12.5 ms are missing
+    assert mirrored.shape == (2, want) and np.array_equal(mirrored[1, -400:], sound[want - 800:want - 400][::-1])
+    silent = media.fit_sound(sound[:96000], 73, 24, 32000)                             # 42 ms: not ours to invent
+    assert len(silent) == want and not silent[96000:].any()
 
 
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="MP4 round trip requires ffmpeg")

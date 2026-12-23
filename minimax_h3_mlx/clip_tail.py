@@ -41,7 +41,7 @@ class ClipTail:
     video: np.ndarray  # (1, C, 7, H, W) float32, normalised latent
     audio: np.ndarray  # (2, C, T) float32, normalised latent, one row per stereo channel
     cut_seconds: float  # from the start of ``audio`` to the end of the earlier clip
-    gain: float = 1.0  # the static gain on the earlier clip's sound; the next clip gets the same
+    gain: float = 1.0  # the gain at the end of the earlier clip's sound; the next clip starts with it
 
     @property
     def frames(self) -> int:
@@ -128,12 +128,32 @@ def held_rows(tail: ClipTail, num_latent_frames: int, latent_height: int, latent
     )
 
 
+GAIN_RAMP_SECONDS = 0.5
+PEAK_LIMIT = 10 ** (-1 / 20)
+
+
+def carry_gain(raw: np.ndarray, gain: float, cut_seconds: float, sample_rate: int) -> tuple[np.ndarray, float]:
+    """The decoder's sound ``(2, samples)`` at the gain of the earlier clip, and the gain at its end.
+
+    That gain was measured on the earlier clip: a quiet one gets a large one, and louder sound after it would clip. The
+    level is kept up to the join and then goes down, over half a second, to what the new sound can take.
+    """
+    peak = float(np.abs(raw[:, int(round(cut_seconds * sample_rate)):]).max(initial=0.0))
+    end = min(gain, PEAK_LIMIT / peak) if peak > 0 else gain
+    if end < gain:
+        seconds = np.arange(raw.shape[1]) / sample_rate
+        gains = np.exp(np.interp(seconds, [cut_seconds, cut_seconds + GAIN_RAMP_SECONDS], np.log([gain, end])))
+    else:
+        gains = gain
+    return np.clip(raw * np.asarray(gains, np.float32), -1.0, 1.0).astype(np.float32), float(end)
+
+
 def continue_media(tail: ClipTail, video: np.ndarray, audio: np.ndarray, sample_rate: int) -> tuple[np.ndarray, np.ndarray]:
     """Cut the held head off the decoded clip, picture ``(F, H, W, 3)`` and sound ``(2, samples)`` together."""
     video = video[tail.frames:]
     first = int(round(tail.cut_seconds * sample_rate))
     want = int(round(video.shape[0] / FPS * sample_rate))
     sound = audio[:, first:first + want]
-    if sound.shape[1] < want:  # the sound latents can end a few milliseconds before the last frame does
-        sound = np.pad(sound, ((0, 0), (0, want - sound.shape[1])))
+    if sound.shape[1] < want:  # the sound latents can end up to 17 ms before the last frame: mirrored, not a gap
+        sound = np.pad(sound, ((0, 0), (0, want - sound.shape[1])), mode="symmetric")
     return video, sound
