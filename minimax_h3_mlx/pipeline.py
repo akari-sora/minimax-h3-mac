@@ -486,15 +486,17 @@ class MiniMaxH3Pipeline:
 
     # -- kept components (one process, several clips; off unless set_keep_loaded is called) ------------
 
-    def set_keep_loaded(self, *, dit: bool = False, text_encoder: bool = False, audio_vae: bool = False) -> None:
+    def set_keep_loaded(self, *, dit: bool = False, text_encoder: bool = False, audio_vae: bool = False,
+                        video_vae: bool = False) -> None:
         """Keep these low-memory components between calls instead of loading them again for every clip.
 
         The streamed DiT keeps its block provider (and with ``--dit-resident-gb`` its resident blocks), the
-        text encoder its loaded layers (``resident_layers``, fast stream only), the audio VAE its weights.
+        text encoder its loaded layers (``resident_layers``, fast stream only), the audio VAE its weights, the
+        video VAE its decoder (the one the final decode loads; keyframe and reference encoding load their own).
         Each call still runs the same graph on the same weights, so a clip's output does not change.
         """
         self._keep = frozenset(name for name, on in (("dit", dit), ("text_encoder", text_encoder),
-                                                     ("audio_vae", audio_vae)) if on)
+                                                     ("audio_vae", audio_vae), ("video_vae", video_vae)) if on)
         self._kept = {name: obj for name, obj in getattr(self, "_kept", {}).items() if name in self._keep}
 
     def _keeps(self, name: str) -> bool:
@@ -522,7 +524,7 @@ class MiniMaxH3Pipeline:
         from .overhead import overhead_options
 
         fraction = overhead_options().video_vae_prewarm
-        if fraction is None:
+        if fraction is None or "video_vae" in getattr(self, "_kept", {}):  # a kept decoder reads no file
             return
         files = _video_vae_decode_files(self._checkpoint_root, self._video_vae_decoder_path, self._video_vae_dtype)
 
@@ -1795,6 +1797,7 @@ class MiniMaxH3Pipeline:
                 # --stream-mux: audio first (ffmpeg needs the WAV to start), then the video chunks go
                 # to ffmpeg as they finish. --decode-audio-first still adds the page-cache warm.
                 warm = _start_page_cache_warm(
+                    [] if "video_vae" in getattr(self, "_kept", {}) else
                     _video_vae_decode_files(self._checkpoint_root, self._video_vae_decoder_path, self._video_vae_dtype)
                 ) if audio_first else None
                 self.audio_vae = self._obtain("audio_vae", lambda: profiled_call(
@@ -1822,14 +1825,14 @@ class MiniMaxH3Pipeline:
                     if warm is not None:
                         warm.join()
                     self._finish_video_vae_prewarm()
-                    self.video_vae = profiled_call(
+                    self.video_vae = self._obtain("video_vae", lambda: profiled_call(
                         "load.video_vae_low_memory",
                         "load_overhead",
                         lambda: _load_decode_video_vae(
                             self._checkpoint_root, self._video_vae_dtype, self._video_vae_decoder_path
                         ),
                         eval_output=False,
-                    )
+                    ))
                     video = profiled_call(
                         "pipeline.video_vae_decode",
                         "vae_decode",
@@ -1862,14 +1865,14 @@ class MiniMaxH3Pipeline:
                     self._release_component("audio_vae")
                 if decode_video:
                     self._finish_video_vae_prewarm()
-                    self.video_vae = profiled_call(
+                    self.video_vae = self._obtain("video_vae", lambda: profiled_call(
                         "load.video_vae_low_memory",
                         "load_overhead",
                         lambda: _load_decode_video_vae(
                             self._checkpoint_root, self._video_vae_dtype, self._video_vae_decoder_path
                         ),
                         eval_output=False,
-                    )
+                    ))
                     video = profiled_call(
                         "pipeline.video_vae_decode",
                         "vae_decode",
@@ -1882,14 +1885,15 @@ class MiniMaxH3Pipeline:
                 # first while a plain-Python thread (no MLX calls) reads the video VAE file into the
                 # page cache, so the VAE load that follows reads from memory instead of the SSD.
                 warm = _start_page_cache_warm(
+                    [] if "video_vae" in getattr(self, "_kept", {}) else
                     _video_vae_decode_files(self._checkpoint_root, self._video_vae_decoder_path, self._video_vae_dtype)
                 )
-                self.audio_vae = profiled_call(
+                self.audio_vae = self._obtain("audio_vae", lambda: profiled_call(
                     "load.audio_vae_low_memory",
                     "load_overhead",
                     lambda: load_audio_vae(self._checkpoint_root / "audio_vae"),
                     eval_output=False,
-                )
+                ))
                 audio = profiled_call(
                     "pipeline.audio_vae_decode",
                     "vae_decode",
@@ -1901,12 +1905,12 @@ class MiniMaxH3Pipeline:
 
             if decode_video and decode_audio and not stream:
                 self._finish_video_vae_prewarm()
-                self.video_vae = profiled_call(
+                self.video_vae = self._obtain("video_vae", lambda: profiled_call(
                     "load.video_vae_low_memory",
                     "load_overhead",
                     lambda: _load_decode_video_vae(self._checkpoint_root, self._video_vae_dtype, self._video_vae_decoder_path),
                     eval_output=False,
-                )
+                ))
                 video = profiled_call(
                     "pipeline.video_vae_decode",
                     "vae_decode",
@@ -1916,12 +1920,12 @@ class MiniMaxH3Pipeline:
                 self._release_component("video_vae")
 
             if decode_video and decode_audio and not audio_first and not stream:
-                self.audio_vae = profiled_call(
+                self.audio_vae = self._obtain("audio_vae", lambda: profiled_call(
                     "load.audio_vae_low_memory",
                     "load_overhead",
                     lambda: load_audio_vae(self._checkpoint_root / "audio_vae"),
                     eval_output=False,
-                )
+                ))
                 audio = profiled_call(
                     "pipeline.audio_vae_decode",
                     "vae_decode",
@@ -2031,8 +2035,8 @@ class MiniMaxH3Pipeline:
         if hasattr(self.video_vae, "set_decode_batch_tiles"):
             self.video_vae.set_decode_batch_tiles(self._video_vae_batch_tiles)
         if self._video_vae_w8a8 != "off":
-            # converts once per loaded VAE; the low-memory route reloads it per generation, so the
-            # float copies of converted projections are freed right away
+            # converts once per loaded VAE (a kept one stays converted); the low-memory route decodes in one mode only,
+            # so the float copies of converted projections are freed right away
             self.video_vae.set_decoder_w8a8(self._video_vae_w8a8, drop_float=self._low_memory)
         tile_options = {}
         if self._video_vae_decode_overlap is not None:
