@@ -132,23 +132,25 @@ of 10 s.
 
 ## Clips that start from a picture
 
-Use the 4-step LoRA, with its first two steps on two thirds of each side:
+Use the 4-step LoRA, with its first step on two thirds of each side:
 
 ```
---resolution 864x480 --draft-resolution 576x320 --draft-steps 2 --draft-upsample learned --draft-carry-noise \
+--resolution 864x480 --draft-resolution 576x320 --draft-steps 1 --draft-upsample learned --draft-carry-noise \
 --steps 5 --turbo-lora models/MiniMax-H3-Turbo-v4-step600-EMA-MLX --image first.png --anchor first
 ```
 
-**When somebody speaks, use `--draft-steps 1`.** H3 likes to write a spoken line into the picture as a subtitle. With two steps
-on the small canvas, seven seeds of one scene gave white strokes across the face once and a second, garbled line under the
-subtitle three times. With one step, or with all four on the full canvas, the same seeds had neither. Asking for no subtitles in
-the prompt does not prevent it.
+**Why not two.** `--draft-steps 2` saves another 29 s of a 5 s clip on the M6 but can leave garbled letters. H3 likes to write a spoken
+line into the picture as a subtitle, it does so in the second step, and letters do not survive the enlargement. Seven seeds of a scene
+with a spoken line gave white strokes across the face once and a second, garbled line under the subtitle three times. A scene
+where nobody speaks and the prompt mentions no words had a garbled subtitle in one seed of six. With one step the same seeds had
+neither, and the scene with the spoken line had neither with all four on the full canvas. Asking for no subtitles in the prompt
+does not prevent it.
 
 **Why four steps.** The 2-step LoRA draws another person. The clip's face against the picture's (cosine of a face recognition
 network, mean over the clip) was 0.66 with four steps and 0.54 with two, and the clip came out warmer and harder than its
 picture. `--picture-match-tone` corrects the colours; nothing corrects the face.
 
-**Why the first two may be small.** They settle where things are, the last two draw them. On two thirds of each side a step
+**Why the first may be small.** It settles where things are, the others draw them. On two thirds of each side a step
 takes 18 s in place of 51 s on the M6 24 GB. What decides the picture is how the estimate comes to the full canvas:
 
 | From the small canvas to the full one | What it does to the clip |
@@ -159,17 +161,17 @@ takes 18 s in place of 51 s on the M6 24 GB. What decides the picture is how the
 
 | Clip, engine time with every load | M6 24 GB | all four on the full canvas | Peak | M5 Ultra 256 GB | all four on the full canvas |
 |---|---:|---:|---:|---:|---:|
-| 864x480, 5 s | 174 s | 231 s | 10.4 GB | 40 s | 53 s |
-| 864x480, 5 s, `--draft-steps 1` | 203 s | 231 s | 10.6 GB | 47 s | 53 s |
-| 864x480, 10 s | 446 s | 654 s | 11.3 GB | 90 s | 129 s |
-| 1280x704, 5 s, draft 864x480 | 563 s | not measured | 12.3 GB | 114 s | 157 s |
+| 864x480, 5 s | 203 s | 231 s | 10.6 GB | 47 s | 53 s |
+| 864x480, 10 s | 544 s | 654 s | 11.2 GB | not measured | 129 s |
+| 1280x704, 5 s, draft 864x480 | 690 s | 788 s | 12.4 GB | not measured | 157 s |
+| 864x480, 5 s, `--draft-steps 2` | 174 s | 231 s | 10.4 GB | 40 s | 53 s |
 
 A latent is not a picture, so a kernel made for pictures does not fit it. `learned` reads a table
 (`minimax_h3_mlx/latent_enlarge.npz.b64`) fitted on footage encoded at both sizes: each cell of the full canvas is a linear function
 of the 3x3 cells around it on the small one. There is one for drafts of 2/3 of the sides (576x320 for 864x480) and one for 1/2
 (640x352 for 1280x704); other sizes are refused. `scripts/fit_latent_enlarge.py` makes it from your own clips.
 
-The last two steps repair the fine detail, but keep what they find in the coarsest eighth of the frequencies, and that part of
+The steps after it repair the fine detail, but keep what they find in the coarsest eighth of the frequencies, and that part of
 the latents says how sharp the whole picture is. The table is fitted to footage, and what the model draws on the small canvas is
 less sharp than footage of that size, so the table's answer is too soft there. What puts it right depends on the clip:
 
