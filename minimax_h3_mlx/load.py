@@ -14,8 +14,8 @@ error accumulates coherently along the denoising trajectory.
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import inspect
-import marshal
 import json
 import time
 from pathlib import Path
@@ -185,7 +185,6 @@ def video_vae_param_cache_path(
     encoder/decoder selection, the source of :func:`load_video_vae`, MLX version. The names and shapes the model
     expects are compared when an entry is read, so a change elsewhere in the package does not write its 4.8 GB again.
     """
-    import hashlib
     import struct
 
     model_dir = Path(model_dir)
@@ -323,11 +322,11 @@ def load_video_vae(
 
 
 def _source_or_code(function) -> str:
-    """A function's text, or its compiled code where only .pyc files are installed."""
+    """A function's text, or a hash of this module's file where only .pyc files are installed."""
     try:
         return inspect.getsource(function)
     except (OSError, TypeError):
-        return marshal.dumps(function.__code__, 2).hex()  # with its constants; format 2 is the same in every run
+        return hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 
 
 _LOADER_SOURCE = _source_or_code(load_video_vae)  # part of the key above: read now, while the file is the code that runs
