@@ -31,7 +31,7 @@ class Provider:
     """Remembers which adapter is in, as the streamed DiT's provider does."""
 
     def __init__(self):
-        self.now, self.log, self.kept = None, [], 0
+        self.now, self.log = None, []
 
     def set_turbo_lora(self, path, *, alpha=None, scale=1.0):
         self.now = (str(path), alpha, scale)
@@ -45,12 +45,6 @@ class Provider:
             yield
         finally:
             self.now = before
-
-    @contextmanager
-    def keep_blocks(self, limit_gb):
-        self.kept = limit_gb
-        yield
-        self.kept = 0
 
 
 def sound_pipe(dit):
@@ -70,7 +64,7 @@ def sound_pipe(dit):
 def make_sound(pipe, sigmas=5, cached=False):
     noise = mx.random.normal((AUDIO_LATENTS * 2, 32), key=mx.random.key(3))
     rows = pipe._denoise_sound(SOUND, sigmas, noise, mx.zeros((1, 5, 8)), TEXT_TAGS, FRAMES, AUDIO_LATENTS,
-                               P.sound_canvas(480, 864), 7, keep_gb=7.0, drop_adaln=True, cache_text_conditioning=cached, verbose=False)
+                               P.sound_canvas(480, 864), 7, drop_adaln=True, cache_text_conditioning=cached, verbose=False)
     return noise, rows
 
 
@@ -110,12 +104,12 @@ def test_the_other_adapter_is_in_only_while_the_sound_is_made():
 
     class Dit(MockDiT):
         def __call__(self, *args, **kw):
-            during.append((pipe._block_provider.now, pipe._block_provider.kept))
+            during.append(pipe._block_provider.now)
             return super().__call__(*args, **kw)
 
     pipe.dit = Dit()
     make_sound(pipe)
-    assert during == [((SOUND, None, 1.0), 7.0)] * 4 and pipe._block_provider.kept == 0
+    assert during == [(SOUND, None, 1.0)] * 4
     cache, adapter, _ = pipe.seen[0]
     assert cache is None and adapter == (SOUND, None, 1.0)  # built for this adapter, not taken from the picture's
     assert pipe._block_provider.now == (str(PICTURE), 128, 1.0)
@@ -219,7 +213,6 @@ def test_the_command_line(capsys):
                         ("--refine-sigma", "--draft-resolution", "576x320", "--draft-steps", "2", "--refine-sigma", "0.8"),
                         ("--drive-audio", "--drive-audio", "a.wav"), ("--ref-image", "--ref-image", "a.png"),
                         ("--audio-only", "--audio-only", "--output", "a.wav"), ("--sound-steps", "--sound-steps", "1"),
-                        ("--sound-resident-gb", "--sound-resident-gb", "-1"),
                         ("needs --turbo-lora", "--turbo-lora", ""), ("streamed transformer", "--no-low-memory", "--no-stream-blocks")):
         with pytest.raises(SystemExit):
             parse(*more)
@@ -280,7 +273,7 @@ def tiny(tmp_path, monkeypatch):
     def run(p, prompt="abc", seconds=0.25, sound=True, **kw):
         size = dict(height=64, width=96, draft_height=32, draft_width=64, draft_upsample="dct", draft_carry_noise=True)
         if sound:
-            size.update(sound_lora=tmp_path / "sound.safetensors", sound_resident_gb=1.0)
+            size.update(sound_lora=tmp_path / "sound.safetensors")
         result = p(prompt, duration_seconds=seconds, seed=3, num_inference_steps=3, verbose=False, **{**size, **kw})
         return result.video, result.audio
     return pipe, run
@@ -319,5 +312,5 @@ def test_a_kept_worker_is_right_again_after_a_failure(tiny):
         with pytest.raises(OSError, match="too many"):
             run(kept)
         setattr(provider, name, real)
-        assert kept._turbo_lora_path.name == "picture.safetensors" and not provider._resident
+        assert kept._turbo_lora_path.name == "picture.safetensors"
         assert same(run(kept, sound=False), without) and same(run(kept), with_sound), name

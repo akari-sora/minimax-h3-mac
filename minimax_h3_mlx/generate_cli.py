@@ -472,14 +472,6 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="N",
         help="sigma points of --sound-lora, like --steps: 5 (default) is 4 forwards",
     )
-    parser.add_argument(
-        "--sound-resident-gb",
-        type=float,
-        default=0.0,
-        metavar="GB",
-        help="with --sound-lora: keep up to this many GB of DiT blocks loaded during the sound's forwards only (same output; "
-        "0 = off). They are short, so most of their time is the reading of the blocks",
-    )
     parser.add_argument("--memory-limit-gb", type=float, default=16.0, help="MLX allocation guideline for --low-memory")
     parser.add_argument(
         "--memory-pressure-guard",
@@ -1266,8 +1258,6 @@ def _validate(parser: argparse.ArgumentParser, args: argparse.Namespace, env: Ma
                 parser.error(f"--sound-lora cannot be combined with {flag}")
         if args.sound_steps < 2:
             parser.error("--sound-steps must be at least 2")
-        if args.sound_resident_gb < 0:
-            parser.error("--sound-resident-gb must be >= 0")
         if not args.turbo_lora or not (args.low_memory or args.stream_blocks):
             parser.error("--sound-lora needs --turbo-lora for the picture and a streamed transformer (--low-memory or --stream-blocks)")
     if args.draft_resolution is None:
@@ -1675,8 +1665,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 if args.audio_extra_steps
                 else {}
             ),
-            **({"sound_lora": args.sound_lora, "sound_steps": args.sound_steps,
-                "sound_resident_gb": args.sound_resident_gb} if args.sound_lora else {}),
+            **({"sound_lora": args.sound_lora, "sound_steps": args.sound_steps} if args.sound_lora else {}),
             **drive_kwargs,
             **({"video_sink": video_sink} if video_sink is not None else {}),
         )

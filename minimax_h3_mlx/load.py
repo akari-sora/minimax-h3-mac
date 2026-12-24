@@ -180,14 +180,16 @@ def video_vae_param_cache_path(
     """File + key of a ``--video-vae-param-cache`` entry: the loaded parameters, bit for bit.
 
     Key: wrapper/source config bytes, the weights file's size/mtime_ns/safetensors header, dtype, the
-    encoder/decoder selection, this package's load.py + video_vae.py, MLX version.
+    encoder/decoder selection, the source of :func:`load_video_vae`, MLX version. The names and shapes the model
+    expects are compared when an entry is read, so a change elsewhere in the package does not write its 4.8 GB again.
     """
     import hashlib
+    import inspect
     import struct
 
     model_dir = Path(model_dir)
     weights = model_dir / "source" / "model.safetensors"
-    digest = hashlib.sha256(b"h3-video-vae-param-cache-v1\0")
+    digest = hashlib.sha256(b"h3-video-vae-param-cache-v2\0")
     for path in (model_dir / "config.json", model_dir / "source" / "config.json"):
         digest.update(path.read_bytes() + b"\0")
     stat = weights.stat()
@@ -195,9 +197,7 @@ def video_vae_param_cache_path(
     with weights.open("rb") as handle:
         digest.update(handle.read(struct.unpack("<Q", handle.read(8))[0]) + b"\0")
     digest.update(f"{dtype}|{encoder_only}|{decoder_only}|{mx.__version__}\0".encode())
-    package = Path(__file__).resolve().parent
-    for name in ("load.py", "video_vae.py"):
-        digest.update((package / name).read_bytes() + b"\0")
+    digest.update(inspect.getsource(load_video_vae).encode())
     key = digest.hexdigest()
     return Path(cache_dir) / f"video-vae-{key[:32]}.safetensors", key
 
@@ -253,7 +253,8 @@ def load_video_vae(
         # float32 read and its CPU-stream conv transposes are skipped. Decoder tensors load unchanged.
         model.encoder = nn.Module()
         model.quant_conv = nn.Module()
-    expected = {key for key, _ in tree_flatten(model.parameters())}
+    shapes = {key: value.shape for key, value in tree_flatten(model.parameters())}
+    expected = set(shapes)
 
     cache_path = cache_key = None
     if param_cache_dir is not None:
@@ -262,7 +263,7 @@ def load_video_vae(
                                                            decoder_only)
         if cache_path.is_file():
             cached, metadata = mx.load(str(cache_path), return_metadata=True)
-            if metadata.get("key") == cache_key and set(cached) == expected:
+            if metadata.get("key") == cache_key and {key: value.shape for key, value in cached.items()} == shapes:
                 model.update(tree_unflatten(list(cached.items())))
                 del cached
                 mx.eval(model.parameters())
@@ -312,7 +313,8 @@ def load_video_vae(
     model.update(tree_unflatten(list(weights.items())))
     mx.eval(model.parameters())
     if cache_path is not None and not missing and not unexpected:
-        save_param_cache(cache_path, dict(tree_flatten(model.parameters())), cache_key)
+        if save_param_cache(cache_path, dict(tree_flatten(model.parameters())), cache_key):
+            remove_replaced_caches(cache_path)
     return model
 
 
@@ -334,6 +336,47 @@ def save_param_cache(cache_path: Path, params: dict, cache_key: str) -> bool:
         except OSError:
             pass
         return False
+
+
+def _safetensors_layout(path: Path) -> dict | None:
+    """Names, types and shapes in a safetensors file; None if it cannot be read as one."""
+    import struct
+
+    try:
+        with path.open("rb") as handle:
+            length = struct.unpack("<Q", handle.read(8))[0]
+            if length > path.stat().st_size:
+                return None
+            header = json.loads(handle.read(length))
+        return {name: (info["dtype"], info["shape"]) for name, info in header.items() if name != "__metadata__"}
+    except (OSError, ValueError, KeyError, TypeError, struct.error):
+        return None
+
+
+def remove_replaced_caches(cache_path: Path, abandoned_s: float = 3600.0) -> list[str]:
+    """Delete what the entry just written at ``cache_path`` replaces: the entries with the same tensors under another key
+    (an older engine, other weights or another MLX; 4.8 GB each and never read again), and the partial files of writers
+    that were stopped (untouched for ``abandoned_s``). Returns the names. A process still reading an entry keeps it open."""
+    layout, removed = _safetensors_layout(cache_path), []
+    for old in cache_path.parent.glob("video-vae-*.safetensors"):
+        if old != cache_path and layout and _safetensors_layout(old) == layout:
+            removed.append(old)
+    for partial in cache_path.parent.glob(".video-vae-*.tmp.safetensors"):
+        try:
+            if time.time() - partial.stat().st_mtime > abandoned_s:
+                removed.append(partial)
+        except OSError:
+            continue
+    names = []
+    for old in removed:
+        try:
+            old.unlink()
+            names.append(old.name)
+        except OSError:
+            continue
+    if names:
+        print(f"  video VAE parameter cache: removed {len(names)} replaced file(s)", flush=True)
+    return names
 
 
 def load_pruned_video_decoder(vae, decoder_path: str | Path, dtype: mx.Dtype | None = None, swap_ffn_halves: bool = True):

@@ -47,12 +47,11 @@ very small video (160x96) that is dropped; the 2-step LoRA then draws the pictur
 
 ```
 --turbo-lora models/pdmd_2NFE_lora/lora_model_0.safetensors --turbo-lora-alpha 128 \
---sound-lora models/MiniMax-H3-Turbo-v4-step600-EMA-MLX --sound-resident-gb 7
+--sound-lora models/MiniMax-H3-Turbo-v4-step600-EMA-MLX
 ```
 
-It takes the place of `--audio-extra-steps` and its context option, also in a preset. `--sound-resident-gb` keeps that much of the
-DiT loaded during these short forwards only (same output); leave it out when memory is tight. Sound alone, four spoken 10 s
-scenes with five seeds each:
+It takes the place of `--audio-extra-steps` and its context option, also in a preset. Sound alone, four spoken 10 s scenes with
+five seeds each:
 
 | Video next to the sound | Character error rate | Clips with a wrong word | DNSMOS OVRL |
 |---|---:|---:|---:|
@@ -64,6 +63,20 @@ scenes with five seeds each:
 In whole clips (one seed each) a Mandarin line at 5 and 10 s and an English one at 10 s had every word right; a third 10 s scene
 said four characters twice. DNSMOS OVRL rose from 2.75 to 3.13 (5 s) and from 2.23 to 3.02 (10 s), the energy below 150 Hz in
 those three clips was -15, -1 and 10 dB, and the SyncNet offset stayed between -1 and 0 frames.
+
+Whole clips, engine time with every load. The two steps have the draft of the next section (576x320, and 864x480 for 1280x704; none
+smaller than the clip after a picture), W8A8 weights and the int8 video decode; the 4-step LoRA has the same switches, only its
+1280x704 clip on the M6 ran on the INT8 checkpoint. On the M5 Ultra both have `--memory-limit-gb 64 --dit-cache-mb 32768`:
+
+| Clip | M6 24 GB | 4 steps | Peak | M5 Ultra 256 GB | 4 steps |
+|---|---:|---:|---:|---:|---:|
+| 864x480, 5 s | 104 s | | 9.5 GB | 23 s | |
+| 864x480, 10 s | 250 s | 644 s | 10.9 GB | 51 s | 115 s |
+| 1280x704, 5 s | 308 s | 1,002 s | 11.7 GB | 66 s | 143 s |
+| 864x480, 5 s, from a first picture | 148 s | 244 s | 10.9 GB | 42 s | 51 s |
+
+On the M6 this costs 8 s more than the extra step in a 5 s clip (96 -> 104 s). Keep the 4-step LoRA for 15 s: in the clip we made
+with two steps, dark dots and strokes came back on the face and the speech fell apart (character error rate 1.27, 4 steps 0.18).
 
 ## Dark strokes on faces after a draft
 

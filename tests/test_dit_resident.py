@@ -94,35 +94,3 @@ def test_resident_blocks_with_w8a8_projections(tmp_path):
         assert mx.array_equal(v0, v1).item() and mx.array_equal(a0, a1).item()
     assert on_p.resident_hits == 2 * cfg.num_layers and on_loads[0] == on_loads[2]
     assert on_p.w8a8_blocks_loaded == off_p.w8a8_blocks_loaded == 3 * cfg.num_layers
-
-
-def test_blocks_kept_for_a_while(tmp_path):
-    """keep_blocks: reused inside, read again after it, the same output throughout; a run's own --dit-resident-gb stays."""
-    mx.random.seed(0)
-    cfg = config()
-    model = MiniMaxH3DiT(cfg)
-    quantize_dit(model, QuantConfig(bits=4, group_size=64, quantize_adaln=True, adaln_bits=8))
-    write_checkpoint(tmp_path, model, cfg)
-    for whole_run in (0.0, 1.0):
-        streaming.set_dit_resident_gb(whole_run)
-        try:
-            model, provider = streaming.load_streaming_dit(tmp_path)
-        finally:
-            streaming.set_dit_resident_gb(0.0)
-        mx.random.seed(5)
-        args = inputs(config())
-        cache = ModulationCache.build_streaming(model, provider, args[3], dtype=mx.float32)
-
-        def forward():
-            v, a = model(*args, modulation_cache=cache, block_provider=provider)
-            mx.eval(v, a)
-            return v, a, provider.shard_load_count
-        first = forward()
-        with provider.keep_blocks(1.0):
-            inside = [forward() for _ in range(2)]
-        after = forward()
-        for v, a, _ in (*inside, after):
-            assert mx.array_equal(v, first[0]).item() and mx.array_equal(a, first[1]).item()
-        assert inside[1][2] == inside[0][2]                                   # the second one reads nothing
-        assert (after[2] == inside[1][2]) == bool(whole_run)                  # let go of, unless kept for the whole run
-        assert bool(provider._resident) == bool(whole_run) and (provider._resident_bytes > 0) == bool(whole_run)
