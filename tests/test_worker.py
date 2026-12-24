@@ -149,6 +149,18 @@ def test_worker_loads_once_and_refuses_other_process_arguments(fake, tmp_path):
     assert fake == pytest.approx({str(tmp_path / "a.wav"): 0.03, str(tmp_path / "b.wav"): 0.04})
 
 
+def test_a_clip_refused_before_anything_loaded_does_not_set_the_arguments(fake, tmp_path, monkeypatch):
+    from minimax_h3_mlx import generate_cli
+
+    w, plain = worker_module.Worker(), generate_cli.main
+    monkeypatch.setattr(generate_cli, "main", lambda args: 2)                    # as for a mistyped adapter path
+    assert w.run(argv(tmp_path / "a.wav", 3, "--steps", "9")) == (2, None)
+    monkeypatch.setattr(generate_cli, "main", plain)
+    assert w.run(argv(tmp_path / "b.wav", 4)) == (0, None) and FakePipe.built == 1   # corrected: other arguments, same worker
+    rc, refused = w.run(argv(tmp_path / "c.wav", 5, "--steps", "9"))
+    assert rc == 2 and "steps" in refused
+
+
 def test_the_canvas_is_per_clip_and_the_video_vae_kept_on_request(fake, tmp_path):
     w = worker_module.Worker(keep_video_vae=True)
     assert w.run(argv(tmp_path / "a.wav", 3)) == (0, None)

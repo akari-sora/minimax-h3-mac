@@ -321,7 +321,15 @@ def load_video_vae(
     return model
 
 
-_LOADER_SOURCE = inspect.getsource(load_video_vae)  # part of the key above: read now, while the file is the code that runs
+def _source_or_code(function) -> str:
+    """A function's text, or its compiled code where only .pyc files are installed."""
+    try:
+        return inspect.getsource(function)
+    except (OSError, TypeError):
+        return function.__code__.co_code.hex()
+
+
+_LOADER_SOURCE = _source_or_code(load_video_vae)  # part of the key above: read now, while the file is the code that runs
 
 
 def save_param_cache(cache_path: Path, params: dict, cache_key: str) -> bool:
@@ -355,7 +363,7 @@ def _safetensors_layout(path: Path) -> dict | None:
                 return None
             header = json.loads(handle.read(length))
         return {name: (info["dtype"], info["shape"]) for name, info in header.items() if name != "__metadata__"}
-    except (OSError, ValueError, KeyError, TypeError, struct.error):
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, struct.error):
         return None
 
 

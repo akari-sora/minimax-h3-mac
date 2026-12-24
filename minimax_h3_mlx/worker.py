@@ -107,7 +107,7 @@ class Worker:
         except SystemExit as exc:
             return int(exc.code or 2), "arguments rejected by the parser"
         process = process_arguments(args)
-        if self.loaded_args is None:
+        if self.pipe is None:  # nothing loaded yet, also after a clip that was refused before it loaded anything
             self.loaded_args = process
         elif process != self.loaded_args:
             changed = sorted(k for k in process if process[k] != self.loaded_args.get(k))

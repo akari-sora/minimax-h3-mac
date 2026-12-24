@@ -64,15 +64,15 @@ In whole clips (one seed each) a Mandarin line at 5 and 10 s and an English one 
 said four characters twice. DNSMOS OVRL rose from 2.75 to 3.13 (5 s) and from 2.23 to 3.02 (10 s), the energy below 150 Hz in
 those three clips was -15, -1 and 10 dB, and the SyncNet offset stayed between -1 and 0 frames.
 
-Whole clips, engine time with every load. The two steps have the draft of the next section (576x320, and 864x480 for 1280x704; none
-smaller than the clip after a picture), W8A8 weights and the int8 video decode; the 4-step LoRA has the same switches, only its
+Whole clips, engine time with every load. The two steps have the 576x320 draft of the next section (none smaller than the clip at
+1280x704 and after a picture), W8A8 weights and the int8 video decode; the 4-step LoRA has the same switches, only its
 1280x704 clip on the M6 ran on the INT8 checkpoint. On the M5 Ultra both have `--memory-limit-gb 64 --dit-cache-mb 32768`:
 
 | Clip | M6 24 GB | 4 steps | Peak | M5 Ultra 256 GB | 4 steps |
 |---|---:|---:|---:|---:|---:|
 | 864x480, 5 s | 104 s | | 9.5 GB | 23 s | |
 | 864x480, 10 s | 250 s | 644 s | 10.9 GB | 51 s | 115 s |
-| 1280x704, 5 s | 308 s | 1,002 s | 11.7 GB | 66 s | 143 s |
+| 1280x704, 5 s | about 430 s (put together) | 1,002 s | 11.7 GB | 85 s | 143 s |
 | 864x480, 5 s, from a first picture | 148 s | 244 s | 10.9 GB | 42 s | 51 s |
 
 On the M6 this costs 8 s more than the extra step in a 5 s clip (96 -> 104 s). Keep the 4-step LoRA for 15 s: in the clip we made
@@ -94,6 +94,11 @@ With both, a 576x320 draft had no strokes on a face in 30 clips of these scenes;
 them in 11 of 30 (the same prompts and seeds, 5 s at 480P). The larger draft adds about 7 s on an M6 24 GB
 and 1 to 2 s on an M5 Ultra. `--preset fast-24gb` still prints the 448x256 draft; for such scenes replace its two draft
 options with `--draft-resolution 576x320 --draft-upsample dct --draft-carry-noise` (320x576 for an upright clip).
+
+At 1280x704 leave the smaller draft out and give the canvas itself as the draft's size. With an 864x480 draft the clip is a
+quarter faster (308 s on the M6, 66 s on the M5 Ultra), but small white and black dots lie on pillars, window frames and dark
+cloth, more of them in longer clips; a 640x352 draft puts them on the face too. With both steps on the full canvas the same
+seeds of three scenes have none.
 
 ## Clips that start from a picture
 
