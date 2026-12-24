@@ -64,6 +64,9 @@ SOUND_SHIFTS = (PipelineConfig.sigma_shift_video, PipelineConfig.sigma_shift_aud
 # Its forwards keep at least this much of the freed buffers (MB; --dit-cache-mb if that is larger), enough for one block and its
 # few rows: M5 Ultra, a 10 s clip, 3.4 -> 0.9 s for each forward, no higher peak for the run.
 SOUND_CACHE_MB = 2048
+# A forward over so few rows is mostly the reading of the blocks, so this much of them (GB) stays loaded from one to the next. With
+# the small canvas that is no more memory than the picture's forwards take.
+SOUND_KEEP_GB = 7.0
 
 
 def sound_canvas(height: int, width: int) -> tuple[int, int]:
@@ -738,7 +741,7 @@ class MiniMaxH3Pipeline:
         if verbose:
             print(f"sound first: {len(pairs)} forwards at {canvas[1]}x{canvas[0]}, {layout.sequence_length:,} rows, "
                   f"{Path(lora).name}", flush=True)
-        with self._with_lora(lora), dit_buffer_cache_at_least(SOUND_CACHE_MB):
+        with self._with_lora(lora), dit_buffer_cache_at_least(SOUND_CACHE_MB), self._block_provider.keep_blocks(SOUND_KEEP_GB):
             self._ensure_cache(table, drop_adaln, verbose)
             refined = None
             if cache_text_conditioning:

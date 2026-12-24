@@ -193,6 +193,20 @@ class QuantizedBlockProvider:
         self._resident_bytes = 0
         self.resident_hits = 0
 
+    @contextmanager
+    def keep_blocks(self, limit_gb: float):
+        """Keep up to ``limit_gb`` of blocks loaded for a while, as ``--dit-resident-gb`` does for a whole run, and let go of
+        them at the end. Nothing changes when blocks are kept already."""
+        if self._resident_budget:
+            yield
+            return
+        self._resident_budget = int(float(limit_gb) * 1e9)
+        try:
+            yield
+        finally:
+            self._resident_budget = self._resident_bytes = 0
+            self._resident.clear()
+
     def set_block_load_mode(self, mode: str) -> None:
         """Validate legacy callers while keeping only the reference mx.load path active."""
 

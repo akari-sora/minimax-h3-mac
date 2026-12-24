@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -30,11 +31,17 @@ class Provider:
     """Remembers which adapter is in, as the streamed DiT's provider does."""
 
     def __init__(self):
-        self.now, self.log = None, []
+        self.now, self.log, self.kept = None, [], 0
 
     def set_turbo_lora(self, path, *, alpha=None, scale=1.0):
         self.now = (str(path), alpha, scale)
         self.log.append(self.now)
+
+    @contextmanager
+    def keep_blocks(self, limit_gb):
+        self.kept = limit_gb
+        yield
+        self.kept = 0
 
 
 def sound_pipe(dit):
@@ -94,12 +101,12 @@ def test_the_other_adapter_is_in_only_while_the_sound_is_made():
 
     class Dit(MockDiT):
         def __call__(self, *args, **kw):
-            during.append(pipe._block_provider.now)
+            during.append((pipe._block_provider.now, pipe._block_provider.kept))
             return super().__call__(*args, **kw)
 
     pipe.dit = Dit()
     make_sound(pipe)
-    assert during == [(SOUND, None, 1.0)] * 4
+    assert during == [((SOUND, None, 1.0), P.SOUND_KEEP_GB)] * 4 and pipe._block_provider.kept == 0
     cache, adapter, _ = pipe.seen[0]
     assert cache is None and adapter == (SOUND, None, 1.0)  # built for this adapter, not taken from the picture's
     assert pipe._block_provider.now == (str(PICTURE), 128, 1.0)
