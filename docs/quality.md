@@ -34,6 +34,33 @@ On the fox prompt, which asks for no sound, the audio step changes the ambience 
 sound. It also nudges the joint video latent: against the same run without the step, the video has a PSNR of
 28.8 dB, with the same composition to the eye.
 
+## Sound first: no rumble, and every word in 10 s clips
+
+The extra step has two faults that the scores above do not show. A low rumble lies under the clip: the energy below 150 Hz is
+28 to 40 dB, against -2 to 22 dB with the 4-step LoRA on the same prompts. And in 10 s clips words were lost or made up: the
+character error rate of one spoken line was 0.44, and between 0.17 and 0.67 with other schedules. The cause is the schedule. The
+2-step LoRA was trained to finish the sound from noise level 0.857; the extra step moves that last forward to 0.75, and every
+further step makes the rumble about 6 dB louder.
+
+`--sound-lora PATH` leaves the sound to the 4-step LoRA instead. It makes the whole sound first, in four forwards next to a
+very small video (160x96) that is dropped; the 2-step LoRA then draws the picture to the finished sound, so the lips follow it:
+
+```
+--turbo-lora pdmd/2nfe/lora_model_0.safetensors ... --sound-lora MiniMax-H3-Turbo-v4-step600-EMA-MLX
+```
+
+It replaces `--audio-extra-steps` and its context option. Sound alone, four spoken 10 s scenes with five seeds each:
+
+| Video next to the sound | Character error rate | Clips with a wrong word | DNSMOS OVRL |
+|---|---:|---:|---:|
+| 32x32 | 0.023 | 2 of 20 | |
+| **160x96** (used) | **0.009** | **1 of 19** | 3.06 |
+| 256x160 | 0.011 | 1 of 20 | |
+| 320x192 | 0.014 | 2 of 20 | |
+
+In whole clips (5 and 10 s, a Mandarin and an English line) every word was right, DNSMOS OVRL rose from 2.75 to 3.13 (5 s) and
+from 2.23 to 3.02 (10 s), and the SyncNet offset stayed between -1 and 0 frames.
+
 ## Dark strokes on faces after a draft
 
 With `--draft-resolution`, scenes in dark, flickering light (a campfire, a candle, a television, a cinema) can come out with
@@ -50,6 +77,24 @@ With both, a 576x320 draft had no strokes on a face in 30 clips of these scenes;
 them in 11 of 30 (the same prompts and seeds, 5 s at 480P). The larger draft adds about 7 s on an M6 24 GB
 and 1 to 2 s on an M5 Ultra. `--preset fast-24gb` still prints the 448x256 draft; for such scenes replace its two draft
 options with `--draft-resolution 576x320 --draft-upsample dct --draft-carry-noise` (320x576 for an upright clip).
+
+## Clips that start from a picture
+
+Do not give them a smaller draft. With `--image` and a smaller `--draft-resolution`, dark or bright lines run over the whole
+picture from the first new frame on. That happened in both scenes tried, with the draft's own noise and with new noise, and
+the 4-step LoRA gave double outlines instead. Without the smaller canvas the same seeds are clean.
+
+The 2-step LoRA still saves half of the forwards. Give the canvas itself as the draft's size, make the sound first, and let the
+clip take the picture's colours:
+
+```
+--resolution 864x480 --draft-resolution 864x480 --draft-upsample dct --draft-carry-noise \
+--sound-lora MiniMax-H3-Turbo-v4-step600-EMA-MLX --image first.png --anchor first --picture-match-tone
+```
+
+`--picture-match-tone` is there because this LoRA draws a clip warmer and harder than its picture. It compares the first
+frame with the picture and makes one small change of colour, the same on every frame. The mean difference of 8x8 blocks went
+from 7.3 to 5.1 levels of 255 in one scene and from 5.1 to 4.0 in another; the 4-step LoRA has 3.0 and 2.7.
 
 ## How quality was judged
 

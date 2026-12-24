@@ -229,8 +229,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="draft-then-refine (off by default; text and --image keyframe runs): denoise the first forwards on "
         "this smaller canvas, upsample the clean estimate in latent space, re-noise it and finish on the full canvas. "
         "Keyframes are encoded on both canvases (stretched onto the draft, like the upsample). "
-        "With keyframes, the draft costs some of the match to the given pictures (one test scene, PSNR: 0.1 dB with "
-        "the 2-step LoRA, 1.2 to 2.3 dB with the 4-step one)",
+        "With keyframes give the full canvas here: a smaller one draws lines over the whole picture (docs/quality.md)",
     )
     parser.add_argument(
         "--draft-steps",
@@ -457,6 +456,21 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=None,
         help="audio scheduler shift override required by some Turbo adapters",
+    )
+    parser.add_argument(
+        "--sound-lora",
+        default=None,
+        metavar="PATH",
+        help="make the sound first, with this Turbo adapter (the native 4-step one) instead of --turbo-lora, next to a very "
+        "small video that is dropped; the picture's forwards then follow it. For the 2-step adapter, whose own sound has a low "
+        "rumble and loses words in long clips. Text and --image keyframe runs, not with --audio-extra-steps",
+    )
+    parser.add_argument(
+        "--sound-steps",
+        type=int,
+        default=5,
+        metavar="N",
+        help="sigma points of --sound-lora, like --steps: 5 (default) is 4 forwards",
     )
     parser.add_argument("--memory-limit-gb", type=float, default=16.0, help="MLX allocation guideline for --low-memory")
     parser.add_argument(
@@ -1233,6 +1247,15 @@ def _validate(parser: argparse.ArgumentParser, args: argparse.Namespace, env: Ma
         parser.error("--audio-extra-steps must be >= 0")
     if args.audio_extra_steps and args.refine_sigma is not None:
         parser.error("--audio-extra-steps cannot be combined with --refine-sigma")
+    if args.sound_lora:
+        for flag, on in (("--ref-image / --ref-video / --ref-audio", args.ref_image or args.ref_video or args.ref_audio),
+                         ("--context-video", args.context_video), ("--hold-tail", args.hold_tail),
+                         ("--drive-audio", args.drive_audio), ("--audio-only", args.audio_only),
+                         ("--audio-extra-steps", args.audio_extra_steps), ("--refine-sigma", args.refine_sigma is not None)):
+            if on:
+                parser.error(f"--sound-lora cannot be combined with {flag}")
+        if args.sound_steps < 2:
+            parser.error("--sound-steps must be at least 2")
     if args.draft_resolution is None:
         if args.draft_steps is not None or args.refine_sigma is not None or args.refine_steps is not None:
             parser.error("--draft-steps / --refine-sigma / --refine-steps need --draft-resolution")
@@ -1638,6 +1661,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 if args.audio_extra_steps
                 else {}
             ),
+            **({"sound_lora": args.sound_lora, "sound_steps": args.sound_steps} if args.sound_lora else {}),
             **drive_kwargs,
             **({"video_sink": video_sink} if video_sink is not None else {}),
         )

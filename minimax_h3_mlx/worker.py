@@ -27,7 +27,8 @@ import traceback
 # a clip's own arguments; everything else must equal the first request's. The canvas is per clip too: nothing a
 # worker keeps depends on it (text encoder, DiT blocks and statics, both VAEs' weights)
 PER_CLIP = frozenset({"prompt", "seed", "duration", "output", "ref_audio", "forward_profile_json", "ai_label",
-                      "resolution", "width", "height", "aspect", "draft_resolution", "save_tail", "hold_tail"})
+                      "resolution", "width", "height", "aspect", "draft_resolution", "save_tail", "hold_tail",
+                      "dit_cache_mb"})  # set anew by every run, and empty between two forwards
 
 
 def _rusage_v4():
