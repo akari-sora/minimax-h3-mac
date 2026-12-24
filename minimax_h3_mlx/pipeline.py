@@ -720,7 +720,7 @@ class MiniMaxH3Pipeline:
         ``num_sigmas - 1`` forwards on the schedules the weights were released with (:data:`SOUND_SHIFTS`). The video
         (:func:`sound_canvas`) is there to give the sound a course of events and is dropped: without one, lines were said twice.
         """
-        from .streaming import dit_buffer_cache_mb
+        from .streaming import dit_buffer_cache_at_least, dit_buffer_cache_mb
         from .video_vae import decode_buffer_cache
 
         video_sched, audio_sched = (MiniMaxH3Scheduler(shift=shift) for shift in SOUND_SHIFTS)
@@ -738,7 +738,7 @@ class MiniMaxH3Pipeline:
         if verbose:
             print(f"sound first: {len(pairs)} forwards at {canvas[1]}x{canvas[0]}, {layout.sequence_length:,} rows, "
                   f"{Path(lora).name}", flush=True)
-        with self._with_lora(lora):
+        with self._with_lora(lora), dit_buffer_cache_at_least(SOUND_CACHE_MB):
             self._ensure_cache(table, drop_adaln, verbose)
             refined = None
             if cache_text_conditioning:
@@ -747,7 +747,7 @@ class MiniMaxH3Pipeline:
             for i, (t, at) in enumerate(pairs):
                 started = time.perf_counter()
                 # for each forward: the guard below takes the cache away
-                with decode_buffer_cache(max(SOUND_CACHE_MB, dit_buffer_cache_mb())):
+                with decode_buffer_cache(dit_buffer_cache_mb()):
                     video_pred, audio_pred = profiled_call(
                         "pipeline.dit_forward_step",
                         "dit_forward_total",

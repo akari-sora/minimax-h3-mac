@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from contextlib import contextmanager
 from pathlib import Path
 
 import mlx.core as mx
@@ -52,6 +53,17 @@ def set_dit_buffer_cache_mb(limit_mb: float) -> None:
 
 def dit_buffer_cache_mb() -> float:
     return _DIT_BUFFER_CACHE_MB
+
+
+@contextmanager
+def dit_buffer_cache_at_least(limit_mb: float):
+    """A larger ``--dit-cache-mb`` for forwards over few rows; at 0 every block load empties the cache."""
+    before = dit_buffer_cache_mb()
+    set_dit_buffer_cache_mb(max(before, float(limit_mb)))
+    try:
+        yield
+    finally:
+        set_dit_buffer_cache_mb(before)
 
 
 # --dit-resident-gb: keep each block's loaded tensors (and its W8A8 projections) after its first forward,

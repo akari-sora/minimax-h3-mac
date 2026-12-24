@@ -18,6 +18,7 @@ from test_audio_extra import AUDIO_LATENTS, CHANNELS, DRAFT_HW, FRAMES, FULL_HW,
 
 from minimax_h3_mlx import pipeline as P
 from minimax_h3_mlx.packing import build_packed_sequence
+from minimax_h3_mlx.streaming import dit_buffer_cache_mb
 
 MLX_DEFAULT_DEVICE = "cpu"
 
@@ -113,7 +114,7 @@ def test_every_forward_keeps_freed_buffers_although_the_guard_takes_the_cache_aw
         def __call__(self, *args, **kw):
             now = mx.set_cache_limit(0)
             mx.set_cache_limit(now)
-            limits.append(now)
+            limits.append((now, dit_buffer_cache_mb()))  # the second one: at 0 every block load empties the cache
             return super().__call__(*args, **kw)
 
     pipe = sound_pipe(Dit())
@@ -122,7 +123,8 @@ def test_every_forward_keeps_freed_buffers_although_the_guard_takes_the_cache_aw
     before = mx.set_cache_limit(0)  # as in a --low-memory run
     try:
         make_sound(pipe)
-        assert limits == [P.SOUND_CACHE_MB * 2**20] * 4 and mx.set_cache_limit(0) == 0
+        assert limits == [(P.SOUND_CACHE_MB * 2**20, P.SOUND_CACHE_MB)] * 4
+        assert mx.set_cache_limit(0) == 0 and dit_buffer_cache_mb() == 0
     finally:
         mx.set_cache_limit(before)
 
