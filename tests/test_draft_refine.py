@@ -172,6 +172,52 @@ def test_renoise_is_flow_interpolation_of_the_upsampled_draft_x0_with_a_normal_r
     assert np.array_equal(spy.calls[0]["audio"], spy2.calls[0]["audio"])
 
 
+def test_carried_noise_is_white_and_has_the_drafts_low_cosines():
+    from minimax_h3_mlx.latent_resize import carry_noise, cosines
+    from minimax_h3_mlx.packing import patchify_video_latents, unpatchify_video_tokens
+
+    patch, size, small = (1, 2, 2), (30, 54), (20, 36)
+    mx.random.seed(3)
+    full, draft = (mx.random.normal((1, 8, 7, *s)) for s in (size, small))
+    rows = carry_noise(*(patchify_video_latents(x, patch) for x in (full, draft)), 7, size, small, 8, patch)
+    assert rows.dtype == full.dtype and rows.shape == patchify_video_latents(full, patch).shape
+    got, full, draft = (np.array(x) for x in (unpatchify_video_tokens(rows, 7, *size, 8, patch), full, draft))
+
+    def spectrum(x):
+        h, w = x.shape[-2:]
+        return cosines(h) @ x @ cosines(w).T
+    a, b, c = spectrum(got), spectrum(full), spectrum(draft)
+    assert np.abs(a[..., :20, :36] - c).max() < 1e-4                                    # the draft's
+    b[..., :20, :36] = a[..., :20, :36]
+    assert np.abs(a - b).max() < 1e-4                                                   # and nothing else changed
+    assert abs(got.std() - 1) < 0.01 and abs(got.mean()) < 0.01
+    assert all(abs(np.corrcoef(got.ravel(), np.roll(got, 1, axis).ravel())[0, 1]) < 0.01 for axis in (-1, -2))
+
+
+def test_a_run_that_carries_the_noise_only_changes_the_refine():
+    runs = []
+    for more in ({}, dict(draft_carry_noise=False), dict(draft_carry_noise=True)):
+        pipe, spy = build(zero_velocity=True)
+        pipe("p", **TURBO, **DRAFT, draft_steps=3, **more)
+        runs.append(spy.calls)
+    plain, off, on = runs
+    for i in range(3):
+        assert np.array_equal(plain[i]["video"], on[i]["video"]) and np.array_equal(plain[i]["audio"], on[i]["audio"])
+    assert np.array_equal(plain[3]["video"], off[3]["video"])
+    assert not np.array_equal(plain[3]["video"], on[3]["video"]) and np.array_equal(plain[3]["audio"], on[3]["audio"])
+    # zero velocity: the draft's x0 is its noise n, so with exact resampling the refine starts from (1 - sigma) up(n) + sigma n':
+    # n' has n's low cosines, which leaves only one scale of n in them
+    from minimax_h3_mlx.latent_resize import cosines
+    from minimax_h3_mlx.packing import unpatchify_video_tokens
+
+    pipe, spy = build(zero_velocity=True)
+    pipe("p", **TURBO, **DRAFT, draft_steps=3, draft_carry_noise=True, draft_upsample="dct")
+    low = lambda rows, h, w: (cosines(h, 2) @ np.array(unpatchify_video_tokens(mx.array(rows), 7, h, w, 4, (1, 2, 2))) @ cosines(w, 4).T)  # noqa: E731
+    sigma, gain = 0.6666667, (4 * 6 / (2 * 4)) ** 0.5
+    want = ((1 - sigma) * gain + sigma) * low(spy.calls[0]["video"], 2, 4)
+    assert np.abs(low(spy.calls[3]["video"], 4, 6) - want).max() < 0.05  # bf16 inputs
+
+
 def test_switches_off_matches_an_explicit_normal_run_and_validation():
     pipe, _ = build()
     a = pipe("p", **TURBO)
@@ -182,6 +228,7 @@ def test_switches_off_matches_an_explicit_normal_run_and_validation():
     bad = [
         dict(draft_steps=2),  # no draft canvas
         dict(refine_sigma=0.5),
+        dict(draft_carry_noise=True),
         dict(**DRAFT, draft_steps=4),  # leaves nothing for the full canvas
         dict(**DRAFT, draft_steps=0),
         dict(**DRAFT, refine_sigma=0.5, draft_steps=3),
@@ -530,7 +577,13 @@ def test_resize_matches_pil_and_keeps_invariants():
     latents = mx.array(rng.standard_normal((1, 3, 2, 22, 38)).astype(np.float32))
     assert resize_video_latents(latents, 30, 54).shape == (1, 3, 2, 30, 54)
     assert mx.array_equal(resize_video_latents(latents, 22, 38), latents)
-    assert float(mx.abs(resize_video_latents(mx.full((1, 2, 2, 22, 38), 2.5), 30, 54) - 2.5).max()) < 1e-5
+    for kernel in ("bilinear", "dct"):
+        assert float(mx.abs(resize_video_latents(mx.full((1, 2, 2, 22, 38), 2.5), 30, 54, kernel) - 2.5).max()) < 1e-5
+    # dct: a cosine keeps its height at every size, and going up and back changes nothing
+    wave = lambda n: np.cos(np.pi * 3 * (np.arange(n) + 0.5) / n)  # noqa: E731
+    assert np.abs(resize_weights(22, 30, "dct") @ wave(22) - wave(30)).max() < 1e-6
+    assert np.abs(resize_weights(30, 22, "dct") @ wave(30) - wave(22)).max() < 1e-6
+    assert np.abs(resize_weights(30, 22, "dct") @ resize_weights(22, 30, "dct") - np.eye(22)).max() < 1e-6
 
 
 def test_cli_flags_default_off_and_reach_the_pipeline_arguments():
@@ -543,7 +596,10 @@ def test_cli_flags_default_off_and_reach_the_pipeline_arguments():
     assert on.draft_resolution == (608, 352) and on.draft_steps == 3 and on.draft_upsample == "bilinear"
     keyframes = parse_args(base + ["--draft-resolution", "608x352", "--image", "x.png", "--anchor", "first"], env={})
     assert keyframes.draft_resolution == (608, 352) and keyframes.image == ["x.png"]
-    for extra in (["--draft-steps", "3"], ["--draft-resolution", "600x352"],
+    assert off.draft_carry_noise is False
+    carried = parse_args(base + ["--draft-resolution", "608x352", "--draft-upsample", "dct", "--draft-carry-noise"], env={})
+    assert carried.draft_carry_noise is True and carried.draft_upsample == "dct"
+    for extra in (["--draft-steps", "3"], ["--draft-carry-noise"], ["--draft-resolution", "600x352"],
                   ["--draft-resolution", "608x352", "--block-cache"],
                   ["--draft-resolution", "608x352", "--ref-image", "x.png"],
                   ["--draft-resolution", "608x352", "--context-video", "x.mp4"],

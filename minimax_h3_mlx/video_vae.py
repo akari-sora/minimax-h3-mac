@@ -28,6 +28,8 @@ from dataclasses import dataclass, field
 import mlx.core as mx
 import mlx.nn as nn
 
+from . import fast_encoder
+
 
 @dataclass
 class VideoVAEConfig:
@@ -192,6 +194,8 @@ class ResnetBlock3d(nn.Module):
             self.nin_shortcut = CausalConv3d(in_channels, out_channels, 1)
 
     def __call__(self, x: mx.array) -> mx.array:
+        if fast_encoder.block_fits(self, x):  # --video-vae-encode-matmul
+            return fast_encoder.residual_block(self, x)
         residual = x
         h = self.conv1(nn.silu(self.norm1(x)))
         h = self.conv2(nn.silu(self.norm2(h)))
@@ -218,6 +222,8 @@ class Downsample3d(nn.Module):
         )
 
     def __call__(self, x: mx.array) -> mx.array:
+        if self.spatial_stride == 2 and fast_encoder.unfold_fits(self.conv, x):
+            return fast_encoder.unfolded(self.conv, x, before=0)
         if self.spatial_stride == 2:
             x = reflect_pad(x, 2, 0, 1)
             x = reflect_pad(x, 3, 0, 1)
@@ -277,7 +283,7 @@ class Encoder3d(nn.Module):
         )
 
     def __call__(self, x: mx.array) -> mx.array:
-        x = self.conv_in(x)
+        x = fast_encoder.unfolded(self.conv_in, x) if fast_encoder.unfold_fits(self.conv_in, x) else self.conv_in(x)
         for block in self.down:
             x = block(x)
         return self.conv_out(nn.silu(self.norm_out(x)))

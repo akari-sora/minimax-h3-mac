@@ -796,13 +796,15 @@ class MiniMaxH3Pipeline:
         extra_layout=None,
         condition_rows=None,
         draft_condition_rows=None,
+        carry_noise=False,
     ):
         """Denoise on the draft canvas, move the clean estimate to the full canvas, finish there.
 
         The video ``x0`` prediction of the last draft forward (``x_t + sigma*v``, the scheduler's
         convention) is resampled over the spatial latent axes only and re-noised to the first refine
         sigma with ``full_noise`` — the full-canvas noise a normal run draws from the same seed —
-        because interpolating the noisy state itself would break the noise statistics. Audio does
+        because interpolating the noisy state itself would break the noise statistics. With ``carry_noise``
+        that noise has the draft's own in its low frequencies (:func:`~.latent_resize.carry_noise`). Audio does
         not depend on the canvas: when the refine continues the schedule it keeps stepping its own
         trajectory untouched; after a finished draft its result is final, and the refine forwards
         see it re-noised to the matching audio sigma (``audio_renoise``) or clean at t = 1.
@@ -823,7 +825,7 @@ class MiniMaxH3Pipeline:
         and re-noised. The result carries ``condition_rows`` in front again, as a normal run's does. The
         no-video audio-extra layout has neither.
         """
-        from .latent_resize import resize_video_rows
+        from .latent_resize import carry_noise as carried, resize_video_rows
 
         video_sched, audio_sched, refine_sched, draft_ts, refine_ts = schedule[:5]
         extra_ts = schedule[5] if len(schedule) > 5 else []
@@ -911,13 +913,15 @@ class MiniMaxH3Pipeline:
         upsampled = resize_video_rows(
             x0, num_latent_frames, draft_h, draft_w, full_h, full_w, channels, patch_size, upsample
         )
+        if carry_noise:
+            full_noise = carried(full_noise, draft_noise, num_latent_frames, latent_size, draft_latent_size, channels, patch_size)
         first_t = refine_ts[0][0]
         video_rows = video_sched.scale_noise(upsampled, first_t, full_noise)
         mx.eval(video_rows)
         x0 = upsampled = draft_noise = full_noise = draft_condition_rows = None
         if verbose:
             print(f"  draft -> full canvas: x0 {draft_w}x{draft_h} -> {full_w}x{full_h} latents ({upsample}), "
-                  f"re-noised to sigma {1.0 - first_t:.4f}")
+                  f"re-noised to sigma {1.0 - first_t:.4f}" + (" with the draft's noise" if carry_noise else ""))
 
         final_audio = audio_rows if refine_sched is not None else None
         for j, (t, at) in enumerate(refine_ts):
@@ -1223,6 +1227,7 @@ class MiniMaxH3Pipeline:
         refine_sigma: float | None = None,
         refine_steps: int | None = None,
         draft_upsample: str = "bilinear",
+        draft_carry_noise: bool = False,
         refine_audio: str = "renoise",
         audio_extra_steps: int = 0,
         audio_extra_context: str = "draft",
@@ -1269,7 +1274,10 @@ class MiniMaxH3Pipeline:
                 ``draft_steps``, ``refine_sigma`` and ``refine_steps``, and :meth:`_denoise_draft_refine`
                 for audio.
             draft_upsample: latent resampling kernel, ``"bilinear"`` (default: the smallest error
-                against a full-canvas encode of the same clip), ``"bicubic"`` or ``"lanczos3"``.
+                against a full-canvas encode of the same clip), ``"bicubic"``, ``"lanczos3"`` or
+                ``"dct"`` (every detail of the draft at its full strength).
+            draft_carry_noise: the full canvas goes on with the draft's noise in its low frequencies
+                instead of new noise only (off by default). See :func:`~.latent_resize.carry_noise`.
             refine_audio: after a finished draft (``refine_sigma``), the refine forwards see the final
                 audio re-noised to the matching audio sigma (``"renoise"``) or clean at t = 1
                 (``"hold"``); the draft's audio is the output either way.
@@ -1344,9 +1352,9 @@ class MiniMaxH3Pipeline:
             draft_schedule = self._draft_refine_schedule(
                 num_inference_steps, draft_steps, refine_sigma, refine_steps, refine_audio, audio_extra_steps
             )
-        elif draft_steps is not None or refine_sigma is not None or refine_steps is not None or audio_extra_steps:
+        elif draft_steps is not None or refine_sigma is not None or refine_steps is not None or audio_extra_steps or draft_carry_noise:
             raise ValueError(
-                "draft_steps, refine_sigma, refine_steps and audio_extra_steps need a draft canvas "
+                "draft_steps, refine_sigma, refine_steps, audio_extra_steps and draft_carry_noise need a draft canvas "
                 "(draft_height, draft_width)"
             )
         if conditioned and images:
@@ -1759,6 +1767,7 @@ class MiniMaxH3Pipeline:
                 draft_latent_size=(draft_latent_height, draft_latent_width),
                 latent_size=(latent_height, latent_width),
                 upsample=draft_upsample,
+                carry_noise=draft_carry_noise,
                 embeds_for_dit=embeds_for_dit,
                 refined_text=refined_text,
                 step_times=step_times,

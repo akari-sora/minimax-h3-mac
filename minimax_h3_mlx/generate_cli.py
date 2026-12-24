@@ -254,9 +254,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--draft-upsample",
-        choices=("bilinear", "bicubic", "lanczos3"),
+        choices=("bilinear", "bicubic", "lanczos3", "dct"),
         default="bilinear",
-        help="latent resampling kernel from the draft canvas to the full canvas",
+        help="latent resampling from the draft canvas to the full canvas; dct keeps every detail of the draft at its full strength",
+    )
+    parser.add_argument(
+        "--draft-carry-noise",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="with --draft-resolution: the full canvas goes on with the draft's noise in its low frequencies instead of new noise "
+        "only. Without it, dark scenes with flickering light can come out with dark strokes and specks on faces",
     )
     parser.add_argument(
         "--refine-audio",
@@ -478,6 +485,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="the same for the encodes of keyframes, reference pictures and videos, and the tail of an extended clip "
         "(same output; emptied when they are done, before the DiT loads; 0 = off; like --video-vae-cache-mb it only "
         "acts where the cache limit is lower, as --low-memory sets it)",
+    )
+    parser.add_argument(
+        "--video-vae-encode-matmul",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="the same encodes with their convolutions as float16 matrix products (Winograd where the stride is 1), about five "
+        "times as fast on an M6. Not bit-identical: the latent moves by a few 1e-3 of its spread, less than a sixth of the noise "
+        "that its own posterior adds",
     )
     parser.add_argument(
         "--video-vae-decoder",
@@ -1215,6 +1230,8 @@ def _validate(parser: argparse.ArgumentParser, args: argparse.Namespace, env: Ma
             parser.error("--draft-steps / --refine-sigma / --refine-steps need --draft-resolution")
         if args.audio_extra_steps:
             parser.error("--audio-extra-steps needs --draft-resolution")
+        if args.draft_carry_noise:
+            parser.error("--draft-carry-noise needs --draft-resolution")
     else:
         if args.ref_image or args.ref_video or args.ref_audio or args.context_video:
             parser.error("--draft-resolution supports text and --image keyframe runs (no --ref-* / --context-video)")
@@ -1370,9 +1387,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     # set every run (also to off), so one process running main() twice does not keep the last run's choice
     from minimax_h3_mlx.vae_w8a8 import set_decode_gemm_tile, set_one_pass_kernels
     from minimax_h3_mlx.video_vae import set_decoder_block_eval, set_gpu_post
+    from minimax_h3_mlx.fast_encoder import set_fast_encoder
 
     set_decoder_block_eval(not args.video_vae_no_block_eval)
     set_gpu_post(args.video_vae_gpu_post)
+    set_fast_encoder(args.video_vae_encode_matmul)
     set_decode_gemm_tile(args.video_vae_gemm_tile)
     set_one_pass_kernels(args.video_vae_one_pass_kernels)
     set_sdpa_serial_heads(args.sdpa_serial_heads)
@@ -1603,6 +1622,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             refine_sigma=args.refine_sigma,
             refine_steps=args.refine_steps,
             draft_upsample=args.draft_upsample,
+            **({"draft_carry_noise": True} if args.draft_carry_noise else {}),
             refine_audio=args.refine_audio,
             **(
                 {"audio_extra_steps": args.audio_extra_steps, "audio_extra_context": args.audio_extra_context}

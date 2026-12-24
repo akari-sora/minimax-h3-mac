@@ -61,7 +61,11 @@ NEW_KEYS = {"preset": None, "models_dir": None, "print_argv": False, "print_argv
             # the limit on the loudness gain (default: none)
             "audio_loudness_max_gain_db": None,
             # the buffer cache of the keyframe and reference encodes (default off)
-            "video_vae_encode_cache_mb": 0.0}
+            "video_vae_encode_cache_mb": 0.0,
+            # the video encoder as matrix products: not the same bits (default off)
+            "video_vae_encode_matmul": False,
+            # the draft's noise goes on on the full canvas (default off)
+            "draft_carry_noise": False}
 
 
 @pytest.fixture(autouse=True)
