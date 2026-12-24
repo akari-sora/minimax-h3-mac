@@ -131,7 +131,7 @@ def test_without_preset_namespaces_match_golden():
 
 # Refusals of the golden parser that were lifted on purpose since, each with the change that lifted it.
 LIFTED_SINCE_GOLDEN = {
-    "draft_with_image": "draft-then-refine takes --image keyframes (encoded on both canvases); --ref-* stay refused",
+    "draft_with_image": "draft-then-refine takes --image keyframes (encoded on both canvases), and references since",
 }
 
 
@@ -144,7 +144,9 @@ def test_without_preset_errors_match_golden():
     assert set(LIFTED_SINCE_GOLDEN) <= set(GOLDEN["errors"])
     image = GOLDEN["errors"]["draft_with_image"]["argv"]
     refs = [token if token != "--image" else "--ref-image" for token in image[:-2]]
-    assert parse_error(refs) == "--draft-resolution supports text and --image keyframe runs (no --ref-* / --context-video)"
+    resolve(refs, {})
+    assert parse_error([token if token != "--image" else "--context-video" for token in image[:-2]]) == \
+        "--draft-resolution does not continue a clip (no --context-video)"
 
 
 def _resolve_option(token: str, table: dict) -> str | None:

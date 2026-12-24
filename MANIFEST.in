@@ -6,6 +6,7 @@ include requirements.txt
 include uv.lock
 include minimax_h3_mlx/release_assets.json
 include minimax_h3_mlx/p_image_assets.json
+include minimax_h3_mlx/latent_enlarge.npz.b64
 include scripts/doctor.py
 include scripts/generate.py
 include scripts/preflight_assets.py

@@ -24,6 +24,7 @@ MLX_DEFAULT_DEVICE = "cpu"  # the CPU while this module's tests run (tests/conft
 from minimax_h3_mlx.config import TAG_TEXT, DiTConfig, PipelineConfig
 from minimax_h3_mlx.dit import MiniMaxH3DiT
 from minimax_h3_mlx.latent_resize import resize_video_latents, resize_video_rows, resize_weights
+from minimax_h3_mlx.packing import patchify_video_latents, unpatchify_video_tokens
 from minimax_h3_mlx.pipeline import MiniMaxH3Pipeline
 
 # Full canvas 96x64 -> 6x4 latents (3x2 patches); draft 64x32 -> 4x2 latents (2x1 patches).
@@ -237,7 +238,12 @@ def test_switches_off_matches_an_explicit_normal_run_and_validation():
         dict(draft_height=48, draft_width=64),
         dict(**DRAFT, draft_upsample="area"),
         dict(**DRAFT, refine_audio="drop"),
-        dict(**DRAFT, references=[{"kind": "audio", "waveform": np.zeros((2, 800), np.float32), "sample_rate": 32000}]),
+        dict(**DRAFT, references=[{"kind": "audio", "waveform": np.zeros((2, 800), np.float32), "sample_rate": 32000}],
+             audio_extra_steps=1),
+        dict(**DRAFT, references=[{"kind": "audio", "waveform": np.zeros((2, 800), np.float32), "sample_rate": 32000}],
+             refine_sigma=0.5),
+        dict(**DRAFT, drive_audio=np.zeros((2, 800), np.float32), audio_extra_steps=1),
+        dict(**DRAFT, motion_context={"frames": np.zeros((5, 64, 96, 3), np.uint8)}),
     ]
     for kwargs in bad:
         try:
@@ -550,6 +556,70 @@ def test_keyframe_refine_renoises_only_the_generated_rows_with_a_normal_keyframe
     assert np.array_equal(got[:FULL_COND], normal_spy.calls[0]["video"][:FULL_COND])
 
 
+def test_learned_enlargement_is_corrected_by_the_keyframes():
+    """On the lowest cosines, by the ridge regression from the enlarged pictures to what they miss of the full-canvas ones."""
+    from minimax_h3_mlx import latent_resize as resize
+
+    rng = np.random.default_rng(5)
+
+    def low(x):  # the picture made of the lowest cosines alone
+        c = [resize.cosines(n) for n in x.shape[-2:]]
+        kept = c[0] @ x @ c[1].T
+        kept[..., int(x.shape[-2] / 8 + 0.5):, :] = 0
+        kept[..., int(x.shape[-1] / 8 + 0.5):] = 0
+        return c[0].T @ kept @ c[1]
+
+    def expected(latents, pictures, enlarged):
+        def rows(x):
+            return np.concatenate([low(x).reshape(len(x), -1), np.ones((1, x[0].size))]).T
+
+        a = rows(enlarged)
+        ridge = np.diag([0.2 * pictures[0].size] * len(pictures) + [1.0])
+        fit = np.linalg.solve(a.T @ a + ridge, a.T @ low(pictures - enlarged).reshape(len(pictures), -1).T)
+        return latents + (rows(latents) @ fit).T.reshape(latents.shape)
+
+    latents, made = rng.standard_normal((4, 5, 30, 54)), rng.standard_normal((4, 2, 30, 54)) + 0.5
+    true = made + 0.3 * np.roll(made, 1, axis=0) + 0.2 + 0.1 * rng.standard_normal(made.shape)
+    got = np.array(resize.correct_lowest(*(mx.array(x.astype(np.float32))[None] for x in (latents, true, made))))[0]
+    assert np.abs(got - expected(latents, true, made)).max() < 1e-4
+    same = np.array(resize.correct_lowest(*(mx.array(x.astype(np.float32))[None] for x in (latents, made, made))))[0]
+    assert np.array_equal(same, latents.astype(np.float32))  # nothing missed, nothing added
+
+    shipped, table = resize.learned_tables, rng.standard_normal((3, 3, 9 * 4 + 1, 4)).astype(np.float32) * 0.2
+    try:
+        resize.learned_tables = lambda: {"2:3": table}
+        canvas = dict(TURBO, height=96, width=192)
+        for images, anchors in ((keyframes(), ("first", "last")), (keyframes()[:1], ("first",)), (None, ())):
+            pipe, spy, _ = keyframe_build(zero_velocity=True)
+            pipe("p", **canvas, draft_height=64, draft_width=128, draft_steps=3, draft_upsample="learned", images=images,
+                 keyframe_anchors=anchors)
+            normal, normal_spy, _ = keyframe_build(zero_velocity=True)
+            normal("p", **canvas, images=images, keyframe_anchors=anchors)
+            n = len(anchors)
+            up = [np.array(unpatchify_video_tokens(resize_video_rows(mx.array(rows), count, 4, 8, 6, 12, 4, (1, 2, 2), "learned"),
+                                                   count, 6, 12, 4, (1, 2, 2)))[0].astype(np.float64)
+                  for rows, count in ((spy.calls[2]["video"][8 * n:], 7), (spy.calls[2]["video"][:8 * n], n)) if count]
+            if n:
+                pictures = np.array(unpatchify_video_tokens(mx.array(spy.calls[3]["video"][:18 * n]), n, 6, 12, 4, (1, 2, 2)))[0]
+                corrected = expected(up[0], pictures.astype(np.float64), up[1])
+                assert np.abs(corrected - up[0]).max() > 0.05
+                up[0] = corrected
+            up = np.array(patchify_video_latents(mx.array(up[0].astype(np.float32))[None], (1, 2, 2)))
+            sigma = 0.6666667
+            assert np.abs(spy.calls[3]["video"][18 * n:] - ((1 - sigma) * up + sigma * normal_spy.calls[0]["video"][18 * n:])).max() < 0.03
+        pipe, spy, _ = keyframe_build()
+        wide = {k: v for k, v in TURBO.items() if k not in ("height", "width")}  # 1344x768, from the aspect alone
+        for draft in ((256, 448), (512, 512)):
+            try:
+                pipe("p", **wide, aspect=(16, 9), draft_height=draft[0], draft_width=draft[1], draft_upsample="learned")
+            except ValueError as e:
+                assert "2/3" in str(e) and not spy.calls
+            else:
+                raise AssertionError(f"no table fits a draft of {draft}")
+    finally:
+        resize.learned_tables = shipped
+
+
 def test_keyframe_audio_extra_forwards_with_and_without_video():
     for context, extra_seq in (("none", 9 + VISION + 74), ("draft", DRAFT_ROWS + VISION + DRAFT_COND)):
         pipe, spy, _ = keyframe_build()
@@ -562,6 +632,69 @@ def test_keyframe_audio_extra_forwards_with_and_without_video():
             assert extra["video"].shape[0] == 0 and extra["video_t"] == [round(VIDEO_T[1], 6)]
         else:
             assert np.array_equal(extra["video"][:DRAFT_COND], spy.calls[0]["video"][:DRAFT_COND])
+
+
+# --- references (Ref2VA) next to both canvases -----------------------------------------------------------------
+
+REF_VIDEO, REF_AUDIO = 4, 6  # rows of one 64x64 picture and of three audio latents
+
+
+def reference_build():
+    """The tiny pipeline with one encoded picture and one encoded sound as its references, and a recording's rows."""
+    from minimax_h3_mlx.packing import ReferenceBlock
+
+    pipe, spy = build()
+    rng = np.random.default_rng(5)
+    picture, sound, recording = (mx.array(rng.standard_normal(shape).astype(np.float32)) for shape in
+                                 ((REF_VIDEO, 16), (REF_AUDIO, 8), (74, 8)))
+    pipe._encode_conditions = lambda *_: (picture, sound, [
+        ReferenceBlock("image", latent_height=4, latent_width=4), ReferenceBlock("audio", num_audio_latents=3)])
+    pipe._encode_drive_audio = lambda *_: recording
+    return pipe, spy, np.array(sound), np.array(recording)
+
+
+def references():
+    from PIL import Image
+
+    return [{"kind": "image", "image": Image.new("RGB", (64, 64), (200, 40, 40))},
+            {"kind": "audio", "waveform": np.zeros((2, 2400), np.float32), "sample_rate": 32000}]
+
+
+def test_references_ride_next_to_both_canvases_held_and_never_stepped():
+    pipe, spy, sound, _ = reference_build()
+    result = pipe("p", **TURBO, **DRAFT, draft_steps=2, references=references())
+    more = REF_VIDEO + REF_AUDIO
+    assert [c["seq"] for c in spy.calls] == [DRAFT_ROWS + more] * 2 + [FULL_ROWS + more] * 2
+    for call, t, at in zip(spy.calls, VIDEO_T, AUDIO_T):
+        assert call["video_t"] == sorted({round(t, 6), 0.999}) and call["audio_t"] == sorted({round(at, 6), 1.0})
+        assert np.array_equal(call["video"][:REF_VIDEO], spy.calls[0]["video"][:REF_VIDEO])  # the same rows on both canvases
+        assert np.array_equal(call["audio"][:REF_AUDIO], bf16(sound))
+    for before, after in zip(spy.calls, spy.calls[1:]):
+        assert not np.array_equal(before["audio"][REF_AUDIO:], after["audio"][REF_AUDIO:])
+    assert result.video.shape == (7, 2, 3, 16) and result.audio.shape == (74, 8)
+
+
+def test_a_draft_of_the_clips_own_size_is_the_normal_run():
+    """One forward from pure noise, taken back to the next level with that noise, is the ordinary step: with the same noise
+    for both canvases the whole run is the same, with references, with a recording as the sound, and with neither."""
+    draw = mx.random.normal
+    mx.random.normal = lambda shape=(), *_, **__: mx.array(
+        np.random.default_rng([int(n) for n in shape]).standard_normal(shape).astype(np.float32))
+    try:
+        for kw in ({}, dict(references=references()), dict(drive_audio=np.zeros((2, 2400), np.float32)),
+                   dict(references=references(), drive_audio=np.zeros((2, 2400), np.float32))):
+            runs = []
+            for draft in ({}, dict(draft_height=64, draft_width=96, draft_steps=1)):
+                pipe, spy, _, recording = reference_build()
+                runs.append(pipe("p", **TURBO, **draft, **kw))
+                assert len(spy.calls) == 4 and {c["seq"] for c in spy.calls} == {
+                    FULL_ROWS + (REF_VIDEO + REF_AUDIO if "references" in kw else 0)}
+            assert np.abs(runs[0].video - runs[1].video).max() < 1e-4, kw.keys()
+            assert np.abs(runs[0].audio - runs[1].audio).max() < 1e-4, kw.keys()
+            if "drive_audio" in kw:
+                assert np.array_equal(runs[1].audio, recording), "the recording is never stepped"
+    finally:
+        mx.random.normal = draw
 
 
 def test_resize_matches_pil_and_keeps_invariants():
@@ -586,8 +719,162 @@ def test_resize_matches_pil_and_keeps_invariants():
     assert np.abs(resize_weights(30, 22, "dct") @ resize_weights(22, 30, "dct") - np.eye(22)).max() < 1e-6
 
 
+def test_places_are_where_the_centres_fall():
+    from fractions import Fraction
+
+    from minimax_h3_mlx.latent_resize import places
+
+    for ratio, sizes in (("2:3", ((36, 54), (20, 30), (54, 80), (30, 44), (26, 40))), ("1:2", ((22, 44), (26, 54))), ("3:4", ((40, 54), (22, 30)))):
+        small, large = map(int, ratio.split(":"))
+        first = min(Fraction((2 * i + 1) * small, 2 * large) % 1 for i in range(large))
+        for n, m in sizes:
+            (cell, place, share), (after, next_place, next_share) = places(ratio, n, m)
+            assert np.allclose(share + next_share, 1) and (share >= 0).all() and (next_share >= 0).all()
+            where = [(c + float(first) + p / large) * s + (d + float(first) + q / large) * t
+                     for c, p, s, d, q, t in zip(cell, place, share, after, next_place, next_share)]
+            assert np.allclose(where, (2 * np.arange(m) + 1) * n / (2 * m), atol=1e-5), (ratio, n, m)
+            if Fraction(n, m) == Fraction(small, large):
+                assert not next_share.any() and set(place) == set(range(large))
+
+
+def test_learned_enlarger_reads_what_the_fit_wrote():
+    from importlib.util import module_from_spec, spec_from_file_location
+
+    from minimax_h3_mlx import latent_resize as resize
+
+    spec = spec_from_file_location("fit_latent_enlarge", ROOT / "scripts/fit_latent_enlarge.py")
+    fit = module_from_spec(spec)
+    spec.loader.exec_module(fit)
+    rng = np.random.default_rng(1)
+    channels, cells, shipped = 3, 3, resize.learned_tables
+    try:
+        for name, (h, w), (high, wide) in (("2:3", (4, 6), (6, 9)), ("2:3", (30, 20), (46, 30)), ("1:2", (4, 6), (8, 12)),
+                                           ("1:2", (22, 28), (44, 58)), ("2:3", (30, 54), (44, 80))):
+            small, n = rng.standard_normal((channels, 2, h, w)).astype(np.float32), int(name.split(":")[1])
+            table = rng.standard_normal((n, n, cells * cells * channels + 1, channels)).astype(np.float32)
+            resize.learned_tables = lambda: {name: table}  # noqa: B023
+            expected = np.full((channels, 2, high, wide), np.nan)
+            for lines, columns, parts in fit.groups(name, (high, wide), small, cells):
+                y = sum(share * (x @ table[a]) for a, share, x in parts)
+                expected[np.ix_(range(channels), range(2), lines, columns)] = y.T.reshape(channels, 2, len(lines), len(columns))
+            got = np.array(resize.enlarge_learned(mx.array(small)[None], high, wide))[0]
+            assert got.shape == expected.shape and np.abs(got - expected).max() < 1e-4, (name, h, w, high, wide)
+            # its lowest cosines are in the middle between the table's and those of the small latents, the others the table's
+            both = np.array(resize_video_latents(mx.array(small)[None], high, wide, "learned"))[0]
+            plain = np.array(resize_video_latents(mx.array(small)[None], high, wide, "dct"))[0]
+            made, table_made, plain = (resize.cosines(high) @ x @ resize.cosines(wide).T for x in (both, got, plain))
+            lowest = np.zeros((high, wide), bool)
+            lowest[: int(high / 8 + 0.5), : int(wide / 8 + 0.5)] = True
+            assert np.abs(made - np.where(lowest, (table_made + plain) / 2, table_made)).max() < 1e-3, (name, h, w, high, wide)
+    finally:
+        resize.learned_tables = shipped
+
+
+def test_the_fit_finds_the_table_the_clips_were_made_with():
+    """Clips whose large latents are a known table's enlargement of their small ones; a held-out clip follows another table."""
+    import base64
+    import io
+    import tempfile
+    from importlib.util import module_from_spec, spec_from_file_location
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from minimax_h3_mlx.packing import PIXEL_MEAN, PIXEL_STD
+
+    spec = spec_from_file_location("fit_latent_enlarge", ROOT / "scripts/fit_latent_enlarge.py")
+    fit = module_from_spec(spec)
+    spec.loader.exec_module(fit)
+    rng, channels = np.random.default_rng(2), 2
+    truth, other = (rng.standard_normal((3, 3, channels + 1, channels)).astype(np.float32) for _ in range(2))
+    drafts = {(480, 288): (320, 192), (704, 480): (480, 320), (480, 704): (320, 480), (288, 480): (192, 320)}  # 2/3, and near it
+
+    def encode(x):  # the clip's number is the brightness of its frames
+        height, width = x.shape[-2:]
+        number = round(float((x[0, 0, 0, 0, 0] * PIXEL_STD[0] + PIXEL_MEAN[0]) * 255))
+        full = (width, height) in drafts
+        w, h = drafts[width, height] if full else (width, height)
+        small = np.random.default_rng([number, h, w]).standard_normal((channels, 2, h // 16, w // 16)).astype(np.float32)
+        if not full:
+            return mx.array(small)[None]
+        out = np.empty((channels, 2, height // 16, width // 16), np.float32)
+        for lines, columns, parts in fit.groups("2:3", out.shape[2:], small, 1):
+            y = sum(share * (v @ (other if number == 99 else truth)[a]) for a, share, v in parts)
+            out[np.ix_(range(channels), range(2), lines, columns)] = y.T.reshape(channels, 2, len(lines), len(columns))
+        return mx.array(out)[None]
+
+    def run(command, **_):  # ffmpeg: a head, or frames of one colour
+        name = Path(command[command.index("-i") + 1]).stem
+        if "-vf" not in command:
+            size = "960x1408" if int(name[1:]) % 2 else "1408x960"
+            size = "640x416" if name == "c97" else size  # too small for either canvas: never read
+            return SimpleNamespace(stderr=f"Duration: 00:00:05.00, start\nVideo: h264, yuv420p, {size}, 24 fps")
+        assert name != "c97"
+        w, h = map(int, command[command.index("-vf") + 1].removeprefix("crop=").split(":"))
+        assert min(w, h) > 700  # a clip much larger than the canvases, shrunk to both
+        return SimpleNamespace(returncode=0, stdout=bytes([int(name[1:])]) * (5 * w * h * 3))
+
+    fit.load_video_vae = lambda *_, **__: SimpleNamespace(encode=encode, config=SimpleNamespace(
+        latent_channels=channels, latents_mean=[0.0] * channels, latents_std=[1.0] * channels))
+    fit.subprocess = SimpleNamespace(run=run)
+    with tempfile.TemporaryDirectory() as folder:
+        clips = [f"{folder}/c{n}.mp4" for n in (1, 2, 3, 4, 5, 6, 97, 99)]
+        for clip in clips:
+            Path(clip).write_bytes(b"clip")
+        out = Path(folder) / "table.npz.b64"
+        command = ["vae", str(out), "--table", "2:3=480x288:320x192,704x480:480x320", "--hold-out", "^c9", "--cells", "1",
+                   "--frames", "5", "--ridge", "1e-6", "--cache", f"{folder}/kept", "--", *clips]
+        for _ in range(2):  # the second time from the kept latents
+            assert fit.main(command) == 0
+            table = np.load(io.BytesIO(base64.b64decode(out.read_bytes())))["2:3"]
+            assert np.abs(table - truth).max() < 3e-3
+            fit.load_video_vae = lambda *_, **__: SimpleNamespace(encode=None, config=SimpleNamespace(
+                latent_channels=channels, latents_mean=[0.0] * channels, latents_std=[1.0] * channels))
+    for wrong in (["--cells", "2"], ["--table", "2:3=864x480:448x256"]):
+        try:
+            fit.main(["vae", "out", *wrong, "--", "c.mp4"])
+        except SystemExit as e:
+            assert e.code == 2
+        else:
+            raise AssertionError(f"expected a parser error for {wrong}")
+
+
+def test_learned_enlarger_covers_the_usual_canvases():
+    from minimax_h3_mlx.latent_resize import learned_ratio, learned_tables
+
+    even = np.array([  # the latents in the middle of an even area of two clips, a dark one and a bright one
+        [1.8, 0.2, -2.5, 1.0, -0.2, -0.6, -0.8, 1.1, 0.7, -2.2, 0, -0.7, 0.4, 0.2, -0.6, 0.4, -0.5, 0.7, 0.4, 0.9, -0.6, -0.4, 0.1, -1.8],
+        [0, 1.7, 0.7, -1.3, 1.4, 0.2, -1.6, -1.9, 1, 0.8, -1.9, 0.6, 0.4, 0.1, 0, 0.3, -0.4, 1.2, 0.8, -0.8, 0.7, 1.7, -1.0, -1.4],
+    ], np.float32)
+    for name, table in learned_tables().items():
+        n, tried = int(name.split(":")[1]), 0
+        assert table.shape[:2] == (n, n) and table.shape[2] % 24 == 1 and table.shape[3] == 24 and np.isfinite(table).all()
+        assert (np.abs(table).max(axis=(2, 3)) > 0.1).all()  # a matrix no clip was fitted to would be zero
+        for full in ((864, 480), (480, 480), (640, 480), (1152, 480), (1280, 704), (704, 704), (960, 704), (864, 704)):
+            small, large = map(int, name.split(":"))
+            draft = tuple(int(v / 32 * small / large + 0.5) * 32 for v in full)
+            if any(abs(d / f * large / small - 1) > 0.05 for d, f in zip(draft, full)):
+                continue
+            assert learned_ratio(draft, full) == learned_ratio(draft[::-1], full[::-1]) == name
+            h, w, high, wide = draft[1] // 16, draft[0] // 16, full[1] // 16, full[0] // 16
+            areas = mx.broadcast_to(mx.array(even.T)[None, :, :, None, None], (1, 24, 2, h, w))
+            up = np.array(resize_video_latents(areas, high, wide, "learned"))[0]
+            assert (up - up.mean((2, 3), keepdims=True)).std((0, 2, 3)).max() < 0.15, (name, full)  # an even area stays even
+            assert np.sqrt(((up.mean((2, 3)) - even.T) ** 2).mean(0)).max() < 0.6, (name, full)  # and roughly its colour
+            tried += 1
+        assert tried >= 4
+    latents = mx.zeros((1, 24, 1, 20, 36))
+    assert mx.array_equal(resize_video_latents(latents, 20, 36, "learned"), latents)
+    for draft, full in (((28, 16), (54, 30)), ((36, 20), (54, 40)), ((54, 30), (36, 20))):
+        try:
+            learned_ratio(draft, full)
+        except ValueError as e:
+            assert "2/3" in str(e)
+        else:
+            raise AssertionError(f"no table fits {draft} -> {full}")
+
+
 def test_cli_flags_default_off_and_reach_the_pipeline_arguments():
-    from minimax_h3_mlx.generate_cli import parse_args
+    from minimax_h3_mlx.generate_cli import _picture_draft_note, parse_args
 
     base = ["p", "--checkpoint", "ckpt", "--steps", "5"]
     off = parse_args(base, env={})
@@ -596,13 +883,27 @@ def test_cli_flags_default_off_and_reach_the_pipeline_arguments():
     assert on.draft_resolution == (608, 352) and on.draft_steps == 3 and on.draft_upsample == "bilinear"
     keyframes = parse_args(base + ["--draft-resolution", "608x352", "--image", "x.png", "--anchor", "first"], env={})
     assert keyframes.draft_resolution == (608, 352) and keyframes.image == ["x.png"]
+    picture = ["--resolution", "864x480", "--image", "x.png", "--anchor", "first", "--draft-resolution"]
+    for more, noted in ((["576x320"], True), (["576x320", "--draft-upsample", "learned"], False), (["864x480"], False)):
+        assert bool(_picture_draft_note(parse_args(base + picture + more, env={}))) is noted
+    assert _picture_draft_note(on) is None
     assert off.draft_carry_noise is False
     carried = parse_args(base + ["--draft-resolution", "608x352", "--draft-upsample", "dct", "--draft-carry-noise"], env={})
     assert carried.draft_carry_noise is True and carried.draft_upsample == "dct"
+    referred = parse_args(base + ["--draft-resolution", "608x352", "--ref-image", "x.png", "--drive-audio", "x.wav", "-o", "x.mp4"],
+                          env={})
+    assert referred.draft_resolution == (608, 352) and referred.drive_audio == "x.wav"
+    for canvas, draft in ((["--resolution", "864x480"], "576x320"), ([], "896x512"), (["--aspect", "9", "16"], "512x896")):
+        learned = parse_args(base + [*canvas, "--draft-resolution", draft, "--draft-upsample", "learned"], env={})
+        assert learned.draft_upsample == "learned"
     for extra in (["--draft-steps", "3"], ["--draft-carry-noise"], ["--draft-resolution", "600x352"],
                   ["--draft-resolution", "608x352", "--block-cache"],
-                  ["--draft-resolution", "608x352", "--ref-image", "x.png"],
+                  ["--draft-resolution", "608x352", "--ref-image", "x.png", "--audio-extra-steps", "1"],
+                  ["--draft-resolution", "608x352", "--ref-image", "x.png", "--refine-sigma", "0.8"],
+                  ["--draft-resolution", "608x352", "--drive-audio", "x.wav", "-o", "x.mp4", "--audio-extra-steps", "1"],
                   ["--draft-resolution", "608x352", "--context-video", "x.mp4"],
+                  ["--resolution", "864x480", "--draft-resolution", "448x256", "--draft-upsample", "learned"],
+                  ["--draft-resolution", "576x320", "--draft-upsample", "learned"],
                   ["--draft-resolution", "608x352", "--refine-sigma", "1.5"]):
         try:
             parse_args(base + extra, env={})

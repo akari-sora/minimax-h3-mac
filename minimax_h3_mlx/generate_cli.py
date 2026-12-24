@@ -226,10 +226,10 @@ def build_parser() -> argparse.ArgumentParser:
         type=_parse_resolution,
         default=None,
         metavar="WIDTHxHEIGHT",
-        help="draft-then-refine (off by default; text and --image keyframe runs): denoise the first forwards on "
+        help="draft-then-refine (off by default; not with --context-video or --hold-tail): denoise the first forwards on "
         "this smaller canvas, upsample the clean estimate in latent space, re-noise it and finish on the full canvas. "
-        "Keyframes are encoded on both canvases (stretched onto the draft, like the upsample). "
-        "With keyframes give the full canvas here: a smaller one draws lines over the whole picture (docs/quality.md)",
+        "Keyframes are encoded on both canvases (stretched onto the draft, like the upsample); references keep their size. "
+        "With --draft-upsample learned: the other kinds draw lines over the whole picture of a clip with keyframes (docs/quality.md)",
     )
     parser.add_argument(
         "--draft-steps",
@@ -253,9 +253,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--draft-upsample",
-        choices=("bilinear", "bicubic", "lanczos3", "dct"),
+        choices=("bilinear", "bicubic", "lanczos3", "dct", "learned"),
         default="bilinear",
-        help="latent resampling from the draft canvas to the full canvas; dct keeps every detail of the draft at its full strength",
+        help="latent resampling from the draft canvas to the full canvas; dct keeps every detail of the draft at its full strength; "
+        "learned puts edges where the video VAE has them on the full canvas (drafts of 2/3 or 1/2 of its sides)",
     )
     parser.add_argument(
         "--draft-carry-noise",
@@ -1148,6 +1149,15 @@ def _check_keyframes(parser: argparse.ArgumentParser, args: argparse.Namespace) 
         parser.error("--picture-match-tone needs --image with --anchor first before any other")
 
 
+def _picture_draft_note(args: argparse.Namespace) -> str | None:
+    """What to say about a smaller draft that spoils a clip with a first or last picture; ``None`` when there is nothing to say."""
+
+    if not args.image or args.draft_resolution in (None, (args.width, args.height)) or args.draft_upsample == "learned":
+        return None
+    return (f"note: with --image, --draft-upsample {args.draft_upsample} draws second outlines or lines over the whole picture; "
+            "use learned, with a draft of 2/3 of each side")
+
+
 def _validate(parser: argparse.ArgumentParser, args: argparse.Namespace, env: Mapping[str, str]) -> None:
     """Fill environment and --profile defaults and check the combination (the CLI's checks before --preset)."""
 
@@ -1226,8 +1236,10 @@ def _validate(parser: argparse.ArgumentParser, args: argparse.Namespace, env: Ma
             Path(args.output).suffix.lower() not in (".mp4", ".mov", ".m4v"):
         parser.error("--ai-label writes the label into MP4/MOV files: --output must end in .mp4, .mov or .m4v")
     if args.drive_audio:
-        if args.context_video or args.draft_resolution is not None:
-            parser.error("--drive-audio cannot be combined with --context-video or --draft-resolution")
+        if args.context_video:
+            parser.error("--drive-audio cannot be combined with --context-video")
+        if args.audio_extra_steps or args.refine_sigma is not None:
+            parser.error("--drive-audio is the finished sound: no --audio-extra-steps and no --refine-sigma")
         if Path(args.output).suffix.lower() != ".mp4":
             parser.error("--drive-audio writes an mp4: --output must end in .mp4")
     if args.context_video and (args.context_frames % 17 != 5):
@@ -1268,8 +1280,10 @@ def _validate(parser: argparse.ArgumentParser, args: argparse.Namespace, env: Ma
         if args.draft_carry_noise:
             parser.error("--draft-carry-noise needs --draft-resolution")
     else:
-        if args.ref_image or args.ref_video or args.ref_audio or args.context_video:
-            parser.error("--draft-resolution supports text and --image keyframe runs (no --ref-* / --context-video)")
+        if args.context_video:
+            parser.error("--draft-resolution does not continue a clip (no --context-video)")
+        if (args.ref_image or args.ref_video or args.ref_audio) and (args.audio_extra_steps or args.refine_sigma is not None):
+            parser.error("--audio-extra-steps and --refine-sigma support text and --image keyframe runs (no --ref-*)")
         if args.block_cache:
             parser.error("--draft-resolution cannot be combined with the residual block cache; add --no-block-cache")
         if args.draft_steps is not None and args.draft_steps < 1:
@@ -1278,6 +1292,17 @@ def _validate(parser: argparse.ArgumentParser, args: argparse.Namespace, env: Ma
             parser.error("--refine-sigma must be in (0, 1)")
         if args.refine_steps is not None and args.refine_steps < 1:
             parser.error("--refine-steps must be at least 1")
+        if args.draft_upsample == "learned":
+            from minimax_h3_mlx.latent_resize import learned_ratio
+            from minimax_h3_mlx.packing import resolve_canvas_size
+
+            draft = args.draft_resolution[::-1]
+            try:
+                canvas = (args.height, args.width) if args.height and args.width else resolve_canvas_size(*args.aspect)
+                if draft != canvas:
+                    learned_ratio(draft, canvas)
+            except ValueError as exc:
+                parser.error(f"--draft-upsample learned: {exc}")
     _check_keyframes(parser, args)
     for name in ("width", "height"):
         value = getattr(args, name)
@@ -1453,6 +1478,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if active_kernels() and args.turbo_lora:
         print("note: --base-fused-kernels does nothing where a LoRA applies; with --turbo-lora use --lora-fused-* and "
               "--w8a8-fused-*", file=sys.stderr, flush=True)
+    if note := _picture_draft_note(args):
+        print(note, file=sys.stderr, flush=True)
     from minimax_h3_mlx.streaming import set_dit_buffer_cache_mb, set_dit_resident_gb
 
     set_dit_buffer_cache_mb(args.dit_cache_mb)

@@ -93,7 +93,11 @@ def main() -> int:
         small = np.stack([np.asarray(Image.fromarray(f).resize((draft_w, draft_h), Image.LANCZOS)) for f in frames])
         draft = encode(small)
         for kernel in KERNELS:
-            up = resize_video_latents(draft, height // ratio, width // ratio, kernel)
+            try:
+                up = resize_video_latents(draft, height // ratio, width // ratio, kernel)
+            except ValueError as why:  # the learned one has no table for this change of size
+                print(f"{token} {kernel:9s} {why}", flush=True)
+                continue
             err = float(np.sqrt(((np.array(up) - full_np) ** 2).mean())) / spread
             line = f"{token} {kernel:9s} latent rel-rms error {err:.3f}"
             if args.decode:

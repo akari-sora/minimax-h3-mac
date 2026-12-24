@@ -215,7 +215,7 @@ def test_drive_audio_with_the_recording_as_reference():
 def test_drive_audio_refusals():
     rec = np.zeros((2, 3200), np.float32)
     pipe = make_pipe(new_pipeline)
-    for kw in ({"draft_height": 32, "draft_width": 32}, {"motion_context": {"frames": np.zeros((5, 32, 64, 3))}}):
+    for kw in ({"draft_height": 32, "draft_width": 32, "refine_sigma": 0.5}, {"motion_context": {"frames": np.zeros((5, 32, 64, 3))}}):
         with pytest.raises(ValueError):
             pipe("p", height=32, width=64, drive_audio=rec, **kw)
     with pytest.raises(ValueError):
@@ -240,7 +240,7 @@ def test_cli_contract():
     for bad in (("--audio-only", "-o", "x.mp4"),
                 ("--audio-only", "--drive-audio", "r.wav", "-o", "x.wav"),
                 ("--drive-audio", "r.wav", "-o", "x.wav"),
-                ("--drive-audio", "r.wav", "--draft-resolution", "32x32", "-o", "x.mp4")):
+                ("--drive-audio", "r.wav", "--draft-resolution", "32x32", "--audio-extra-steps", "1", "-o", "x.mp4")):
         with pytest.raises(SystemExit):
             _parse(*bad)
 

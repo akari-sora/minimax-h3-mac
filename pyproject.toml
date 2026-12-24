@@ -58,4 +58,4 @@ minimax-h3-license = "minimax_h3_mlx.license_gate:main"
 include = ["minimax_h3_mlx*"]
 
 [tool.setuptools.package-data]
-minimax_h3_mlx = ["release_assets.json", "p_image_assets.json"]
+minimax_h3_mlx = ["release_assets.json", "p_image_assets.json", "latent_enlarge.npz.b64"]

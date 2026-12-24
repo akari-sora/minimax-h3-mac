@@ -74,7 +74,6 @@ Whole clips, engine time with every load. Both picture steps run on the full can
 | 864x480, 10 s | 346 s | 644 s | 10.9 GB | 70 s | 115 s |
 | 1280x704, 5 s | 427 s | 1,002 s | 11.7 GB | 85 s | 143 s |
 | 1280x704, 10 s | | | | 246 s | |
-| 864x480, 5 s, from a first picture | 148 s | 244 s | 10.9 GB | 35 s | 51 s |
 
 The M6's 5 s are the first clip after an update: 6 s of it build a cache that later clips read.
 
@@ -133,21 +132,54 @@ of 10 s.
 
 ## Clips that start from a picture
 
-Do not give them a smaller draft. With `--image` and a smaller `--draft-resolution`, dark or bright lines run over the whole
-picture from the first new frame on. That happened in both scenes tried, with the draft's own noise and with new noise, and
-the 4-step LoRA gave double outlines instead. Without the smaller canvas the same seeds are clean.
-
-The 2-step LoRA still saves half of the forwards. Give the canvas itself as the draft's size, the LoRA 0.7 of its strength (skin
-and fur come closer to the 4-step LoRA), make the sound first, and let the clip take the picture's colours:
+Use the 4-step LoRA, with its first two steps on two thirds of each side:
 
 ```
---resolution 864x480 --draft-resolution 864x480 --draft-upsample dct --draft-carry-noise --turbo-lora-scale 0.7 \
---sound-lora models/MiniMax-H3-Turbo-v4-step600-EMA-MLX --image first.png --anchor first --picture-match-tone
+--resolution 864x480 --draft-resolution 576x320 --draft-steps 2 --draft-upsample learned --draft-carry-noise \
+--steps 5 --turbo-lora models/MiniMax-H3-Turbo-v4-step600-EMA-MLX --image first.png --anchor first
 ```
 
-`--picture-match-tone` is there because this LoRA draws a clip warmer and harder than its picture. It compares the first
-frame with the picture and makes one small change of colour, the same on every frame. The mean difference of 8x8 blocks went
-from 7.3 to 5.1 levels of 255 in one scene and from 5.1 to 4.0 in another; the 4-step LoRA has 3.0 and 2.7.
+**When somebody speaks, use `--draft-steps 1`.** H3 likes to write a spoken line into the picture as a subtitle. With two steps
+on the small canvas, seven seeds of one scene gave white strokes across the face once and a second, garbled line under the
+subtitle three times. With one step, or with all four on the full canvas, the same seeds had neither. Asking for no subtitles in
+the prompt does not prevent it.
+
+**Why four steps.** The 2-step LoRA draws another person. The clip's face against the picture's (cosine of a face recognition
+network, mean over the clip) was 0.66 with four steps and 0.54 with two, and the clip came out warmer and harder than its
+picture. `--picture-match-tone` corrects the colours; nothing corrects the face.
+
+**Why the first two may be small.** They settle where things are, the last two draw them. On two thirds of each side a step
+takes 18 s in place of 51 s on the M6 24 GB. What decides the picture is how the estimate comes to the full canvas:
+
+| From the small canvas to the full one | What it does to the clip |
+|---|---|
+| a kernel (`bicubic`, `dct`) | double outlines along window frames and hair, or dark and bright lines |
+| the table of `learned` alone | clean, but softer from second to second |
+| **`learned`** | **clean, and as sharp as four full steps** |
+
+| Clip, engine time with every load | M6 24 GB | all four on the full canvas | Peak | M5 Ultra 256 GB | all four on the full canvas |
+|---|---:|---:|---:|---:|---:|
+| 864x480, 5 s | 174 s | 231 s | 10.4 GB | 40 s | 53 s |
+| 864x480, 5 s, `--draft-steps 1` | 203 s | 231 s | 10.6 GB | 47 s | 53 s |
+| 864x480, 10 s | 446 s | 654 s | 11.3 GB | 90 s | 129 s |
+| 1280x704, 5 s, draft 864x480 | 563 s | not measured | 12.3 GB | 114 s | 157 s |
+
+A latent is not a picture, so a kernel made for pictures does not fit it. `learned` reads a table
+(`minimax_h3_mlx/latent_enlarge.npz.b64`) fitted on footage encoded at both sizes: each cell of the full canvas is a linear function
+of the 3x3 cells around it on the small one. There is one for drafts of 2/3 of the sides (576x320 for 864x480) and one for 1/2
+(640x352 for 1280x704); other sizes are refused. `scripts/fit_latent_enlarge.py` makes it from your own clips.
+
+The last two steps repair the fine detail, but keep what they find in the coarsest eighth of the frequencies, and that part of
+the latents says how sharp the whole picture is. The table is fitted to footage, and what the model draws on the small canvas is
+less sharp than footage of that size, so the table's answer is too soft there. What puts it right depends on the clip:
+
+- With a first or last picture, the picture does. It is encoded on both canvases anyway, so the engine compares its enlarged small
+  latents with its full ones and corrects every frame by the same rule. A soft picture gives a soft clip, a sharp one a sharp clip,
+  as on the full canvas.
+- Without one, the coarsest eighth is the middle between the table's answer and the small latents as they are. In 13 clips that is
+  where the estimate of the same run on the full canvas was, on average.
+
+Neither takes time worth measuring.
 
 ## How quality was judged
 
