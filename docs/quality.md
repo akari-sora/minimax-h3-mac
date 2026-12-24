@@ -72,7 +72,8 @@ Whole clips, engine time with every load. The two steps have the 576x320 draft o
 |---|---:|---:|---:|---:|---:|
 | 864x480, 5 s | 104 s | | 9.5 GB | 23 s | |
 | 864x480, 10 s | 250 s | 644 s | 10.9 GB | 51 s | 115 s |
-| 1280x704, 5 s | about 430 s (estimated from single forwards) | 1,002 s | | 85 s | 143 s |
+| 1280x704, 5 s | 440 s | 1,002 s | 11.7 GB | 85 s | 143 s |
+| 1280x704, 10 s | | | | 246 s | |
 | 864x480, 5 s, from a first picture | 148 s | 244 s | 10.9 GB | 42 s | 51 s |
 
 On the M6 this costs 8 s more than the extra step in a 5 s clip (96 -> 104 s). Keep the 4-step LoRA for 15 s: in the clip we made
@@ -98,7 +99,7 @@ options with `--draft-resolution 576x320 --draft-upsample dct --draft-carry-nois
 At 1280x704 leave the smaller draft out and give the canvas itself as the draft's size. With an 864x480 draft the clip is a
 quarter faster (308 s on the M6, 66 s on the M5 Ultra), but small white and black dots lie on pillars, window frames and dark
 cloth, more of them in longer clips; a 640x352 draft puts them on the face too. With both steps on the full canvas the same
-seeds of three scenes have none.
+seeds of three scenes have none, nor do two scenes of 10 s.
 
 ## Clips that start from a picture
 
