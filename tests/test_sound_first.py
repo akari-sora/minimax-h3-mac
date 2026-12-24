@@ -283,6 +283,14 @@ def same(a, b):
     return all(np.array_equal(x, y) for x, y in zip(a, b))
 
 
+def test_a_wrong_adapter_path_stops_before_anything_loads(capsys):
+    from minimax_h3_mlx.generate_cli import main
+
+    code = main(["a fox", "--checkpoint", "/no/ckpt", "--steps", "3", "--no-block-cache", "--output", "o.mp4", "--resolution", "864x480", "--low-memory",
+                 "--turbo-lora", "/adapters/two-step.safetensors", "--sound-lora", "/no/such/adapter"])
+    assert code == 2 and "--sound-lora /no/such/adapter" in capsys.readouterr().err
+
+
 def test_a_kept_worker_gives_the_clips_of_fresh_runs(tiny):
     pipe, run = tiny
     clips = [dict(), dict(prompt="abcdefghij", seconds=1.0, draft_height=64, draft_width=96), dict(sound=False),

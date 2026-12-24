@@ -1416,6 +1416,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         if code is not None:
             return code
 
+    if args.sound_lora and not Path(args.sound_lora).exists():  # it is read after the text encoder ran
+        print(f"minimax-h3-generate: error: --sound-lora {args.sound_lora}: no such file or folder", file=sys.stderr)
+        return 2
+
     from minimax_h3_mlx.base_fused import active_kernels, base_fused_choice, set_base_fused_kernels
     from minimax_h3_mlx.dit import set_fc2_split_k, set_lora_fused_kernels, set_sdpa_serial_heads
 

@@ -14,6 +14,7 @@ error accumulates coherently along the denoising trajectory.
 from __future__ import annotations
 
 import dataclasses
+import inspect
 import json
 import time
 from pathlib import Path
@@ -184,7 +185,6 @@ def video_vae_param_cache_path(
     expects are compared when an entry is read, so a change elsewhere in the package does not write its 4.8 GB again.
     """
     import hashlib
-    import inspect
     import struct
 
     model_dir = Path(model_dir)
@@ -197,7 +197,7 @@ def video_vae_param_cache_path(
     with weights.open("rb") as handle:
         digest.update(handle.read(struct.unpack("<Q", handle.read(8))[0]) + b"\0")
     digest.update(f"{dtype}|{encoder_only}|{decoder_only}|{mx.__version__}\0".encode())
-    digest.update(inspect.getsource(load_video_vae).encode())
+    digest.update(_LOADER_SOURCE.encode())
     key = digest.hexdigest()
     return Path(cache_dir) / f"video-vae-{key[:32]}.safetensors", key
 
@@ -261,14 +261,16 @@ def load_video_vae(
         # --video-vae-param-cache: the loaded parameters (cast + channels-last) stored once, verbatim
         cache_path, cache_key = video_vae_param_cache_path(param_cache_dir, model_dir, dtype, encoder_only,
                                                            decoder_only)
-        if cache_path.is_file():
-            cached, metadata = mx.load(str(cache_path), return_metadata=True)
+        try:
+            cached, metadata = mx.load(str(cache_path), return_metadata=True) if cache_path.is_file() else ({}, {})
             if metadata.get("key") == cache_key and {key: value.shape for key, value in cached.items()} == shapes:
                 model.update(tree_unflatten(list(cached.items())))
-                del cached
                 mx.eval(model.parameters())
+                remove_replaced_caches(cache_path, dict(tree_flatten(model.parameters())))
                 return model
-            del cached
+        except (OSError, RuntimeError, ValueError) as exc:  # removed meanwhile, or cut off: load as usual and write it again
+            print(f"  video VAE parameter cache not readable ({type(exc).__name__}: {exc})", flush=True)
+        cached = None
 
     weights: dict[str, mx.array] = {}
     unexpected: list[str] = []
@@ -313,9 +315,13 @@ def load_video_vae(
     model.update(tree_unflatten(list(weights.items())))
     mx.eval(model.parameters())
     if cache_path is not None and not missing and not unexpected:
-        if save_param_cache(cache_path, dict(tree_flatten(model.parameters())), cache_key):
-            remove_replaced_caches(cache_path)
+        params = dict(tree_flatten(model.parameters()))
+        remove_replaced_caches(cache_path, params)  # first, for the room
+        save_param_cache(cache_path, params, cache_key)
     return model
+
+
+_LOADER_SOURCE = inspect.getsource(load_video_vae)  # part of the key above: read now, while the file is the code that runs
 
 
 def save_param_cache(cache_path: Path, params: dict, cache_key: str) -> bool:
@@ -353,29 +359,33 @@ def _safetensors_layout(path: Path) -> dict | None:
         return None
 
 
-def remove_replaced_caches(cache_path: Path, abandoned_s: float = 3600.0) -> list[str]:
-    """Delete what the entry just written at ``cache_path`` replaces: the entries with the same tensors under another key
-    (an older engine, other weights or another MLX; 4.8 GB each and never read again), and the partial files of writers
-    that were stopped (untouched for ``abandoned_s``). Returns the names. A process still reading an entry keeps it open."""
-    layout, removed = _safetensors_layout(cache_path), []
-    for old in cache_path.parent.glob("video-vae-*.safetensors"):
-        if old != cache_path and layout and _safetensors_layout(old) == layout:
-            removed.append(old)
-    for partial in cache_path.parent.glob(".video-vae-*.tmp.safetensors"):
+def remove_replaced_caches(cache_path: Path, params: dict, unused_s: float = 86400.0, abandoned_s: float = 3600.0) -> list[str]:
+    """Mark the entry at ``cache_path`` as used, and delete what it replaces: entries with the tensors of ``params`` under
+    another key that nobody used for ``unused_s`` (an older engine, other weights or another MLX; 4.8 GB each), and the partial
+    files of writers that were stopped (untouched for ``abandoned_s``). A day, because two engines may share the directory. Returns
+    the names. A process still reading an entry keeps it open."""
+    import os
+    import re
+
+    now, names = time.time(), []
+    try:
+        os.utime(cache_path)
+    except OSError:  # not written yet, or a read-only directory
+        pass
+    layout = {name: ({mx.bfloat16: "BF16", mx.float16: "F16", mx.float32: "F32"}.get(value.dtype), list(value.shape))
+              for name, value in params.items()}
+    for old in [*cache_path.parent.glob("video-vae-*.safetensors"), *cache_path.parent.glob(".video-vae-*.tmp.safetensors")]:
         try:
-            if time.time() - partial.stat().st_mtime > abandoned_s:
-                removed.append(partial)
-        except OSError:
-            continue
-    names = []
-    for old in removed:
-        try:
-            old.unlink()
-            names.append(old.name)
+            age, partial = now - old.stat().st_mtime, old.name.startswith(".")
+            if partial and age > abandoned_s or (not partial and old != cache_path and age > unused_s
+                                                 and re.fullmatch(r"video-vae-[0-9a-f]{32}\.safetensors", old.name)
+                                                 and _safetensors_layout(old) == layout):
+                old.unlink()
+                names.append(old.name)
         except OSError:
             continue
     if names:
-        print(f"  video VAE parameter cache: removed {len(names)} replaced file(s)", flush=True)
+        print(f"  video VAE parameter cache: removed {len(names)} file(s) no longer used", flush=True)
     return names
 
 

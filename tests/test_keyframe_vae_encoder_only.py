@@ -11,6 +11,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -72,38 +73,54 @@ def test_encoder_only_load_encodes_keyframes_bit_identically():
     assert any(key.startswith("decoder.") for key, _ in nn.utils.tree_flatten(full.parameters()))
 
 
-def test_the_parameter_cache_replaces_its_older_entries():
-    """--video-vae-param-cache: one file for the decoder and one for the encoder, whatever older engines, other weights or
-    stopped writers left there; other files stay, and a cached load gives the same parameters."""
-    same = lambda a, b: all(mx.array_equal(x, y) for (_, x), (_, y) in
-                            zip(nn.utils.tree_flatten(a.parameters()), nn.utils.tree_flatten(b.parameters()), strict=True))
+def same(a, b):
+    return all(mx.array_equal(x, y) for (_, x), (_, y) in
+               zip(nn.utils.tree_flatten(a.parameters()), nn.utils.tree_flatten(b.parameters()), strict=True))
+
+
+def test_the_parameter_cache_removes_what_it_replaced():
+    """--video-vae-param-cache: an entry of an older engine or of other weights goes once nobody has used it for a day, a
+    stopped writer's partial file after an hour, on a hit as well as on a miss. Nothing else goes, and every load gives the same
+    parameters."""
+    day, hour = 86400, 3600
     with tempfile.TemporaryDirectory() as directory:
         root, cache = released_layout(tiny_vae(), Path(directory) / "video_vae"), Path(directory) / "cache"
-        first = load_video_vae(root, decoder_only=True, param_cache_dir=cache)
-        (written,) = cache.iterdir()
-        encoder = load_video_vae(root, encoder_only=True, param_cache_dir=cache)
-        assert len(list(cache.iterdir())) == 2 and written.exists()
-        # an entry of an older engine (the same tensors, another key), a stopped writer's part, one that may still be written
-        tensors = mx.load(str(written))
-        mx.save_safetensors(str(cache / "video-vae-old.safetensors"), tensors, metadata={"key": "old"})
-        (cache / "image-decoder-w8a8-x.safetensors").write_bytes(b"other")
-        (cache / "video-vae-broken.safetensors").write_bytes(b"no header")
-        stopped, writing = cache / ".video-vae-a.1.tmp.safetensors", cache / ".video-vae-a.2.tmp.safetensors"
-        for part in (stopped, writing):
-            part.write_bytes(b"part")
-        os.utime(stopped, (0, 0))
-        assert same(load_video_vae(root, decoder_only=True, param_cache_dir=cache), first)  # a hit removes nothing
-        assert (cache / "video-vae-old.safetensors").exists()
+
+        def load(**part):
+            return load_video_vae(root, param_cache_dir=cache, **(part or {"decoder_only": True}))
+
+        def left():
+            return {path.name for path in cache.iterdir()}
+
+        def age(path, seconds):
+            os.utime(path, (time.time() - seconds,) * 2)
+        first, encoder = load(), load(encoder_only=True)
+        mine, other = (video_vae_param_cache_path(cache, root, None, *part)[0] for part in ((False, True), (True, False)))
+        assert left() == {mine.name, other.name}
+        tensors, old = mx.load(str(mine)), cache / f"video-vae-{'0' * 32}.safetensors"
+        keep = [cache / "image-decoder-w8a8-x.safetensors", cache / "video-vae-my-finetune.safetensors", other,
+                cache / f"video-vae-{'1' * 32}.safetensors", cache / ".video-vae-a.2.tmp.safetensors"]
+        stopped = cache / ".video-vae-a.1.tmp.safetensors"
+        for path in (old, keep[1]):
+            mx.save_safetensors(str(path), tensors, metadata={"key": "old"})
+        for path in (keep[0], keep[3], keep[4], stopped):
+            path.write_bytes(b"no header")
+        for path in (old, stopped, *keep):
+            age(path, {old: day / 2, stopped: 2 * hour, keep[4]: hour / 2}.get(path, 9 * day))
+        assert same(load(), first) and left() == {mine.name, old.name, *(path.name for path in keep)}  # old: used today
+        age(old, 2 * day)
+        age(mine, 2 * day)
+        assert same(load(), first) and old.name not in left() and time.time() - mine.stat().st_mtime < hour   # in use: marked
         os.utime(root / "source" / "model.safetensors", (1, 1))  # another weights file: a new key
-        assert same(load_video_vae(root, decoder_only=True, param_cache_dir=cache), first)
-        left = {path.name for path in cache.iterdir()}
-        assert not {written.name, "video-vae-old.safetensors", stopped.name} & left
-        assert {"image-decoder-w8a8-x.safetensors", "video-vae-broken.safetensors", writing.name} < left and len(left) == 5
-        # an entry whose shapes are not the model's is not used
+        age(mine, 2 * day)
+        assert same(load(), first) and mine.name not in left() and {path.name for path in keep} < left()
+
+        # entries that cannot be used: other shapes, cut off, gone
         entry, key = video_vae_param_cache_path(cache, root, None, False, True)
         mx.save_safetensors(str(entry), {name: value.reshape(-1) for name, value in tensors.items()}, metadata={"key": key})
-        assert same(load_video_vae(root, decoder_only=True, param_cache_dir=cache), first)
-        assert same(load_video_vae(root, encoder_only=True, param_cache_dir=cache), encoder)
+        assert same(load(), first)
+        entry.write_bytes(entry.read_bytes()[:-5000])
+        assert same(load(), first) and same(load(), first) and same(load(encoder_only=True), encoder)
 
 
 if __name__ == "__main__":
