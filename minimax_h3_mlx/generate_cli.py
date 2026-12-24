@@ -356,6 +356,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="length of the --context-video audio window, in 24 fps frames, ending where the pinned frames end (0 = no audio)",
     )
     parser.add_argument(
+        "--context-match-tone",
+        action="store_true",
+        help="with --context-video: ease the first 1.5 s in from the brightness and colours of the clip's last frame, so the join "
+             "neither flashes nor gets darker (off by default)",
+    )
+    parser.add_argument(
         "--save-tail",
         default=None,
         metavar="PATH.safetensors",
@@ -1187,6 +1193,8 @@ def _validate(parser: argparse.ArgumentParser, args: argparse.Namespace, env: Ma
             parser.error("--drive-audio writes an mp4: --output must end in .mp4")
     if args.context_video and (args.context_frames % 17 != 5):
         parser.error("--context-frames must be 17n+5 (5, 22, 39, 56)")
+    if args.context_match_tone and not args.context_video:
+        parser.error("--context-match-tone needs --context-video")
     if args.hold_tail:
         if args.context_video or args.image or args.drive_audio or args.audio_only or args.draft_resolution is not None:
             parser.error("--hold-tail cannot be combined with --context-video, --image, --drive-audio, --audio-only or --draft-resolution")
@@ -1537,6 +1545,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 frames, wave = decode_clip_tail(args.context_video, ctx_w, ctx_h, args.context_frames,
                                                 args.context_audio_frames / 24, rate, args.ffmpeg)
                 motion_context = {"frames": frames, "waveform": wave}
+                if args.context_match_tone:
+                    motion_context["match_tone"] = True
         drive_kwargs = {}
         if args.hold_tail:
             from minimax_h3_mlx.clip_tail import load_tail

@@ -46,6 +46,9 @@ python scripts/generate.py 'The person in <Picture 1> smiles and lowers their ha
   --context-video out.mp4 --context-frames 22 --context-audio-frames 24 --output next.mp4
 ```
 
+新的一段有自己的色调：第一帧可能偏亮，之后又比前一段暗几级。`--context-match-tone` 让开头 1.5 秒从最后一帧钉住的画面的亮度和颜色慢慢过渡，
+接点就不会闪一下或变暗（CPU 0.3 秒，默认关闭；接点明显是换镜头时不处理）。
+
 在 24GB 的 M6 上，480x864、5 秒、`--steps 5`（4 NFE）：一张参考图需 560 秒，参考图加参考声音 536 秒，续写一段视频
 769-771 秒。每次运行、权重、参考视频和每项修复：[docs/apple-m6-24gb.md](apple-m6-24gb.md#ref2va-reference-pictures-videos-and-audio-and-continuing-a-clip)（英文）。录音驱动的视频走同一条路径：
 [对口型](lip-sync.zh-CN.md)。

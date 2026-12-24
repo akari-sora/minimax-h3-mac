@@ -1259,7 +1259,8 @@ class MiniMaxH3Pipeline:
                 ``17k + 5`` frames at this canvas — ``"waveform": (2, samples) or None`` — its
                 audio ending at the same instant, at the audio VAE's rate}. The frames are pinned
                 at the head of this clip and the audio window ends where they end; the head is cut
-                off the result, so the returned clip is the continuation alone.
+                off the result, so the returned clip is the continuation alone. With ``"match_tone": True``
+                its first frames are eased in from the tone of the last pinned one (see ``join_tone``).
             draft_height, draft_width: draft-then-refine (off unless both are given): denoise the
                 first ``draft_steps`` forwards on this smaller canvas, upsample the clean estimate in
                 latent space, re-noise it and finish on the full canvas, which is decoded once.
@@ -2032,6 +2033,15 @@ class MiniMaxH3Pipeline:
             video = video[head:]
             audio = audio[:, int(round(head / FPS * rate)):]
             audio = audio[:, : int(round(video.shape[0] / FPS * rate))]
+            if motion_context.get("match_tone"):
+                from .join_tone import match_tone
+
+                eased = match_tone(np.asarray(motion_context["frames"])[-1], video)
+                if len(eased):
+                    video = video if video.flags.writeable else video.copy()
+                    video[: len(eased)] = eased
+                print(f"  join tone: {len(eased)} frames eased in" if len(eased) else
+                      "  join tone: left as it is (a cut, or a short clip)", flush=True)
         if hold_tail is not None:
             from .clip_tail import continue_media
 
