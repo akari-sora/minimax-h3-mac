@@ -574,13 +574,14 @@ def gpu_post_enabled() -> bool:
     return _GPU_POST
 
 
-def frames_to_uint8(decoded: mx.array, pixel_mean, pixel_std, *, channels_last: bool = False) -> mx.array:
+def frames_to_uint8(decoded: mx.array, pixel_mean, pixel_std, *, channels_last: bool = False, tone=None) -> mx.array:
     """The pipeline's pixel post-processing on the GPU (``--video-vae-gpu-post``): ``(1, 3, F, H, W)`` decoder
     output (ImageNet-normalized RGB), or ``(1, F, H, W, 3)`` with ``channels_last``, -> ``(F, H, W, 3)`` uint8.
 
     The same float32 operations in the same order as the numpy version in ``MiniMaxH3Pipeline._decode_video``:
     a separate multiply and add (each rounded once, no fused multiply-add), the clip, ``* 255`` then ``+ 0.5``, and
     the truncating cast, so the bytes match; only the uint8 frames (a quarter of the float32 bytes) are copied back.
+    ``tone`` (:func:`~.picture_tone.tone_change`) is a small change of colour made in between, on the clipped values.
     """
     shape = (1, 1, 1, 1, 3) if channels_last else (1, 3, 1, 1, 1)
     mean = mx.array(pixel_mean, dtype=mx.float32).reshape(shape)
@@ -590,12 +591,15 @@ def frames_to_uint8(decoded: mx.array, pixel_mean, pixel_std, *, channels_last: 
     x = mx.clip(x, 0.0, 1.0)[0]
     if not channels_last:
         x = x.transpose(1, 2, 3, 0)
+    if tone is not None:
+        tone = mx.array(tone, dtype=mx.float32)
+        x = mx.clip(x + (x @ tone[:, :3].T + tone[:, 3]), 0.0, 1.0)
     x = x * 255.0
     x = x + 0.5
     return x.astype(mx.uint8)
 
 
-def frames_to_uint8_host(decoded: mx.array, pixel_mean, pixel_std, *, frames_per_step: int = 16):
+def frames_to_uint8_host(decoded: mx.array, pixel_mean, pixel_std, *, frames_per_step: int = 16, tone=None):
     """:func:`frames_to_uint8` of a ``(1, 3, F, H, W)`` decode, ``frames_per_step`` frames at a time, into one
     numpy ``(F, H, W, 3)`` uint8 array. Per element the same operations, so the same bytes; the float32 temporaries
     stay a few frames long instead of the whole clip."""
@@ -606,7 +610,7 @@ def frames_to_uint8_host(decoded: mx.array, pixel_mean, pixel_std, *, frames_per
     out = np.empty((frames, decoded.shape[3], decoded.shape[4], 3), np.uint8)
     for start in range(0, frames, frames_per_step):
         stop = min(start + frames_per_step, frames)
-        out[start:stop] = np.array(frames_to_uint8(decoded[:, :, start:stop], pixel_mean, pixel_std))
+        out[start:stop] = np.array(frames_to_uint8(decoded[:, :, start:stop], pixel_mean, pixel_std, tone=tone))
     return out
 
 

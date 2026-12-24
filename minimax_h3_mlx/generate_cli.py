@@ -298,6 +298,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="anchor for each --image, in order",
     )
     parser.add_argument(
+        "--picture-match-tone",
+        action="store_true",
+        help="with --image as the first frame: give the whole clip the brightness and colours of that picture; the 2-step LoRA "
+             "draws it a little warmer and harder (off by default)",
+    )
+    parser.add_argument(
         "--ref-image",
         action="append",
         default=None,
@@ -1122,6 +1128,8 @@ def _check_keyframes(parser: argparse.ArgumentParser, args: argparse.Namespace) 
         parser.error("--anchor needs --image")
     if args.image and len(args.anchor or ()) != len(args.image):
         parser.error(f"--anchor must be given once per --image ({len(args.image)} images, {len(args.anchor or ())} anchors)")
+    if args.picture_match_tone and (args.anchor or ())[:1] != ["first"]:
+        parser.error("--picture-match-tone needs --image with --anchor first before any other")
 
 
 def _validate(parser: argparse.ArgumentParser, args: argparse.Namespace, env: Mapping[str, str]) -> None:
@@ -1599,6 +1607,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             seed=args.seed,
             images=images,
             keyframe_anchors=anchors,
+            **({"picture_match_tone": True} if args.picture_match_tone else {}),
             height=args.height,
             width=args.width,
             drop_adaln=not args.keep_adaln,

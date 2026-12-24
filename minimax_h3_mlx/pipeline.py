@@ -1231,6 +1231,7 @@ class MiniMaxH3Pipeline:
         refine_audio: str = "renoise",
         audio_extra_steps: int = 0,
         audio_extra_context: str = "draft",
+        picture_match_tone: bool = False,
         decode_video: bool = True,
         decode_audio: bool = True,
         drive_audio: np.ndarray | None = None,
@@ -1287,6 +1288,9 @@ class MiniMaxH3Pipeline:
             audio_extra_context: what video those extra forwards see: ``"draft"`` (default) the draft
                 canvas's trajectory state at the refine timestep, ``"none"`` no video rows at all
                 (text + audio only, a far shorter sequence).
+            picture_match_tone: give the whole clip the colours of the picture it starts from (off by default): one small
+                change of colour, measured on the first decoded frame. See :mod:`.picture_tone`. A saved tail carries
+                it on to the clip that continues this one.
             decode_video: ``False`` skips the video VAE (load and decode): ``result.video`` is
                 ``None``. For sound-only requests, e.g. a voice line on a 32x32 canvas.
             decode_audio: ``False`` skips the audio VAE decode: ``result.audio`` is ``None``.
@@ -1311,6 +1315,9 @@ class MiniMaxH3Pipeline:
         run_started = time.perf_counter()
         self._prewarm_thread = None
         self._prewarm_pending = bool(self._low_memory and decode_video and self._checkpoint_root is not None)
+        self._tone_picture, self._tone = None, None if hold_tail is None else hold_tail.tone
+        if picture_match_tone and (not images or tuple(keyframe_anchors)[:1] != ("first",)):
+            raise ValueError("picture_match_tone needs a picture for the first frame")
         if drive_audio is not None:
             if draft_height is not None or draft_width is not None:
                 raise ValueError("drive_audio cannot be combined with draft-then-refine")
@@ -1396,6 +1403,8 @@ class MiniMaxH3Pipeline:
                 height, width = resolve_canvas_size(*aspect)
             images = [prepare_keyframe_image(image, height, width, stretch=index == 0)
                       for index, image in enumerate(images)]
+            if picture_match_tone:
+                self._tone_picture = np.asarray(images[0], np.uint8)
             if draft:
                 # The draft canvas sees every keyframe *stretched* from the full canvas, the same map its clean
                 # estimate takes back onto the full canvas (a cover-crop would shift a later keyframe's content).
@@ -2060,6 +2069,7 @@ class MiniMaxH3Pipeline:
             from .clip_tail import take_tail
 
             tail = take_tail(*clip_end, num_frames, self._audio_gain, 0.0 if hold_tail is None else hold_tail.sound_shift)
+            tail.tone = self._tone
         total = time.perf_counter() - run_started
         return GenerationResult(
             video=video,
@@ -2073,6 +2083,20 @@ class MiniMaxH3Pipeline:
 
     # -- decoding -----------------------------------------------------------------------------
 
+    _tone = None  # the change of colour every frame of this clip gets (picture_tone), or None
+    _tone_picture = None  # --picture-match-tone: the first picture, until the first frame has been compared with it
+
+    def _find_tone(self, first_frame) -> None:
+        """With the clip's first decoded frame (a function that gives it): the change that brings it to the picture's tone."""
+        if self._tone_picture is None:
+            return
+        from .picture_tone import tone_change
+
+        picture, self._tone_picture = self._tone_picture, None
+        self._tone = tone_change(np.array(first_frame())[0], picture)
+        print("  picture tone: left as it is" if self._tone is None else
+              f"  picture tone: matched, black {self._tone[:, 3] * 255} white {self._tone.sum(1) * 255} levels", flush=True)
+
     def _decode_video(self, rows, num_latent_frames, latent_height, latent_width) -> np.ndarray:
         decode_latents_fn, tile_options = self._prepare_video_decode(rows, num_latent_frames, latent_height, latent_width)
         from .video_vae import decode_buffer_cache, decoder_rope_cache
@@ -2081,11 +2105,12 @@ class MiniMaxH3Pipeline:
         # by np.array below, after it has been emptied, so the final assembly peaks as before.
         with decode_buffer_cache(self._video_vae_cache_mb), decoder_rope_cache(self._video_vae_rope_cache):
             decoded = self.video_vae.decode(decode_latents_fn(), **tile_options)
-        from .video_vae import frames_to_uint8_host, gpu_post_enabled
+        from .video_vae import frames_to_uint8, frames_to_uint8_host, gpu_post_enabled
 
-        if gpu_post_enabled():
+        self._find_tone(lambda: frames_to_uint8(decoded[:, :, :1], PIXEL_MEAN, PIXEL_STD))
+        if gpu_post_enabled() or self._tone is not None:
             # --video-vae-gpu-post: the same float32 post-processing on the GPU; only uint8 frames come back
-            return frames_to_uint8_host(decoded, PIXEL_MEAN, PIXEL_STD)
+            return frames_to_uint8_host(decoded, PIXEL_MEAN, PIXEL_STD, tone=self._tone)
         frames = np.array(decoded.astype(mx.float32))
         del decoded
         # The VAE decodes into ImageNet-normalized RGB over a [0, 1] base range.
@@ -2110,9 +2135,10 @@ class MiniMaxH3Pipeline:
         gpu_post = gpu_post_enabled()
         with decode_buffer_cache(self._video_vae_cache_mb), decoder_rope_cache(self._video_vae_rope_cache):
             for chunk in self.video_vae.decode_chunks(decode_latents_fn(), **tile_options):
-                if gpu_post:
+                self._find_tone(lambda: frames_to_uint8(chunk[:, :1], PIXEL_MEAN, PIXEL_STD, channels_last=True))
+                if gpu_post or self._tone is not None:
                     # --video-vae-gpu-post: the chunk leaves the GPU as uint8 frames; the sink only writes them
-                    sink.push(np.array(frames_to_uint8(chunk, PIXEL_MEAN, PIXEL_STD, channels_last=True)))
+                    sink.push(np.array(frames_to_uint8(chunk, PIXEL_MEAN, PIXEL_STD, channels_last=True, tone=self._tone)))
                 else:
                     sink.push(np.array(chunk.astype(mx.float32)))
                 del chunk
