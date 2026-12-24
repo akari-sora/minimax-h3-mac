@@ -1417,10 +1417,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             return code
 
     if args.sound_lora:  # it is read after the text encoder ran: look now
+        from minimax_h3_mlx.native_turbo_lora import missing_files
+
         adapter = Path(args.sound_lora)
-        missing = [name for name in ("conversion_manifest.json", "adapter.safetensors.index.json") if not (adapter / name).is_file()]
-        why = "no such file or folder" if not adapter.exists() else f"without {', '.join(missing)}" if adapter.is_dir() and missing else ""
-        if why:
+        missing = missing_files(adapter) if adapter.is_dir() else []
+        if missing or not adapter.exists():
+            why = f"without {missing[0]}" + (f" and {len(missing) - 1} more" if missing[1:] else "") if missing else "no such file or folder"
             print(f"minimax-h3-generate: error: --sound-lora {args.sound_lora}: {why}", file=sys.stderr)
             return 2
 

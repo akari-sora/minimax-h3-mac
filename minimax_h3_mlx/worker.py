@@ -107,14 +107,20 @@ class Worker:
         except SystemExit as exc:
             return int(exc.code or 2), "arguments rejected by the parser"
         process = process_arguments(args)
-        if self.pipe is None:  # nothing loaded yet, also after a clip that was refused before it loaded anything
+        if self.loaded_args is None:
             self.loaded_args = process
         elif process != self.loaded_args:
             changed = sorted(k for k in process if process[k] != self.loaded_args.get(k))
             return 2, f"process-level arguments differ from the loaded pipeline's: {', '.join(changed)}"
         try:
-            return int(generate_cli.main(argv) or 0), None
+            code = int(generate_cli.main(argv) or 0)
+            if code == 2 and self.pipe is None:  # refused before it set or loaded anything: the next clip may differ
+                self.loaded_args = None
+            return code, None
         except SystemExit as exc:
+            if isinstance(exc.code, str):
+                print(exc.code, file=sys.stderr, flush=True)
+                return 1, None
             return int(exc.code or 0), None
         except Exception:
             traceback.print_exc()

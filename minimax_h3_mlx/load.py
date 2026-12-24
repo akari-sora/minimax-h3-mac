@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import dataclasses
 import inspect
+import marshal
 import json
 import time
 from pathlib import Path
@@ -326,7 +327,7 @@ def _source_or_code(function) -> str:
     try:
         return inspect.getsource(function)
     except (OSError, TypeError):
-        return function.__code__.co_code.hex()
+        return marshal.dumps(function.__code__, 2).hex()  # with its constants; format 2 is the same in every run
 
 
 _LOADER_SOURCE = _source_or_code(load_video_vae)  # part of the key above: read now, while the file is the code that runs

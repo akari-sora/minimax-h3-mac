@@ -294,11 +294,25 @@ def test_a_wrong_adapter_path_stops_before_anything_loads(capsys):
 def test_half_an_adapter_folder_stops_before_anything_loads(tmp_path, capsys):
     from minimax_h3_mlx.generate_cli import main
 
+    def refusal():
+        code = main(["a fox", "--checkpoint", "/no/ckpt", "--steps", "3", "--no-block-cache", "--output", "o.mp4", "--resolution", "864x480",
+                     "--low-memory", "--turbo-lora", "/adapters/two-step.safetensors", "--sound-lora", str(tmp_path)])
+        assert code == 2
+        return capsys.readouterr().err
+
+    assert "without conversion_manifest.json and 1 more" in refusal()
     (tmp_path / "conversion_manifest.json").write_text("{}")
-    code = main(["a fox", "--checkpoint", "/no/ckpt", "--steps", "3", "--no-block-cache", "--output", "o.mp4", "--resolution", "864x480", "--low-memory",
-                 "--turbo-lora", "/adapters/two-step.safetensors", "--sound-lora", str(tmp_path)])
-    err = capsys.readouterr().err
-    assert code == 2 and "without adapter.safetensors.index.json" in err and "conversion_manifest" not in err
+    assert "without adapter.safetensors.index.json" in refusal()
+    index = tmp_path / "adapter.safetensors.index.json"
+    index.write_text("[]")
+    assert "without a readable adapter.safetensors.index.json" in refusal()
+    index.write_text('{"weight_map": {"a": "shards/1.safetensors", "b": "shards/2.safetensors", "c": "shards/1.safetensors"}}')
+    assert "without shards/1.safetensors and 1 more" in refusal()
+    from minimax_h3_mlx.native_turbo_lora import missing_files
+    (tmp_path / "shards").mkdir()
+    for n in (1, 2):
+        (tmp_path / f"shards/{n}.safetensors").write_bytes(b"")
+    assert missing_files(tmp_path) == []
 
 
 def test_a_kept_worker_gives_the_clips_of_fresh_runs(tiny):

@@ -161,6 +161,25 @@ def test_a_clip_refused_before_anything_loaded_does_not_set_the_arguments(fake, 
     assert rc == 2 and "steps" in refused
 
 
+def test_a_clip_that_failed_while_loading_keeps_its_arguments(fake, tmp_path, monkeypatch, capsys):
+    """It may have set switches of the whole process already (the W8A8 store): another clip's arguments stay refused."""
+    from minimax_h3_mlx import generate_cli
+
+    def main(args):
+        raise RuntimeError("no such checkpoint")
+    w = worker_module.Worker()
+    monkeypatch.setattr(generate_cli, "main", main)
+    assert w.run(argv(tmp_path / "a.wav", 3, "--steps", "9")) == (1, None)
+    rc, refused = w.run(argv(tmp_path / "b.wav", 4))
+    assert rc == 2 and "steps" in refused and w.pipe is None
+
+    def stop(args):
+        raise SystemExit("--w8a8-prefetch needs --w8a8-weights")
+    monkeypatch.setattr(generate_cli, "main", stop)
+    assert w.run(argv(tmp_path / "c.wav", 5, "--steps", "9")) == (1, None)     # a text is no exit code: the worker lives on
+    assert "needs --w8a8-weights" in capsys.readouterr().err
+
+
 def test_the_canvas_is_per_clip_and_the_video_vae_kept_on_request(fake, tmp_path):
     w = worker_module.Worker(keep_video_vae=True)
     assert w.run(argv(tmp_path / "a.wav", 3)) == (0, None)

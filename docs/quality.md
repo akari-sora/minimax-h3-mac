@@ -72,7 +72,7 @@ Whole clips, engine time with every load. The two steps have the 576x320 draft o
 |---|---:|---:|---:|---:|---:|
 | 864x480, 5 s | 104 s | | 9.5 GB | 23 s | |
 | 864x480, 10 s | 250 s | 644 s | 10.9 GB | 51 s | 115 s |
-| 1280x704, 5 s | about 430 s (put together) | 1,002 s | 11.7 GB | 85 s | 143 s |
+| 1280x704, 5 s | about 430 s (estimated from single forwards) | 1,002 s | | 85 s | 143 s |
 | 864x480, 5 s, from a first picture | 148 s | 244 s | 10.9 GB | 42 s | 51 s |
 
 On the M6 this costs 8 s more than the extra step in a 5 s clip (96 -> 104 s). Keep the 4-step LoRA for 15 s: in the clip we made

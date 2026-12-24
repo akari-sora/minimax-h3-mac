@@ -33,6 +33,18 @@ REFINER_TARGETS = ("attn.qkv_proj", "attn.out_proj", "mlp.fc1", "mlp.fc2")
 FINAL_TARGET = "final_layer.adaln_proj.linear"
 
 
+def missing_files(directory: Path) -> list[str]:
+    """What an adapter folder lacks: its manifest, its index, or a weight file the index names."""
+    lacks = [name for name in ("conversion_manifest.json", "adapter.safetensors.index.json") if not (directory / name).is_file()]
+    if lacks:
+        return lacks
+    try:
+        named = json.loads((directory / "adapter.safetensors.index.json").read_text())["weight_map"].values()
+        return [name for name in sorted(set(named)) if not (directory / name).is_file()]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return ["a readable adapter.safetensors.index.json"]
+
+
 class NativeTurboLoRAProvider:
     """Strictly validate and stream a canonical native H3 Turbo adapter directory."""
 
