@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT))
 
 import mlx.core as mx  # noqa: E402
 import numpy as np  # noqa: E402
+import pytest  # noqa: E402
 
 MLX_DEFAULT_DEVICE = "cpu"  # tests/conftest.py
 
@@ -70,9 +71,8 @@ def test_the_kept_latents_do_not_need_the_other_frames():
     compare_with_whole_chunks(exact=False)
 
 
+@pytest.mark.skipif(not mx.metal.is_available(), reason="needs the Metal GPU")
 def test_same_bits_on_the_gpu():
-    if not mx.metal.is_available():
-        return
     previous = mx.default_device()
     mx.set_default_device(mx.gpu)
     try:

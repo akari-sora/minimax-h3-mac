@@ -251,7 +251,6 @@ def _qkv_kernel():
         output_names=["q_out", "k_out", "v_out"], source=_QKV_SRC, compile_options=SAFE_MATH)
 
 
-# The same pass for an adapter with one delta for the whole interleaved projection ("attn.qkv_proj", the released naming).
 def _edited(src: str, *edits: tuple[str, str]) -> str:
     for old, new in edits:
         if src.count(old) != 1:
@@ -260,6 +259,7 @@ def _edited(src: str, *edits: tuple[str, str]) -> str:
     return src
 
 
+# The same pass for an adapter with one delta for the whole interleaved projection ("attn.qkv_proj", the released naming).
 _QKV_JOINT_SRC = _edited(
     _QKV_SRC,
     ("  const size_t dl_base = ((size_t)s * H + h) * D;\n", ""),
