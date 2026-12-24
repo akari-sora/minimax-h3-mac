@@ -64,27 +64,57 @@ In whole clips (one seed each) a Mandarin line at 5 and 10 s and an English one 
 said four characters twice. DNSMOS OVRL rose from 2.75 to 3.13 (5 s) and from 2.23 to 3.02 (10 s), the energy below 150 Hz in
 those three clips was -15, -1 and 10 dB, and the SyncNet offset stayed between -1 and 0 frames.
 
-Whole clips, engine time with every load. The two steps have the 576x320 draft of the next section (none smaller than the clip at
-1280x704 and after a picture), W8A8 weights and the int8 video decode; the 4-step LoRA has the same switches, only its
+Whole clips, engine time with every load. Both picture steps run on the full canvas, with the 2-step LoRA at 0.7 of its strength
+(the next section says why), W8A8 weights and the int8 video decode; the 4-step LoRA has the same switches, only its
 1280x704 clip on the M6 ran on the INT8 checkpoint. On the M5 Ultra both have `--memory-limit-gb 64 --dit-cache-mb 32768`:
 
 | Clip | M6 24 GB | 4 steps | Peak | M5 Ultra 256 GB | 4 steps |
 |---|---:|---:|---:|---:|---:|
-| 864x480, 5 s | 104 s | | 9.5 GB | 23 s | |
-| 864x480, 10 s | 250 s | 644 s | 10.9 GB | 51 s | 115 s |
-| 1280x704, 5 s | 440 s | 1,002 s | 11.7 GB | 85 s | 143 s |
+| 864x480, 5 s | 136 s | | 9.6 GB | 30 s | 45 s |
+| 864x480, 10 s | 346 s | 644 s | 10.9 GB | 70 s | 115 s |
+| 1280x704, 5 s | 427 s | 1,002 s | 11.7 GB | 85 s | 143 s |
 | 1280x704, 10 s | | | | 246 s | |
-| 864x480, 5 s, from a first picture | 148 s | 244 s | 10.9 GB | 42 s | 51 s |
+| 864x480, 5 s, from a first picture | 148 s | 244 s | 10.9 GB | 35 s | 51 s |
 
-On the M6 this costs 8 s more than the extra step in a 5 s clip (96 -> 104 s). Keep the 4-step LoRA for 15 s: in the clip we made
-with two steps, dark dots and strokes came back on the face and the speech fell apart (character error rate 1.27, 4 steps 0.18).
+The M6's 5 s are the first clip after an update: 6 s of it build a cache that later clips read.
 
-## Dark strokes on faces after a draft
+Making the sound first costs about 8 s more than the extra step in a 5 s clip on the M6. Keep the 4-step LoRA for 15 s: in the
+clip we made with two steps, dark dots and strokes came back on the face and the speech fell apart (character error rate 1.27,
+4 steps 0.18).
 
-With `--draft-resolution`, scenes in dark, flickering light (a campfire, a candle, a television, a cinema) can come out with
-dark strokes, specks or scribbles on a face. The same seed without a draft has none. The cause is the noise, not the draft's
-size: after the draft the full canvas started from new noise, so what the model had already settled at low frequencies did not
-match the noise it was given. A sharper kernel alone does not help, and a 640x352 draft alone leaves specks.
+## Dots and strokes on faces
+
+The recipe for clean faces: both steps on the full canvas, and the 2-step LoRA at 0.7 of its strength.
+
+```
+--resolution 864x480 --draft-resolution 864x480 --draft-upsample dct --draft-carry-noise \
+--turbo-lora models/pdmd_2NFE_lora/lora_model_0.safetensors --turbo-lora-alpha 128 --turbo-lora-scale 0.7
+```
+
+There are two causes, and each has its own fault.
+
+**1. The LoRA at full strength, and a smaller first canvas: small black dots, like moles.** They show in bright close-ups of a
+face. Counted by eye on the same seeds, one close-up of a person in a shop:
+
+| First canvas | LoRA strength | 5 s | 10 s |
+|---|---:|---:|---:|
+| 576x320 | 1.0 | up to 10 | |
+| 864x480 | 1.0 | 0 to 1 | about 8 |
+| 864x480 | 0.85 | 0 to 1 | up to 4 |
+| **864x480** | **0.7** | **0** | **0** |
+| 4-step LoRA | 1.0 | 0 | 0 |
+
+At 0.7 the seven other scenes we made (campfire, television, selfie, a host for 10 s, two clips from a picture, a café at
+1280x704) are clean too, and skin and fur look closer to the 4-step LoRA. The shop again at 960x704 had one or two small dots
+on the cheek; whether the 4-step LoRA draws them too was not compared. The sound is the same, because it is made first with
+its own LoRA. More steps with the 2-step LoRA (3) and other picture shifts (8 and 6 instead of 12) made the faces worse. The
+full canvas costs about 28 s of a 5 s clip on the M6 24 GB and 7 s on the M5 Ultra; the strength costs nothing.
+
+**2. New noise after a smaller first canvas: dark strokes.** With a smaller `--draft-resolution`, scenes in dark, flickering
+light (a campfire, a candle, a television, a cinema) can come out with dark strokes, specks or scribbles on a face. The same
+seed without a draft has none. The cause is the noise, not the draft's size: after the draft the full canvas started from new
+noise, so what the model had already settled at low frequencies did not match the noise it was given. A sharper kernel alone
+does not help, and a 640x352 draft alone leaves specks.
 
 Two switches go together:
 
@@ -92,14 +122,14 @@ Two switches go together:
 - `--draft-upsample dct`: every detail of the draft arrives at its full strength; the other kernels damp the finest ones.
 
 With both, a 576x320 draft had no strokes on a face in 30 clips of these scenes; the 448x256 draft with new noise had
-them in 11 of 30 (the same prompts and seeds, 5 s at 480P). The larger draft adds about 7 s on an M6 24 GB
-and 1 to 2 s on an M5 Ultra. `--preset fast-24gb` still prints the 448x256 draft; for such scenes replace its two draft
-options with `--draft-resolution 576x320 --draft-upsample dct --draft-carry-noise` (320x576 for an upright clip).
+them in 11 of 30 (the same prompts and seeds, 5 s at 480P). It is the faster choice when no face is close to the camera; the
+dots of the first point stay. `--preset fast-24gb` still prints the 448x256 draft and the full strength; for people replace its
+two draft options with the ones above and add `--turbo-lora-scale 0.7`.
 
-At 1280x704 leave the smaller draft out and give the canvas itself as the draft's size. With an 864x480 draft the clip is a
-quarter faster (308 s on the M6, 66 s on the M5 Ultra), but small white and black dots lie on pillars, window frames and dark
-cloth, more of them in longer clips; a 640x352 draft puts them on the face too. With both steps on the full canvas the same
-seeds of three scenes have none, nor do two scenes of 10 s.
+At 1280x704 a smaller draft is worse still. With an 864x480 draft the clip is a quarter faster (308 s on the M6, 66 s on the
+M5 Ultra), but small white and black dots lie on pillars, window frames and dark cloth, more of them in longer clips; a 640x352
+draft puts them on the face too. With both steps on the full canvas the same seeds of three scenes have none, nor do two scenes
+of 10 s.
 
 ## Clips that start from a picture
 
@@ -107,11 +137,11 @@ Do not give them a smaller draft. With `--image` and a smaller `--draft-resoluti
 picture from the first new frame on. That happened in both scenes tried, with the draft's own noise and with new noise, and
 the 4-step LoRA gave double outlines instead. Without the smaller canvas the same seeds are clean.
 
-The 2-step LoRA still saves half of the forwards. Give the canvas itself as the draft's size, make the sound first, and let the
-clip take the picture's colours:
+The 2-step LoRA still saves half of the forwards. Give the canvas itself as the draft's size, the LoRA 0.7 of its strength (skin
+and fur come closer to the 4-step LoRA), make the sound first, and let the clip take the picture's colours:
 
 ```
---resolution 864x480 --draft-resolution 864x480 --draft-upsample dct --draft-carry-noise \
+--resolution 864x480 --draft-resolution 864x480 --draft-upsample dct --draft-carry-noise --turbo-lora-scale 0.7 \
 --sound-lora models/MiniMax-H3-Turbo-v4-step600-EMA-MLX --image first.png --anchor first --picture-match-tone
 ```
 
