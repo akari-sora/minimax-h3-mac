@@ -193,6 +193,7 @@ def main(argv: list[str] | None = None) -> int:
 
     from .base_fused import set_base_fused_kernels
     from .dit import set_block_async_eval, set_fc2_split_k, set_lora_fused_kernels, set_sdpa_serial_heads
+    from .fast_encoder import set_fast_encoder
     from .overhead import set_overhead_options
     from .streaming import set_dit_buffer_cache_mb, set_dit_resident_gb
     from .vae_w8a8 import set_decode_gemm_tile, set_one_pass_kernels
@@ -200,6 +201,7 @@ def main(argv: list[str] | None = None) -> int:
     # the image decoder runs the video decoder's fused blocks: do not keep a video run's switches in this process
     set_decode_gemm_tile(None)
     set_one_pass_kernels(False)
+    set_fast_encoder(False)
     set_base_fused_kernels(())
     set_sdpa_serial_heads(args.sdpa_serial_heads)
     set_block_async_eval(args.block_async_eval)

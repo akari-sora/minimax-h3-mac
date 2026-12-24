@@ -23,7 +23,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from minimax_h3_mlx import base_fused, dit, lora_fused, w8a8  # noqa: E402
+from minimax_h3_mlx import base_fused, dit, fast_encoder, lora_fused, w8a8  # noqa: E402
 from minimax_h3_mlx.config import DiTConfig  # noqa: E402
 
 needs_gpu = pytest.mark.skipif(not mx.metal.is_available(), reason="Metal kernels need the GPU")
@@ -479,13 +479,14 @@ def test_the_image_cli_switches_them_off(monkeypatch, tmp_path):
     from minimax_h3_mlx.image_pipeline import PImagePipeline
 
     _stop_at_loading(monkeypatch, PImagePipeline)
+    monkeypatch.setattr(fast_encoder, "_ENABLED", True)
     lora = tmp_path / "lora.safetensors"
     mx.save_safetensors(str(lora), {"x": mx.zeros((1,))}, metadata={"source": "p-image"})
     base_fused.set_base_fused_kernels(ALL)
     with pytest.raises(_Loading):
         image_cli.main(["--prompt", "x", "--out", str(tmp_path / "x.png"), "--p-image", str(tmp_path), "--checkpoint",
                         str(tmp_path), "--transformer", str(tmp_path), "--lora", str(lora)])
-    assert base_fused.active_kernels() == ()
+    assert base_fused.active_kernels() == () and not fast_encoder._ENABLED
 
 
 def test_the_choice_of_kernels():

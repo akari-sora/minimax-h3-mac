@@ -285,6 +285,14 @@ def test_cli_stock_call_passes_no_new_kwargs(monkeypatch, tmp_path):
     assert saved["mp4"][1] == (2, 6400)
 
 
+def test_cli_hands_on_the_draft_whose_noise_is_carried(monkeypatch, tmp_path):
+    draft = ["--draft-resolution", "32x32", "--resolution", "64x64", "--draft-upsample", "dct"]
+    for more, want in (([], None), (["--draft-carry-noise"], True)):
+        rc, kw, _ = _main(monkeypatch, ["-o", str(tmp_path / "x.mp4"), *draft, *more])
+        assert rc == 0 and (kw["draft_width"], kw["draft_height"], kw["draft_upsample"]) == (32, 32, "dct")
+        assert kw.get("draft_carry_noise") is want
+
+
 def test_cli_audio_only_and_drive(monkeypatch, tmp_path):
     rc, kw, saved = _main(monkeypatch, ["--audio-only", "-o", str(tmp_path / "x.wav")])
     assert rc == 0 and kw["decode_video"] is False and "drive_audio" not in kw

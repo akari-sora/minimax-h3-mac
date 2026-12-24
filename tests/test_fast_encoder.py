@@ -132,6 +132,16 @@ def test_sizes_and_types_it_leaves_alone(monkeypatch):
         fast.set_fast_encoder(True)
 
 
+@needs_gpu
+def test_other_weights_loaded_into_the_module_are_used():
+    fast.set_fast_encoder(True)
+    block, other = (ResnetBlock3d(64, 64, num_groups=16) for _ in range(2))
+    x = clip(2, 8, 8, 64)
+    block(x)  # keeps the transformed weights
+    block.update(other.parameters())
+    assert mx.array_equal(block(x), other(x))
+
+
 def test_off_by_default_and_never_on_the_cpu(monkeypatch):
     monkeypatch.setattr(fast, "_kernels", refuse)
     vae = tiny(block_out_channels=(64, 64), norm_num_groups=16)

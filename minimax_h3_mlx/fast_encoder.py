@@ -9,7 +9,7 @@ addition of the residual happen while its kernels read and write.
 The transforms run in float32, the products in float16. Both Winograd transforms are scaled so that neither the pixels nor the
 weights leave the range float16 is good at (the textbook form multiplies the pixels by up to 100 and the weights by down to
 1/576). Not bit-identical to ``mx.conv3d``: about 1e-3 of the output per convolution. The latent it leads to is drawn from a
-posterior whose own noise is more than ten times larger (docs/optimizations.md has the measurement).
+posterior whose own noise is at least six times larger (docs/optimizations.md has the measurement).
 """
 from __future__ import annotations
 
@@ -156,11 +156,11 @@ def unfolded_weights(weight: mx.array) -> mx.array:
 
 def _kept(module, make) -> mx.array:
     """The weights a convolution multiplies with, kept beside its parameters and gone with the module."""
-    weights = getattr(module, "_fast_encoder", None)
-    if weights is None:
+    source, weights = getattr(module, "_fast_encoder", (None, None))
+    if source is not module.weight:  # none yet, or other weights were loaded into this module since
         weights = make(module.weight)
         mx.eval(weights)
-        object.__setattr__(module, "_fast_encoder", weights)
+        object.__setattr__(module, "_fast_encoder", (module.weight, weights))
     return weights
 
 
