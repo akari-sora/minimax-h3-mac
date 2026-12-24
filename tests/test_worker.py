@@ -158,6 +158,17 @@ def test_the_canvas_is_per_clip_and_the_video_vae_kept_on_request(fake, tmp_path
     assert FakePipe.built == 1 and w.pipe.keep["video_vae"] is True
 
 
+def test_the_buffer_cache_is_per_clip_and_set_anew_by_each(fake, tmp_path, monkeypatch):
+    from minimax_h3_mlx.streaming import dit_buffer_cache_mb
+
+    seen, call = [], FakePipe.__call__
+    monkeypatch.setattr(FakePipe, "__call__", lambda self, prompt, **kw: (seen.append(dit_buffer_cache_mb()), call(self, prompt, **kw))[1])
+    w = worker_module.Worker()
+    for n, more in enumerate(([], ["--dit-cache-mb", "512"], [])):
+        assert w.run(argv(tmp_path / f"{n}.wav", n, *more)) == (0, None)
+    assert seen == [0, 512, 0] and FakePipe.built == 1
+
+
 def test_serve_protocol_logs_each_clip_apart(fake, tmp_path):
     reqs = [{"argv": argv(tmp_path / f"{n}.wav", n), "log": str(tmp_path / f"{n}.log")} for n in (1, 2)]
     reqs.append({"argv": argv(tmp_path / "3.wav", 3, "--steps", "9"), "log": str(tmp_path / "3.log")})

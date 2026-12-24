@@ -15,7 +15,7 @@ unless the worker is run; a plain `generate.py` run is unchanged.
 | `--keep-text-encoder` | the 4-bit text encoder's layers (fast stream; about 13 GB) |
 
 A clip's own arguments are its prompt, seed, duration, canvas (`--resolution` / `--width` / `--height` / `--aspect`,
-`--draft-resolution`), output, reference audio, profile file and `--ai-label`; any other argument that differs from the first
+`--draft-resolution`), output, reference audio, profile file, `--dit-cache-mb` and `--ai-label`; any other argument that differs from the first
 clip's is refused (the worker would otherwise run it on a pipeline loaded for different settings).
 
 Two ways to talk to it, one JSON object per line each way:

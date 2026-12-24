@@ -29,6 +29,7 @@ METAL_TESTS = {
     "test_fast_exact_switches": None,
     "test_image_pipeline": {"test_decoder_w8a8_cache"},
     "test_macsol_metal": None,
+    "test_video_vae_encode": {"test_same_bits_on_the_gpu"},
     "test_w8a8_splitk": None,
 }
 

@@ -265,6 +265,16 @@ class QuantizedBlockProvider:
             self.final_lora = None
         self.refiner_loras = self.turbo_lora.load_refiners()
 
+    @contextmanager
+    def other_turbo_lora(self, path: str | Path, *, alpha: float | None = None, scale: float = 1.0):
+        """Another adapter for a while. The one before is put back as it is, nothing is read again, so that cannot fail."""
+        before = self.turbo_lora, self.final_lora, self.refiner_loras
+        try:
+            self.set_turbo_lora(path, alpha=alpha, scale=scale)
+            yield
+        finally:
+            self.turbo_lora, self.final_lora, self.refiner_loras = before
+
     @property
     def block_count(self) -> int:
         return self.config.num_layers

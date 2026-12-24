@@ -64,9 +64,6 @@ SOUND_SHIFTS = (PipelineConfig.sigma_shift_video, PipelineConfig.sigma_shift_aud
 # Its forwards keep at least this much of the freed buffers (MB; --dit-cache-mb if that is larger), enough for one block and its
 # few rows: M5 Ultra, a 10 s clip, 3.4 -> 0.9 s for each forward, no higher peak for the run.
 SOUND_CACHE_MB = 2048
-# A forward over so few rows is mostly the reading of the blocks, so this much of them (GB) stays loaded from one to the next. With
-# the small canvas that is no more memory than the picture's forwards take.
-SOUND_KEEP_GB = 7.0
 
 
 def sound_canvas(height: int, width: int) -> tuple[int, int]:
@@ -464,6 +461,9 @@ class MiniMaxH3Pipeline:
         pipeline._audio_true_peak_db = float(audio_true_peak_db)
         pipeline._audio_loudness_max_gain_db = audio_loudness_max_gain_db
         pipeline._block_provider = block_provider
+        pipeline._turbo_lora_path = Path(turbo_lora_path) if turbo_lora_path else None
+        pipeline._turbo_lora_alpha = turbo_lora_alpha
+        pipeline._turbo_lora_scale = turbo_lora_scale
         pipeline._stream_block_group_size = stream_block_group_size
         pipeline.set_dense_dequant_profile(
             dense_dequant_profile,
@@ -704,24 +704,23 @@ class MiniMaxH3Pipeline:
     def _with_lora(self, path):
         """Another Turbo adapter in the streamed DiT for a while. The modulation cache belongs to an adapter, so it is dropped
         on both ways."""
-        def use(path, alpha, scale):
-            self._block_provider.set_turbo_lora(path, alpha=alpha, scale=scale)
-            self._turbo_lora_path, self._turbo_lora_alpha, self._turbo_lora_scale = Path(path), alpha, scale
+        before = self._turbo_lora_path, self._turbo_lora_alpha, self._turbo_lora_scale
+        try:
+            with self._block_provider.other_turbo_lora(path):
+                self._turbo_lora_path, self._turbo_lora_alpha, self._turbo_lora_scale = Path(path), None, 1.0
+                self._cache = self._cache_timesteps = None
+                yield
+        finally:
+            self._turbo_lora_path, self._turbo_lora_alpha, self._turbo_lora_scale = before
             self._cache = self._cache_timesteps = None
 
-        before = self._turbo_lora_path, self._turbo_lora_alpha, self._turbo_lora_scale
-        use(path, None, 1.0)
-        try:
-            yield
-        finally:
-            use(*before)
-
     def _denoise_sound(self, lora, num_sigmas, audio_noise, embeds, text_token_tags, num_latent_frames, num_audio_latents,
-                       canvas, seed, *, drop_adaln, cache_text_conditioning, verbose):
+                       canvas, seed, *, keep_gb, drop_adaln, cache_text_conditioning, verbose):
         """The clip's audio rows from ``audio_noise``, denoised by the adapter at ``lora`` next to a very small video.
 
         ``num_sigmas - 1`` forwards on the schedules the weights were released with (:data:`SOUND_SHIFTS`). The video
-        (:func:`sound_canvas`) is there to give the sound a course of events and is dropped: without one, lines were said twice.
+        (:func:`sound_canvas`) is there to give the sound a course of events and is dropped: without one, a line was said twice.
+        ``keep_gb``: this much of the blocks stays loaded from one of these forwards to the next.
         """
         from .streaming import dit_buffer_cache_at_least, dit_buffer_cache_mb
         from .video_vae import decode_buffer_cache
@@ -741,7 +740,7 @@ class MiniMaxH3Pipeline:
         if verbose:
             print(f"sound first: {len(pairs)} forwards at {canvas[1]}x{canvas[0]}, {layout.sequence_length:,} rows, "
                   f"{Path(lora).name}", flush=True)
-        with self._with_lora(lora), dit_buffer_cache_at_least(SOUND_CACHE_MB), self._block_provider.keep_blocks(SOUND_KEEP_GB):
+        with self._with_lora(lora), dit_buffer_cache_at_least(SOUND_CACHE_MB), self._block_provider.keep_blocks(keep_gb):
             self._ensure_cache(table, drop_adaln, verbose)
             refined = None
             if cache_text_conditioning:
@@ -1331,6 +1330,7 @@ class MiniMaxH3Pipeline:
         picture_match_tone: bool = False,
         sound_lora: str | Path | None = None,
         sound_steps: int = 5,
+        sound_resident_gb: float = 0.0,
         decode_video: bool = True,
         decode_audio: bool = True,
         drive_audio: np.ndarray | None = None,
@@ -1394,6 +1394,8 @@ class MiniMaxH3Pipeline:
                 in ``sound_steps - 1`` forwards next to a very small video that is dropped. The picture's forwards then see it clean
                 (``t = 1``) and never step it, as with ``drive_audio``. For a two-step picture adapter, whose own sound adds a
                 rumble and, in long clips, loses words. Text and keyframe runs on a streamed DiT with a Turbo adapter.
+            sound_resident_gb: keep up to this many GB of DiT blocks loaded during those forwards only. Their few rows leave
+                the memory free, and most of their time is the reading of the blocks. Same output.
             decode_video: ``False`` skips the video VAE (load and decode): ``result.video`` is
                 ``None``. For sound-only requests, e.g. a voice line on a 32x32 canvas.
             decode_audio: ``False`` skips the audio VAE decode: ``result.audio`` is ``None``.
@@ -1445,6 +1447,8 @@ class MiniMaxH3Pipeline:
                 raise ValueError("sound_lora finishes the sound before the picture: no audio_extra_steps and no refine_sigma")
             if int(sound_steps) < 2:
                 raise ValueError(f"sound_steps counts sigmas: at least 2, got {sound_steps}")
+            if float(sound_resident_gb) < 0:
+                raise ValueError(f"sound_resident_gb must be >= 0, got {sound_resident_gb}")
             if self._turbo_lora_path is None or not (self._low_memory or self._block_provider is not None):
                 raise ValueError("sound_lora needs a Turbo adapter for the picture and streamed blocks")
         drive_rows = None
@@ -1805,7 +1809,7 @@ class MiniMaxH3Pipeline:
         if sound_lora is not None:
             audio_rows = self._denoise_sound(
                 sound_lora, int(sound_steps), audio_rows, prompt_embeds.astype(mx.bfloat16), text_token_tags, num_latent_frames,
-                num_audio_latents, sound_canvas(height, width), seed, drop_adaln=drop_adaln,
+                num_audio_latents, sound_canvas(height, width), seed, keep_gb=float(sound_resident_gb), drop_adaln=drop_adaln,
                 cache_text_conditioning=cache_text_conditioning, verbose=verbose,
             )
             if draft:  # clean at every forward, like a reference clip

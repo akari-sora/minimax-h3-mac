@@ -29,7 +29,7 @@
 狐狸提示詞沒有要求任何聲音；在這個提示詞上，純音訊去噪步會把環境音變成更有音調、偏低頻的聲音。它也會輕微
 影響影音聯合的影片 latent：與同一設定但不加這一步的執行相比，影片 PSNR 為 28.8 dB，肉眼看構圖相同。
 
-## 先做聲音：沒有低頻轟聲，10 秒的片子一字不漏
+## 先做聲音：低頻轟聲變小，10 秒的片子台詞正確
 
 多出來的那一步有兩個毛病，上面的分數看不出來。第一，片子底下有低沉的轟聲：150 Hz 以下的能量是 28–40 dB，同樣的提示詞用四步
 LoRA 只有 -2–22 dB。第二，10 秒的片子會漏字或多出沒寫的字：同一句台詞的字錯率 0.44，換別的排程也在 0.17–0.67。原因在排程：
@@ -39,19 +39,22 @@ LoRA 只有 -2–22 dB。第二，10 秒的片子會漏字或多出沒寫的字�
 做好的聲音畫畫面，所以嘴型跟著聲音走：
 
 ```
---turbo-lora pdmd/2nfe/lora_model_0.safetensors ... --sound-lora MiniMax-H3-Turbo-v4-step600-EMA-MLX
+--turbo-lora models/pdmd_2NFE_lora/lora_model_0.safetensors --turbo-lora-alpha 128 \
+--sound-lora models/MiniMax-H3-Turbo-v4-step600-EMA-MLX --sound-resident-gb 7
 ```
 
-它取代 `--audio-extra-steps` 和它的 context 選項。只做聲音的比較：四個有台詞的 10 秒場景，各五個種子：
+它取代 `--audio-extra-steps` 和它的 context 選項，用預設組合時也一樣。`--sound-resident-gb` 只在這幾次很短的前向期間，把這麼多 GB 的 DiT
+留在記憶體（輸出相同）；記憶體很緊就不要加。只做聲音的比較：四個有台詞的 10 秒場景，各五個種子：
 
 | 聲音旁邊的影片 | 字錯率 | 有錯字的片子 | DNSMOS OVRL |
 |---|---:|---:|---:|
-| 32x32 | 0.023 | 20 支裡 2 支 | |
-| **160x96**（採用） | **0.009** | **19 支裡 1 支** | 3.06 |
-| 256x160 | 0.011 | 20 支裡 1 支 | |
-| 320x192 | 0.014 | 20 支裡 2 支 | |
+| 32x32 | 0.023 | 20 支裡 2 支 | 2.96 |
+| **160x96**（採用） | **0.008** | **20 支裡 1 支** | 3.04 |
+| 256x160 | 0.010 | 20 支裡 1 支 | 3.00 |
+| 320x192 | 0.014 | 20 支裡 2 支 | 2.99 |
 
-完整的片子（5 秒和 10 秒，一句中文、一句英文）每個字都對；DNSMOS OVRL 從 2.75 升到 3.13（5 秒）、從 2.23 升到 3.02（10 秒），
+完整的片子（各一個種子）：一句中文的 5 秒和 10 秒、一句英文的 10 秒，每個字都對；第三個 10 秒場景有四個字講了兩次。
+DNSMOS OVRL 從 2.75 升到 3.13（5 秒）、從 2.23 升到 3.02（10 秒）；前三支片子 150 Hz 以下的能量是 -15、-1、10 dB，
 SyncNet 偏移維持在 -1 到 0 影格。
 
 ## 草稿之後，臉上的黑色筆畫
@@ -78,7 +81,7 @@ SyncNet 偏移維持在 -1 到 0 影格。
 
 ```
 --resolution 864x480 --draft-resolution 864x480 --draft-upsample dct --draft-carry-noise \
---sound-lora MiniMax-H3-Turbo-v4-step600-EMA-MLX --image first.png --anchor first --picture-match-tone
+--sound-lora models/MiniMax-H3-Turbo-v4-step600-EMA-MLX --image first.png --anchor first --picture-match-tone
 ```
 
 需要 `--picture-match-tone`，是因為這個 LoRA 畫出來的片子比原圖暖、對比也重。它拿第一格和圖片比對，算出一個小幅的顏色調整，每一格都套用同一個。

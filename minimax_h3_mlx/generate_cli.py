@@ -472,6 +472,14 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="N",
         help="sigma points of --sound-lora, like --steps: 5 (default) is 4 forwards",
     )
+    parser.add_argument(
+        "--sound-resident-gb",
+        type=float,
+        default=0.0,
+        metavar="GB",
+        help="with --sound-lora: keep up to this many GB of DiT blocks loaded during the sound's forwards only (same output; "
+        "0 = off). They are short, so most of their time is the reading of the blocks",
+    )
     parser.add_argument("--memory-limit-gb", type=float, default=16.0, help="MLX allocation guideline for --low-memory")
     parser.add_argument(
         "--memory-pressure-guard",
@@ -1034,6 +1042,8 @@ def resolve_args(
     if any(dest_of[flag] in explicit and str(getattr(args, dest_of[flag])) != cli_presets.preset_default(name, flag)
            for flag in cli_presets.DECODER_CHECKED_WITH):
         unmet |= {dest_of[flag] for flag in cli_presets.DECODER_SWITCHES}
+    if args.sound_lora:  # it takes the place of the extra step
+        unmet |= {"audio_extra_steps", "audio_extra_context"}
     for flag, value in cli_presets.preset_flags(name, models_dir, chip, cell):
         dest = dest_of[flag]
         if dest in explicit or dest in unmet or (dest == "resolution" and canvas_given):
@@ -1256,6 +1266,10 @@ def _validate(parser: argparse.ArgumentParser, args: argparse.Namespace, env: Ma
                 parser.error(f"--sound-lora cannot be combined with {flag}")
         if args.sound_steps < 2:
             parser.error("--sound-steps must be at least 2")
+        if args.sound_resident_gb < 0:
+            parser.error("--sound-resident-gb must be >= 0")
+        if not args.turbo_lora or not (args.low_memory or args.stream_blocks):
+            parser.error("--sound-lora needs --turbo-lora for the picture and a streamed transformer (--low-memory or --stream-blocks)")
     if args.draft_resolution is None:
         if args.draft_steps is not None or args.refine_sigma is not None or args.refine_steps is not None:
             parser.error("--draft-steps / --refine-sigma / --refine-steps need --draft-resolution")
@@ -1661,7 +1675,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 if args.audio_extra_steps
                 else {}
             ),
-            **({"sound_lora": args.sound_lora, "sound_steps": args.sound_steps} if args.sound_lora else {}),
+            **({"sound_lora": args.sound_lora, "sound_steps": args.sound_steps,
+                "sound_resident_gb": args.sound_resident_gb} if args.sound_lora else {}),
             **drive_kwargs,
             **({"video_sink": video_sink} if video_sink is not None else {}),
         )

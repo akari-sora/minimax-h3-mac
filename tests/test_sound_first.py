@@ -38,6 +38,15 @@ class Provider:
         self.log.append(self.now)
 
     @contextmanager
+    def other_turbo_lora(self, path):
+        before = self.now
+        try:
+            self.set_turbo_lora(path)
+            yield
+        finally:
+            self.now = before
+
+    @contextmanager
     def keep_blocks(self, limit_gb):
         self.kept = limit_gb
         yield
@@ -61,7 +70,7 @@ def sound_pipe(dit):
 def make_sound(pipe, sigmas=5, cached=False):
     noise = mx.random.normal((AUDIO_LATENTS * 2, 32), key=mx.random.key(3))
     rows = pipe._denoise_sound(SOUND, sigmas, noise, mx.zeros((1, 5, 8)), TEXT_TAGS, FRAMES, AUDIO_LATENTS,
-                               P.sound_canvas(480, 864), 7, drop_adaln=True, cache_text_conditioning=cached, verbose=False)
+                               P.sound_canvas(480, 864), 7, keep_gb=7.0, drop_adaln=True, cache_text_conditioning=cached, verbose=False)
     return noise, rows
 
 
@@ -106,7 +115,7 @@ def test_the_other_adapter_is_in_only_while_the_sound_is_made():
 
     pipe.dit = Dit()
     make_sound(pipe)
-    assert during == [((SOUND, None, 1.0), P.SOUND_KEEP_GB)] * 4 and pipe._block_provider.kept == 0
+    assert during == [((SOUND, None, 1.0), 7.0)] * 4 and pipe._block_provider.kept == 0
     cache, adapter, _ = pipe.seen[0]
     assert cache is None and adapter == (SOUND, None, 1.0)  # built for this adapter, not taken from the picture's
     assert pipe._block_provider.now == (str(PICTURE), 128, 1.0)
@@ -202,14 +211,113 @@ def test_the_command_line(capsys):
 
     def parse(*more):
         return parse_args(["a fox", "--checkpoint", "/no/ckpt", "--resolution", "864x480", "--steps", "3", "--no-block-cache",
-                           "--sound-lora", SOUND, *more], env={})
+                           "--turbo-lora", "/adapters/two-step.safetensors", "--sound-lora", SOUND, *more], env={})
 
     args = parse("--draft-resolution", "576x320")
     assert (args.sound_lora, args.sound_steps) == (SOUND, 5)
     for flag, *more in (("--audio-extra-steps", "--draft-resolution", "576x320", "--audio-extra-steps", "1"),
                         ("--refine-sigma", "--draft-resolution", "576x320", "--draft-steps", "2", "--refine-sigma", "0.8"),
                         ("--drive-audio", "--drive-audio", "a.wav"), ("--ref-image", "--ref-image", "a.png"),
-                        ("--audio-only", "--audio-only", "--output", "a.wav"), ("--sound-steps", "--sound-steps", "1")):
+                        ("--audio-only", "--audio-only", "--output", "a.wav"), ("--sound-steps", "--sound-steps", "1"),
+                        ("--sound-resident-gb", "--sound-resident-gb", "-1"),
+                        ("needs --turbo-lora", "--turbo-lora", ""), ("streamed transformer", "--no-low-memory", "--no-stream-blocks")):
         with pytest.raises(SystemExit):
             parse(*more)
         assert flag in capsys.readouterr().err
+
+
+# -- the whole run, on a tiny streamed DiT with two real adapter files; only the text encoder and the decoders are stand-ins ----------
+
+
+@pytest.fixture
+def tiny(tmp_path, monkeypatch):
+    import json
+
+    import minimax_h3_mlx.load as load
+    import minimax_h3_mlx.text_encoder as text
+    from minimax_h3_mlx.config import TAG_TEXT, PipelineConfig
+    from minimax_h3_mlx.dit import MiniMaxH3DiT
+    from minimax_h3_mlx.quantize import QuantConfig, quantize_dit
+    from test_streaming_block import write_checkpoint
+    from test_turbo_lora import config, write_lora
+
+    mx.random.seed(0)
+    cfg = config()
+    model = MiniMaxH3DiT(cfg)
+    quantize_dit(model, QuantConfig(bits=8, group_size=32, quantize_adaln=True, adaln_bits=8))
+    (tmp_path / "dit").mkdir()
+    write_checkpoint(tmp_path / "dit", model, cfg)
+    (tmp_path / "dit/quant_config.json").write_text(json.dumps({"bits": 8, "group_size": 32, "quantize_adaln": True, "adaln_bits": 8}))
+    for name in ("picture", "sound"):
+        write_lora(tmp_path / f"{name}.safetensors", cfg)
+
+    class Text:
+        def __init__(self, *args, **kw):
+            pass
+
+        def encode(self, prompt, images=None, references=None):
+            rows = np.random.default_rng(len(prompt)).standard_normal((1, 9 + len(prompt), cfg.text_dim)).astype(np.float32)
+            return mx.array(rows).astype(mx.bfloat16), np.full(rows.shape[1], TAG_TEXT, dtype=np.int64)
+
+    monkeypatch.setattr(text, "MiniMaxH3TextEncoder", Text)
+    monkeypatch.setattr(load, "load_audio_vae", lambda *args, **kw: None)
+    monkeypatch.setattr(P, "_load_decode_video_vae", lambda *args, **kw: None)
+
+    def pipe(keep=False):
+        p = P.MiniMaxH3Pipeline(None, None, None, None, PipelineConfig(sigma_shift_video=12.0, sigma_shift_audio=6.0))
+        p._dit_config = cfg
+        p._video_config = SimpleNamespace(latent_channels=4, spatial_compression_ratio=16, latents_mean=[0.0] * 4, latents_std=[1.0] * 4)
+        p._audio_config = SimpleNamespace(latent_channels=8, sampling_rate=32000, hop_length=800, latents_mean=[0.0] * 8, latents_std=[1.0] * 8)
+        p._low_memory, p._checkpoint_root, p._dit_path, p._text_encoder_path = True, tmp_path, tmp_path / "dit", tmp_path
+        p._turbo_lora_path, p._turbo_lora_alpha, p._turbo_lora_scale = tmp_path / "picture.safetensors", 128.0, 1.0
+        p._stream_block_group_size, p._memory_pressure_guard = 1, False
+        p._decode_video = lambda rows, *shape: np.array(rows.astype(mx.float32))
+        p._decode_audio = lambda rows, count: np.array(rows.astype(mx.float32))
+        if keep:
+            p.set_keep_loaded(dit=True, audio_vae=True, video_vae=True, text_encoder=True)
+        return p
+
+    def run(p, prompt="abc", seconds=0.25, sound=True, **kw):
+        size = dict(height=64, width=96, draft_height=32, draft_width=64, draft_upsample="dct", draft_carry_noise=True)
+        if sound:
+            size.update(sound_lora=tmp_path / "sound.safetensors", sound_resident_gb=1.0)
+        result = p(prompt, duration_seconds=seconds, seed=3, num_inference_steps=3, verbose=False, **{**size, **kw})
+        return result.video, result.audio
+    return pipe, run
+
+
+def same(a, b):
+    return all(np.array_equal(x, y) for x, y in zip(a, b))
+
+
+def test_a_kept_worker_gives_the_clips_of_fresh_runs(tiny):
+    pipe, run = tiny
+    clips = [dict(), dict(prompt="abcdefghij", seconds=1.0, draft_height=64, draft_width=96), dict(sound=False),
+             dict(draft_height=None, draft_width=None, draft_upsample="bilinear", draft_carry_noise=False), dict()]
+    fresh = [run(pipe(), **kw) for kw in clips]
+    assert same(fresh[0], fresh[4]) and not same(fresh[0], fresh[2])  # the option does something
+    kept = pipe(keep=True)
+    for want, kw in zip(fresh, clips):
+        assert same(run(kept, **kw), want), kw
+
+
+def test_a_kept_worker_is_right_again_after_a_failure(tiny):
+    pipe, run = tiny
+    with_sound, without = run(pipe()), run(pipe(), sound=False)
+    kept = pipe(keep=True)
+    run(kept)
+    provider = kept._kept["dit"][1]
+    for name, at in (("load_block", 7), ("load_block", 1), ("set_turbo_lora", 1)):
+        real, calls = getattr(provider, name), []
+
+        def broken(*args, **kw):
+            calls.append(args)
+            if len(calls) == at:
+                raise OSError("too many open files")
+            return real(*args, **kw)
+        setattr(provider, name, broken)
+        with pytest.raises(OSError, match="too many"):
+            run(kept)
+        setattr(provider, name, real)
+        assert kept._turbo_lora_path.name == "picture.safetensors" and not provider._resident
+        assert same(run(kept, sound=False), without) and same(run(kept), with_sound), name

@@ -34,7 +34,7 @@ On the fox prompt, which asks for no sound, the audio step changes the ambience 
 sound. It also nudges the joint video latent: against the same run without the step, the video has a PSNR of
 28.8 dB, with the same composition to the eye.
 
-## Sound first: no rumble, and every word in 10 s clips
+## Sound first: less rumble, and the right words in 10 s clips
 
 The extra step has two faults that the scores above do not show. A low rumble lies under the clip: the energy below 150 Hz is
 28 to 40 dB, against -2 to 22 dB with the 4-step LoRA on the same prompts. And in 10 s clips words were lost or made up: the
@@ -46,20 +46,24 @@ further step makes the rumble about 6 dB louder.
 very small video (160x96) that is dropped; the 2-step LoRA then draws the picture to the finished sound, so the lips follow it:
 
 ```
---turbo-lora pdmd/2nfe/lora_model_0.safetensors ... --sound-lora MiniMax-H3-Turbo-v4-step600-EMA-MLX
+--turbo-lora models/pdmd_2NFE_lora/lora_model_0.safetensors --turbo-lora-alpha 128 \
+--sound-lora models/MiniMax-H3-Turbo-v4-step600-EMA-MLX --sound-resident-gb 7
 ```
 
-It replaces `--audio-extra-steps` and its context option. Sound alone, four spoken 10 s scenes with five seeds each:
+It takes the place of `--audio-extra-steps` and its context option, also in a preset. `--sound-resident-gb` keeps that much of the
+DiT loaded during these short forwards only (same output); leave it out when memory is tight. Sound alone, four spoken 10 s
+scenes with five seeds each:
 
 | Video next to the sound | Character error rate | Clips with a wrong word | DNSMOS OVRL |
 |---|---:|---:|---:|
-| 32x32 | 0.023 | 2 of 20 | |
-| **160x96** (used) | **0.009** | **1 of 19** | 3.06 |
-| 256x160 | 0.011 | 1 of 20 | |
-| 320x192 | 0.014 | 2 of 20 | |
+| 32x32 | 0.023 | 2 of 20 | 2.96 |
+| **160x96** (used) | **0.008** | **1 of 20** | 3.04 |
+| 256x160 | 0.010 | 1 of 20 | 3.00 |
+| 320x192 | 0.014 | 2 of 20 | 2.99 |
 
-In whole clips (5 and 10 s, a Mandarin and an English line) every word was right, DNSMOS OVRL rose from 2.75 to 3.13 (5 s) and
-from 2.23 to 3.02 (10 s), and the SyncNet offset stayed between -1 and 0 frames.
+In whole clips (one seed each) a Mandarin line at 5 and 10 s and an English one at 10 s had every word right; a third 10 s scene
+said four characters twice. DNSMOS OVRL rose from 2.75 to 3.13 (5 s) and from 2.23 to 3.02 (10 s), the energy below 150 Hz in
+those three clips was -15, -1 and 10 dB, and the SyncNet offset stayed between -1 and 0 frames.
 
 ## Dark strokes on faces after a draft
 
@@ -89,7 +93,7 @@ clip take the picture's colours:
 
 ```
 --resolution 864x480 --draft-resolution 864x480 --draft-upsample dct --draft-carry-noise \
---sound-lora MiniMax-H3-Turbo-v4-step600-EMA-MLX --image first.png --anchor first --picture-match-tone
+--sound-lora models/MiniMax-H3-Turbo-v4-step600-EMA-MLX --image first.png --anchor first --picture-match-tone
 ```
 
 `--picture-match-tone` is there because this LoRA draws a clip warmer and harder than its picture. It compares the first

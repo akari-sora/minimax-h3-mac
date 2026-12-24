@@ -29,7 +29,7 @@
 狐狸提示词没有要求声音，加入音频步后，环境音变得更有音调、更偏低频。它也会轻微改变联合的视频潜变量：与不加这一步的
 同一次运行相比，视频 PSNR 为 28.8 dB，肉眼看构图相同。
 
-## 先做声音：没有低频轰鸣，10 秒的视频一字不漏
+## 先做声音：低频轰鸣变小，10 秒的视频台词正确
 
 多出来的那一步有两个毛病，上面的分数看不出来。第一，视频底下有低沉的轰鸣：150 Hz 以下的能量是 28–40 dB，同样的提示词用四步
 LoRA 只有 -2–22 dB。第二，10 秒的视频会漏字或多出没写的字：同一句台词的字错率 0.44，换别的调度也在 0.17–0.67。原因在调度：
@@ -39,19 +39,22 @@ LoRA 只有 -2–22 dB。第二，10 秒的视频会漏字或多出没写的字�
 做好的声音画画面，所以口型跟着声音走：
 
 ```
---turbo-lora pdmd/2nfe/lora_model_0.safetensors ... --sound-lora MiniMax-H3-Turbo-v4-step600-EMA-MLX
+--turbo-lora models/pdmd_2NFE_lora/lora_model_0.safetensors --turbo-lora-alpha 128 \
+--sound-lora models/MiniMax-H3-Turbo-v4-step600-EMA-MLX --sound-resident-gb 7
 ```
 
-它取代 `--audio-extra-steps` 和它的 context 选项。只做声音的比较：四个有台词的 10 秒场景，各五个种子：
+它取代 `--audio-extra-steps` 和它的 context 选项，用预设组合时也一样。`--sound-resident-gb` 只在这几次很短的前向期间，把这么多 GB 的 DiT
+留在内存（输出相同）；内存很紧就不要加。只做声音的比较：四个有台词的 10 秒场景，各五个种子：
 
 | 声音旁边的视频 | 字错率 | 有错字的视频 | DNSMOS OVRL |
 |---|---:|---:|---:|
-| 32x32 | 0.023 | 20 段里 2 段 | |
-| **160x96**（采用） | **0.009** | **19 段里 1 段** | 3.06 |
-| 256x160 | 0.011 | 20 段里 1 段 | |
-| 320x192 | 0.014 | 20 段里 2 段 | |
+| 32x32 | 0.023 | 20 段里 2 段 | 2.96 |
+| **160x96**（采用） | **0.008** | **20 段里 1 段** | 3.04 |
+| 256x160 | 0.010 | 20 段里 1 段 | 3.00 |
+| 320x192 | 0.014 | 20 段里 2 段 | 2.99 |
 
-完整的视频（5 秒和 10 秒，一句中文、一句英文）每个字都对；DNSMOS OVRL 从 2.75 升到 3.13（5 秒）、从 2.23 升到 3.02（10 秒），
+完整的视频（各一个种子）：一句中文的 5 秒和 10 秒、一句英文的 10 秒，每个字都对；第三个 10 秒场景有四个字讲了两次。
+DNSMOS OVRL 从 2.75 升到 3.13（5 秒）、从 2.23 升到 3.02（10 秒）；前三段视频 150 Hz 以下的能量是 -15、-1、10 dB，
 SyncNet 偏移保持在 -1 到 0 帧。
 
 ## 草稿之后，脸上的黑色笔画
@@ -78,7 +81,7 @@ SyncNet 偏移保持在 -1 到 0 帧。
 
 ```
 --resolution 864x480 --draft-resolution 864x480 --draft-upsample dct --draft-carry-noise \
---sound-lora MiniMax-H3-Turbo-v4-step600-EMA-MLX --image first.png --anchor first --picture-match-tone
+--sound-lora models/MiniMax-H3-Turbo-v4-step600-EMA-MLX --image first.png --anchor first --picture-match-tone
 ```
 
 需要 `--picture-match-tone`，是因为这个 LoRA 画出来的视频比原图暖、对比也重。它拿第一帧和图片比对，算出一个小幅的颜色调整，每一帧都套用同一个。
