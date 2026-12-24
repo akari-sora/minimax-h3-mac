@@ -34,6 +34,23 @@ On the fox prompt, which asks for no sound, the audio step changes the ambience 
 sound. It also nudges the joint video latent: against the same run without the step, the video has a PSNR of
 28.8 dB, with the same composition to the eye.
 
+## Dark strokes on faces after a draft
+
+With `--draft-resolution`, scenes in dark, flickering light (a campfire, a candle, a television, a cinema) can come out with
+dark strokes, specks or scribbles on a face. The same seed without a draft has none. The cause is the noise, not the draft's
+size: after the draft the full canvas started from new noise, so what the model had already settled at low frequencies did not
+match the noise it was given. A sharper kernel alone does not help, and a 640x352 draft alone leaves specks.
+
+Two switches go together:
+
+- `--draft-carry-noise`: the full canvas keeps the draft's own noise in its low frequencies and gets new noise only above them.
+- `--draft-upsample dct`: every detail of the draft arrives at its full strength; the other kernels damp the finest ones.
+
+With both, a 576x320 draft had no strokes on a face in 30 clips of these scenes; the 448x256 draft with new noise had
+them in 11 of 30 (the same prompts and seeds, 5 s at 480P). The larger draft adds about 7 s on an M6 24 GB
+and 1 to 2 s on an M5 Ultra. `--preset fast-24gb` still prints the 448x256 draft; for such scenes replace its two draft
+options with `--draft-resolution 576x320 --draft-upsample dct --draft-carry-noise` (320x576 for an upright clip).
+
 ## How quality was judged
 
 Two questions are kept apart:

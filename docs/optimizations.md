@@ -183,17 +183,44 @@ included, it adds none of them. The frames stay the same, byte for byte. Timings
   `qkv:256/64/8/2,w2:128/64/4/4`, `default` for the built-in table, or `off`. A tile that does not fit a projection is
   skipped with a message. `scripts/vae_exact_probe.py` checks every tile on your Mac and prints the fastest spec.
 
-**Reference pictures, reference videos and continued clips.** Two changes to the video encoder, both with the same bits:
+**Reference pictures, reference videos and continued clips.** Three changes to the video encoder, the first two with the same bits:
 
 - Always on: the last chunk of a video runs only the frames that the kept latents see (5 of 17 for the `17n + 5` frames of a
   reference video or of the 22-frame head of a continued clip).
 - `--video-vae-encode-cache-mb N`, off by default: the encoder reuses up to N MB of freed memory. It is emptied before the DiT loads.
+- `--video-vae-encode-matmul`, off by default, **not** the same bits: the encoder's convolutions run as float16 matrix products
+  (Winograd F(4x4, 3x3) where the stride is 1). MLX has one general kernel for a convolution over time and space, and it does not
+  use the matrix hardware of the M5 and M6. The decoded frames are at 51 to 54 dB against those of the exact encoder; the noise
+  that the encoder adds to its own result puts two seeds at 40 to 45 dB. Against the source both are equal to 0.01 dB (three
+  clips). On a 24 GB Mac use it with `--video-vae-encode-cache-mb 2200`; elsewhere keep the larger cache.
 
 | Encode at 480x864, one run each | before | last chunk | and the cache |
 |---|---:|---:|---:|
 | 124 frames (5 s), M5 Ultra 256 GB | 99.0 s | 93.4 s | 53.6 s with 16,384 (peak 5.4 -> 7.0 GB) |
 | 22 frames, M5 Ultra 256 GB | 25.5 s | 18.5 s | 10.5 s with 8,192 |
 | 22 frames, M6 24 GB | 84.6 s | 55.2 s | 54.0 s with 4,096: leave it off |
+
+| The same with `--video-vae-encode-matmul` | exact | matrix products |
+|---|---:|---:|
+| 22 frames, M6 24 GB, cache 2,200 | 54.6 s (peak 7.8 GB) | 10.5 s (peak 5.9 GB) |
+| 124 frames, M6 24 GB, cache 2,200 | not measured in this session | 53.1 s (peak 6.4 GB) |
+| 22 frames, M5 Ultra 256 GB | 9.8 s (peak 7.8 GB) | 1.8 s (peak 5.9 GB) |
+| 124 frames, M5 Ultra 256 GB | not measured in this session | 8.1 s (peak 6.4 GB) |
+
+**The int8 decoder without the tighter tiles.** `--video-vae-w8a8 fused` on its own, without `--video-vae-decode-overlap 32
+--video-vae-tight-tiles`, keeps the tiles of the exact decode. It is slower than the preset's decode and closer to the exact one:
+
+| 480x864, 39 frames, M6 24 GB | Decode | against the exact decode | against the source (exact decode = 0) |
+|---|---:|---:|---:|
+| exact (bfloat16) | 23.2 s | | 0 |
+| `--video-vae-w8a8 fused`, tiles of the exact decode | 11.6 s | 53 to 55 dB | 0 to -0.01 dB |
+| the preset's decode (overlap 32, tight tiles) | 5.6 s | 38.6 to 41 dB | -0.2 to -0.65 dB |
+
+At 1280x704 it takes 24.5 instead of 45 s, at 55 to 56 dB against the exact decode. Both tables: `--video-vae-fast-qk-norm
+--video-vae-rope-cache` on for the int8 rows, three clips, one run each.
+
+A continued 5 s clip (480x864, two pictures and the last 22 frames of the clip before, four DiT forwards, M6 24 GB) went from
+446 to 362 s with the two together.
 
 `--lora-fused-qkv` now also covers adapters with one delta for the whole q/k/v projection (`attn.qkv_proj`), such as Turbo v4 and
 the reference adapters; before, it printed a warning and changed nothing there.
