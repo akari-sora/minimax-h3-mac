@@ -76,8 +76,8 @@ def test_resident_layers_run_the_same_loop_without_reading_again():
     for resident in (False, True):
         reads = []
         enc = fake_encoder(resident, reads)
-        first = np.array(enc._hidden_states_fast(mx.array([[1, 2, 3]]), None, None, None, None))
-        second = np.array(enc._hidden_states_fast(mx.array([[1, 2, 3]]), None, None, None, None))
+        first = np.array(enc._hidden_states_fast([(mx.array([[1, 2, 3]]), None, None)], None, None)[0])
+        second = np.array(enc._hidden_states_fast([(mx.array([[1, 2, 3]]), None, None)], None, None)[0])
         np.testing.assert_array_equal(first, second)
         np.testing.assert_array_equal(first, np.full((1, 3, 1), 1.5 * 2.5 * 3.5 * 4.5, np.float32))
         assert reads == ([0, 1, 2, 3] if resident else [0, 1, 2, 3] * 2)

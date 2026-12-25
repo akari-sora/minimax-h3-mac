@@ -213,6 +213,6 @@ def test_text_encoder_read_ahead_repeats(tmp_path, stressed):
                             dtype=mx.bfloat16, _model_dir=tmp_path, _weight_map=dict.fromkeys(state, "model.safetensors"),
                             _stream_layer=_Layer(), _fast_embedding_rows=lambda ids: start + 0)
     ids = mx.zeros((1, 160), mx.int32)
-    hashes = [_sha(encoder._hidden_states_fast(ids, None, None, None, None)) for _ in range(RUNS)]
+    hashes = [_sha(encoder._hidden_states_fast([(ids, None, None)], None, None)[0]) for _ in range(RUNS)]
     assert len(stressed) == RUNS * layers
     assert [h for h in hashes if h != reference] == []

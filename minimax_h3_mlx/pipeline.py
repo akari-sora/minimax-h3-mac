@@ -1356,6 +1356,7 @@ class MiniMaxH3Pipeline:
         picture_match_tone: bool = False,
         sound_lora: str | Path | None = None,
         sound_steps: int = 5,
+        picture_prompt: str | None = None,
         decode_video: bool = True,
         decode_audio: bool = True,
         drive_audio: np.ndarray | None = None,
@@ -1421,6 +1422,9 @@ class MiniMaxH3Pipeline:
                 in ``sound_steps - 1`` forwards next to a very small video that is dropped. The picture's forwards then see it clean
                 (``t = 1``) and never step it, as with ``drive_audio``. For a two-step picture adapter, whose own sound adds a
                 rumble and, in long clips, loses words. Text and keyframe runs on a streamed DiT with a Turbo adapter.
+            picture_prompt: another prompt for the picture's forwards (``None``, the default, gives them ``prompt``); the
+                sound is made from ``prompt``. Without the spoken words in it the picture cannot write them out as a
+                subtitle, and the mouth follows the finished sound. Needs ``sound_lora``.
             decode_video: ``False`` skips the video VAE (load and decode): ``result.video`` is
                 ``None``. For sound-only requests, e.g. a voice line on a 32x32 canvas.
             decode_audio: ``False`` skips the audio VAE decode: ``result.audio`` is ``None``.
@@ -1476,6 +1480,10 @@ class MiniMaxH3Pipeline:
                 raise ValueError(f"sound_steps counts sigmas: at least 2, got {sound_steps}")
             if self._turbo_lora_path is None or not (self._low_memory or self._block_provider is not None):
                 raise ValueError("sound_lora needs a Turbo adapter for the picture and streamed blocks")
+        if picture_prompt is not None and sound_lora is None:
+            raise ValueError("picture_prompt needs sound_lora: the sound has to be made before the picture, from prompt")
+        if picture_prompt == prompt:
+            picture_prompt = None
         drive_rows = None
         conditioned = references is not None or motion_context is not None or hold_tail is not None
         draft = draft_height is not None or draft_width is not None
@@ -1587,17 +1595,19 @@ class MiniMaxH3Pipeline:
             self.text_encoder = self._obtain("text_encoder", load_text_encoder) if keep_te else load_text_encoder()
 
         # 1. Text conditioning. Keyframe vision blocks come back tagged as *video* rows.
-        prompt_embeds, text_token_tags = profiled_call(
+        prompt_embeds, text_token_tags, *picture_text = profiled_call(
             "pipeline.text_encoder_encode",
             "text_conditioning",
             (lambda: self.text_encoder.encode(prompt, references=ref_presentation))
             if conditioned
-            else (lambda: self.text_encoder.encode(prompt, images)),
+            else (lambda: self.text_encoder.encode(prompt, images, **({"also": picture_prompt} if picture_prompt else {}))),
             metadata={"has_images": bool(images), "references": len(prepared_refs)},
         )
         if self._low_memory:
             prompt_embeds = detach_bfloat16(prompt_embeds)
             text_token_tags = np.array(text_token_tags, copy=True)
+            if picture_text:
+                picture_text = [detach_bfloat16(picture_text[0]), np.array(picture_text[1], copy=True)]
             self._release_component("text_encoder")
 
             if images:
@@ -1667,6 +1677,10 @@ class MiniMaxH3Pipeline:
             )
             if self._memory_pressure_guard:
                 self._memory_guard_boundary()
+
+        sound_text = prompt_embeds, text_token_tags
+        if picture_text:  # from here on the text is the picture's
+            prompt_embeds, text_token_tags = picture_text
 
         # 2. Geometry.
         if height is None or width is None:
@@ -1851,10 +1865,11 @@ class MiniMaxH3Pipeline:
         audio_locked = drive_rows is not None or sound_lora is not None
         if sound_lora is not None:
             audio_rows = self._denoise_sound(
-                sound_lora, int(sound_steps), audio_rows, prompt_embeds.astype(mx.bfloat16), text_token_tags, num_latent_frames,
+                sound_lora, int(sound_steps), audio_rows, sound_text[0].astype(mx.bfloat16), sound_text[1], num_latent_frames,
                 num_audio_latents, sound_canvas(height, width), seed, drop_adaln=drop_adaln,
                 cache_text_conditioning=cache_text_conditioning, verbose=verbose,
             )
+        sound_text = picture_text = None
         if draft and audio_locked:  # clean at every forward, like a reference clip
             draft_schedule = (*draft_schedule[:3], *([(t, 1.0) for t, _ in ts] for ts in draft_schedule[3:5]), [])
 

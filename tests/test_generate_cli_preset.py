@@ -66,7 +66,9 @@ NEW_KEYS = {"preset": None, "models_dir": None, "print_argv": False, "print_argv
             # the video encoder as matrix products: not the same bits (default off)
             "video_vae_encode_matmul": False,
             # the draft's noise goes on on the full canvas (default off)
-            "draft_carry_noise": False, "sigmas_video": None, "sharpen": None}
+            "draft_carry_noise": False, "sigmas_video": None, "sharpen": None,
+            # another prompt for the picture (default: the same)
+            "picture_prompt": None}
 
 
 @pytest.fixture(autouse=True)

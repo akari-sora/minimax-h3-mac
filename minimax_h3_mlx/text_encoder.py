@@ -609,20 +609,25 @@ class MiniMaxH3TextEncoder:
             mode=str(self.quant_config.get("mode", "affine")),
         )
 
-    def _hidden_states_fast(self, input_ids, position_ids, visual_pos_masks, deepstack_visual_embeds, vision_rows):
+    def _hidden_states_fast(self, requests, deepstack_visual_embeds, vision_rows):
+        """The hidden states of each ``(input_ids, position_ids, visual_pos_masks)``, in one pass over the layers."""
         from mlx.utils import tree_unflatten
         from mlx_vlm.models.base import create_attention_mask
 
         self._fast_start_prefetch()
-        h = self._fast_embedding_rows(input_ids)
-        if vision_rows is not None:
-            h = merge_vision_rows(h, visual_pos_masks, vision_rows)
-        mx.eval(h)
-        mask = create_attention_mask(h, None)
         layer = self._stream_layer
-        position_embeddings = None
-        if position_ids is not None and not layer.self_attn.rotary_emb.fused_apply:
-            position_embeddings = layer.self_attn.rotary_emb(h, position_ids)
+        states, given = [], []
+        for input_ids, position_ids, visual_pos_masks in requests:
+            h = self._fast_embedding_rows(input_ids)
+            if vision_rows is not None:
+                h = merge_vision_rows(h, visual_pos_masks, vision_rows)
+            mx.eval(h)
+            mask = create_attention_mask(h, None)
+            position_embeddings = None
+            if position_ids is not None and not layer.self_attn.rotary_emb.fused_apply:
+                position_embeddings = layer.self_attn.rotary_emb(h, position_ids)
+            states.append(h)
+            given.append((mask, position_ids, position_embeddings, visual_pos_masks))
         resident = self._resident_updates if self._layers_resident() else None
         keep = [] if (self.__dict__.get("resident_layers") and resident is None) else None
         state = self._fast_state if resident is None else None
@@ -636,15 +641,17 @@ class MiniMaxH3TextEncoder:
                     keep.append(updates)
             layer.update(tree_unflatten(updates))
             del updates
-            h = layer(h, mask, None, position_ids, position_embeddings)
-            if deepstack_visual_embeds is not None and layer_idx < len(deepstack_visual_embeds):
-                h = add_vision_rows(h, visual_pos_masks, deepstack_visual_embeds[layer_idx])
-            mx.eval(h)
+            for i, (mask, position_ids, position_embeddings, visual_pos_masks) in enumerate(given):
+                h = layer(states[i], mask, None, position_ids, position_embeddings)
+                if deepstack_visual_embeds is not None and layer_idx < len(deepstack_visual_embeds):
+                    h = add_vision_rows(h, visual_pos_masks, deepstack_visual_embeds[layer_idx])
+                mx.eval(h)
+                states[i] = h
         if keep is not None:
             self._resident_updates = keep
         self._lazy_shards = {}
         self._fast_state = {"next": 0, "pending": []}
-        return h
+        return states
 
     def _stream_vision_features(self, pixel_values: np.ndarray, grid_thw: mx.array) -> tuple[mx.array, list]:
         """Vision tower for a streamed request: built, run and dropped here (BF16 ~1.2 GB for Qwen3-VL-32B)."""
@@ -702,8 +709,8 @@ class MiniMaxH3TextEncoder:
             if inputs_embeds is not None:
                 raise ValueError("streamed text encoder builds its own embeddings; pass vision_rows instead")
             return self._hidden_states_fast(
-                input_ids, position_ids, visual_pos_masks, deepstack_visual_embeds, vision_rows
-            )
+                [(input_ids, position_ids, visual_pos_masks)], deepstack_visual_embeds, vision_rows
+            )[0]
 
         if self.stream_layers:
             if inputs_embeds is not None:
@@ -770,12 +777,13 @@ class MiniMaxH3TextEncoder:
         return h
 
     def encode(
-        self, prompt: str, images: list | None = None, references: list | None = None
-    ) -> tuple[mx.array, np.ndarray]:
+        self, prompt: str, images: list | None = None, references: list | None = None, also: str | None = None
+    ) -> tuple:
         """Encode a request into ``((1, num_text_tokens, 5120), (num_text_tokens,))``.
 
         ``images`` are FL2VA keyframes; ``references`` a Ref2VA request (see
-        :meth:`build_reference_request`). Not both.
+        :meth:`build_reference_request`). Not both. ``also`` is another prompt for the same keyframes: its two
+        arrays follow the first two, and a streamed encoder reads its layers once for both.
         """
         from mlx_vlm.models.qwen3_vl.language import LanguageModel
 
@@ -785,6 +793,8 @@ class MiniMaxH3TextEncoder:
         if references is not None:
             if images:
                 raise ValueError("pass keyframe `images` or Ref2VA `references`, not both")
+            if also is not None:
+                raise ValueError("`also` is a second prompt of a text or keyframe request, not of `references`")
             input_ids, token_tags, vision_inputs = self.build_reference_request(prompt, references)
         else:
             input_ids, token_tags, vision_inputs = self.build_request(prompt, images)
@@ -820,6 +830,18 @@ class MiniMaxH3TextEncoder:
             self, input_ids, image_grid_thw=grid_thw, video_grid_thw=None, attention_mask=None
         )
 
+        if also is not None and self.stream_layers and self.fast_stream:
+            also_ids, also_tags, _ = self.build_request(also, images)
+            also_position_ids, _ = LanguageModel.get_rope_index(
+                self, also_ids, image_grid_thw=grid_thw, video_grid_thw=None, attention_mask=None
+            )
+            hidden_states, also_states = self._hidden_states_fast(
+                [(input_ids, position_ids, visual_pos_masks),
+                 (also_ids, also_position_ids, None if vision_rows is None else also_ids == self.image_token_id)],
+                deepstack_embeds, vision_rows,
+            )
+            return hidden_states, token_tags, also_states, also_tags
+
         hidden_states = self._hidden_states(
             input_ids,
             position_ids,
@@ -829,6 +851,8 @@ class MiniMaxH3TextEncoder:
             vision_rows=vision_rows,
         )
         mx.eval(hidden_states)
+        if also is not None:
+            return hidden_states, token_tags, *self.encode(also, images)
         return hidden_states, token_tags
 
     # `LanguageModel.get_rope_index` reads `self.config`; expose the same attribute.

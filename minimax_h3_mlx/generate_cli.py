@@ -511,6 +511,13 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="N",
         help="sigma points of --sound-lora, like --steps: 5 (default) is 4 forwards",
     )
+    parser.add_argument(
+        "--picture-prompt",
+        default=None,
+        metavar="TEXT",
+        help="another prompt for the picture's forwards; the sound is made from the main one. The same text without the spoken "
+        "words keeps the model from writing them into the picture as a subtitle. Needs --sound-lora",
+    )
     parser.add_argument("--memory-limit-gb", type=float, default=16.0, help="MLX allocation guideline for --low-memory")
     parser.add_argument(
         "--memory-pressure-guard",
@@ -1319,6 +1326,11 @@ def _validate(parser: argparse.ArgumentParser, args: argparse.Namespace, env: Ma
             parser.error("--sound-steps must be at least 2")
         if not args.turbo_lora or not (args.low_memory or args.stream_blocks):
             parser.error("--sound-lora needs --turbo-lora for the picture and a streamed transformer (--low-memory or --stream-blocks)")
+    if args.picture_prompt is not None:
+        if not args.sound_lora:
+            parser.error("--picture-prompt needs --sound-lora: the sound is made first, from the main prompt")
+        if not args.picture_prompt.strip():
+            parser.error("--picture-prompt is empty")
     if args.draft_resolution is None:
         if args.draft_steps is not None or args.refine_sigma is not None or args.refine_steps is not None:
             parser.error("--draft-steps / --refine-sigma / --refine-steps need --draft-resolution")
@@ -1752,6 +1764,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 else {}
             ),
             **({"sound_lora": args.sound_lora, "sound_steps": args.sound_steps} if args.sound_lora else {}),
+            **({"picture_prompt": args.picture_prompt} if args.picture_prompt else {}),
             **({"sigmas_video": args.sigmas_video} if args.sigmas_video else {}),
             **drive_kwargs,
             **({"video_sink": video_sink} if video_sink is not None else {}),
