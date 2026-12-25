@@ -107,7 +107,7 @@ For the stock arm, also download the native Turbo-v4 adapter. From the repositor
 
 ```bash
 hf download water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX \
-  --revision 9771f9c606a50671bb94ee57191461602f02d1fc \
+  --revision 9771f9c606a50671bb94ee57191461602f02d1fc --exclude "turbo_lora.safetensors" \
   --local-dir models/MiniMax-H3-Turbo-v4-step600-EMA-MLX
 ```
 

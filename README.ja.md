@@ -28,7 +28,7 @@ W8A8 の重みを使い、標準コマンドに対して非可逆（lossy）で�
 
 ## はじめる前に
 
-- **ディスク：** 高速パスのダウンロードは約 117 GB。さらに 2 つのストアをローカルで構築します（[Mac を選ぶ](docs/start.ja.md)）。
+- **ディスク：** 高速パスのダウンロードは約 117 GB。プリセット `clean-24gb` にはあと 0.8 GB 必要です。さらに 2 つのストアをローカルで構築します（[Mac を選ぶ](docs/start.ja.md)）。
 - **メモリ：** 24 GB で計測。高速パスのピークは約 10 GB です（6 GB のバッファキャッシュなしなら 6.1 GB）。
 - **モデルのライセンス：** 重みは [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE)
   に従います。権利が与えられるのは適用地域（Applicable Territory）の中だけで、EU、英国、韓国、米国は含まれません。

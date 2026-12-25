@@ -1,8 +1,8 @@
 {
  "schema_version": 1,
- "date": null,
+ "date": "2026-12-25",
  "machine": "Apple M6, 24 GB unified memory",
- "about": "--preset clean-24gb on the 24 GB M6. null is a value still to be measured: a test fails until none is left.",
+ "about": "--preset clean-24gb on the 24 GB M6. null is a value still to be filled in: a test fails until none is left.",
  "workload": {
   "mode": "t2v",
   "canvas": "864x480",
@@ -16,23 +16,31 @@
   "clean-24gb"
  ],
  "timing": "Fresh process per clip, wall clock around scripts/generate.py, model loading through MP4 mux, profiler off. One warm-up first, which builds the VAE parameter and AdaLN caches.",
- "macos": null,
- "mlx": null,
- "engine": null,
- "warmup_s": null,
+ "macos": "27.3",
+ "mlx": "0.32.0",
+ "engine": "b5cc3ae896e76eab874c724996a258a35e646f19",
+ "warmup_s": 139.11,
+ "warmup_peak_footprint_bytes": 9521088864,
  "runs_s": [
-  null,
-  null,
-  null
+  133.09,
+  131.25,
+  130.73
  ],
- "median_s": null,
+ "median_s": 131.25,
  "peak_footprint_bytes": [
-  null,
-  null,
-  null
+  9277491888,
+  9339210200,
+  9346304448
  ],
- "mp4_sha256": null,
- "wav_sha256": null,
+ "mp4_sha256": "a397e7d9f792e7ff3fcc57a7d974c3d3fe3e4c47e6a8d68eb4b308aaaf84a8b7",
+ "wav_sha256": "d55e9591f2b849b70ac439c3aa7346e55743cfeb0e0e2d32f650bfc883bc09a5",
+ "output": "The warm-up, the three runs and the run in switches_off gave the same mp4 and WAV, byte for byte.",
+ "switches_off": {
+  "about": "One run with every exact and chip switch off (cli_presets.arm_f_off).",
+  "run_s": 137.3,
+  "peak_footprint_bytes": 9280768784
+ },
+ "flags_since": "The preset now also passes --audio-extra-context none, which that engine's did not. Nothing reads it without --audio-extra-steps, so the output is the same.",
  "gate": {
   "against": "stock-4step-turbo-v4",
   "canvas": "864x480",

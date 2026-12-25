@@ -99,11 +99,14 @@ python scripts/generate.py "A woman behind the counter of a small shop looks int
 
 It makes the same size and length (864x480, 5 s, text to video) and takes longer. Both steps run on the full canvas, the 2-step LoRA
 works at 0.7 of its strength, and the 4-step LoRA makes the sound first; everything else is as in `fast-24gb`. It needs that LoRA as
-one more download, about 1.6 GB ([Install](install.md)).
+one more download, about 0.8 GB ([Install](install.md)).
 
-This recipe took 136 s on the 24 GB M6 (6 s of it built a cache that later clips read), with a peak of 9.6 GB, and 30 s on the
-256 GB M5 Ultra, there with `--memory-limit-gb 64 --dit-cache-mb 32768` added. What was compared, and where the dots come from:
+On the 24 GB M6 a clip takes 131 s (median of three; the first one took 139 s, because it also builds caches that later clips
+read), and memory use peaks at 9.5 GB. What was compared, and where the dots come from:
 [Quality](quality.md#dots-and-strokes-on-faces).
+
+Both presets make clips from text only. For a clip that starts from a picture use the 4-step LoRA, because the 2-step one draws
+another person: [Clips that start from a picture](quality.md#clips-that-start-from-a-picture).
 
 ---
 

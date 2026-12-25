@@ -14,8 +14,8 @@ attention，這樣每個工程開關都能用 md5 對照不開它的輸出。這
 **M1-M4 能跑嗎？** MLX 在所有 Apple Silicon Mac 上都能跑，所以快速路徑在 24GB 以上的 M1-M4 Mac 上應該可以，但我們還沒在那些
 機器上測過（上游的滿精度與 INT8 路線是在 24GB 的 M4 Pro 上量測的）。如果你試了，請[回報你的時間](https://github.com/akari-sora/minimax-h3-mac/issues/new?template=timing-report.yml)。
 
-**為什麼 `--print-argv` 在一台 Mac 上有 `--sdpa-serial-heads 0`，另一台卻沒有？** `--preset fast-24gb` 只在量測過、確實
-變快的晶片上加專屬參數。M5 Ultra 上所有注意力頭一次算完比較快（22.18 -> 20.26 s，[數據](data/m5-ultra-exact-switches.json)）；
+**為什麼 `--print-argv` 在一台 Mac 上有 `--sdpa-serial-heads 0`，另一台卻沒有？** 兩個預設組合都只在量測過、確實
+變快的晶片上加專屬參數；下面的時間是用 `fast-24gb` 量的。M5 Ultra 上所有注意力頭一次算完比較快（22.18 -> 20.26 s，[數據](data/m5-ultra-exact-switches.json)）；
 24GB 的 Apple M6 上反而變慢（92.73 -> 98.18 s，[數據](data/m6-exact-switches.json)），所以維持每個 head 各算一次。
 M5 Ultra 還會加上影片解碼器的 `--video-vae-gpu-post --video-vae-batch-tiles 4 --video-vae-one-pass-kernels`，
 分別省約 0.04 s（接近逐次波動）、0.33 s 和 0.07 s（[數據](data/m5-ultra-video-decoder.json)）。

@@ -92,10 +92,13 @@ python scripts/generate.py "A woman behind the counter of a small shop looks int
 ```
 
 做出来的画面尺寸和长度一样（864x480、5 秒、文生视频），花的时间更长。区别是：两步都在全尺寸上算，两步 LoRA 只用 0.7 的强度，
-声音先由四步 LoRA 做好；其他都和 `fast-24gb` 相同。这个四步 LoRA 要另外下载，约 1.6 GB（[安装](install.zh-CN.md)）。
+声音先由四步 LoRA 做好；其他都和 `fast-24gb` 相同。这个四步 LoRA 要另外下载，约 0.8 GB（[安装](install.zh-CN.md)）。
 
-这个做法在 24 GB M6 上花 136 秒（其中 6 秒在建缓存，之后的视频直接读），峰值 9.6 GB；在 256 GB M5 Ultra 上花 30 秒，那次另外加了
-`--memory-limit-gb 64 --dit-cache-mb 32768`。比较过哪些视频、黑点从哪里来：[质量](quality.zh-CN.md#脸上的黑点和笔画)。
+在 24 GB M6 上，一段视频花 131 秒（三次的中位数；第一段还要建缓存给之后的视频用，花 139 秒），内存用量的峰值是 9.5 GB。
+比较过哪些视频、黑点从哪里来：[质量](quality.zh-CN.md#脸上的黑点和笔画)。
+
+两个预设都只做文生视频。从一张图开始的视频请用四步 LoRA，因为两步 LoRA 会画成另一个人：
+[从一张图开始的视频](quality.zh-CN.md#从一张图开始的视频)。
 
 ---
 

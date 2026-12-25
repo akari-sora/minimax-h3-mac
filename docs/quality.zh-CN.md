@@ -73,8 +73,9 @@ M6 的 5 秒是更新后的第一段：其中 6 s 在建缓存，之后的视频
 
 ## 脸上的黑点和笔画
 
-脸要干净，就这样设：两步都在全尺寸，两步 LoRA 用 0.7 的强度。`--preset clean-24gb` 就是这个设法，再加上先做声音，用在 864x480、5 秒的
-文生视频（[第一个视频](first-video.zh-CN.md#有人脸的视频)）。要别的尺寸或长度，用 `--print-argv` 打印它的命令再改，或把下面这几个参数加进你自己的命令：
+脸要干净，就这样设：两步都在全尺寸，两步 LoRA 用 0.7 的强度。`--preset clean-24gb` 就是这组设置，再加上先做声音，用在 864x480、5 秒的
+文生视频（[第一个视频](first-video.zh-CN.md#有人脸的视频)）。要别的尺寸或长度，用 `--print-argv` 打印它的命令再改，或把下面这几个参数加进你自己的命令。
+换尺寸时，`--resolution` 和 `--draft-resolution` 要一起改成新的尺寸：草稿比较小的话，黑点可能又会出现。
 
 ```
 --resolution 864x480 --draft-resolution 864x480 --draft-upsample dct --draft-carry-noise \

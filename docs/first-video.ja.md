@@ -99,10 +99,13 @@ python scripts/generate.py "A woman behind the counter of a small shop looks int
 
 サイズと長さは同じ（864x480、5 秒、テキストから動画）で、時間は長くかかります。違いは、2 つのステップを両方ともフルサイズで計算すること、
 2 ステップ LoRA の強さを 0.7 にすること、4 ステップ LoRA で先に音を作ることです。ほかは `fast-24gb` と同じです。この 4 ステップ LoRA は
-追加のダウンロードで、約 1.6 GB です（[インストール](install.ja.md)）。
+追加のダウンロードで、約 0.8 GB です（[インストール](install.ja.md)）。
 
-このやり方は、24 GB の M6 で 136 秒（うち 6 秒は、次回以降に使うキャッシュの作成。ピーク 9.6 GB）、256 GB の M5 Ultra で 30 秒でした。M5 Ultra では
-`--memory-limit-gb 64 --dit-cache-mb 32768` も付けています。比べた動画と、黒い点の原因：[Quality](quality.md#dots-and-strokes-on-faces)（英語）。
+24 GB の M6 では 1 本 131 秒です（3 回の中央値。最初の 1 本は、次回以降に使うキャッシュも作るので 139 秒）。メモリ使用量のピークは
+9.5 GB です。比べた動画と、黒い点の原因：[Quality](quality.md#dots-and-strokes-on-faces)（英語）。
+
+どちらのプリセットも、作るのはテキストからの動画だけです。画像から始める動画には 4 ステップ LoRA を使ってください。2 ステップ LoRA では
+別人になってしまいます：[Clips that start from a picture](quality.md#clips-that-start-from-a-picture)（英語）。
 
 ---
 

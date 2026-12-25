@@ -29,7 +29,7 @@
 
 ## 开始之前
 
-- **磁盘：** 快速路径要下载约 117 GB，另外还要在本地构建两个权重（[选择 Mac](docs/start.zh-CN.md)）。
+- **磁盘：** 快速路径要下载约 117 GB，预设 `clean-24gb` 再多 0.8 GB，另外还要在本地构建两个权重（[选择 Mac](docs/start.zh-CN.md)）。
 - **内存：** 在 24GB 上测量；快速路径的峰值约 10 GB（不用它的 6 GB 缓冲缓存时 6.1 GB）。
 - **模型许可：** 权重受 [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE)
   约束：它只在“Applicable Territory”（适用地区）内有效，适用地区不包括欧盟、英国、韩国和美国；公开分享的 AI

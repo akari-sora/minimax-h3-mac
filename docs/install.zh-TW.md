@@ -51,11 +51,12 @@ python scripts/convert_int8_w8a8.py --transformer models/MiniMax-H3-MLX-Argus-Ca
   --out models/H3-W8A8-hadamard
 ```
 
-**只有要用 `--preset clean-24gb` 才需要**（有人臉的影片，見[第一支影片](first-video.zh-TW.md#有人臉的影片)）：替它做聲音的四步 LoRA，另外下載，約 1.6 GB：
+**只有要用 `--preset clean-24gb` 才需要**（有人臉的影片，見[第一支影片](first-video.zh-TW.md#有人臉的影片)）：替它做聲音的四步 LoRA，另外下載，約 0.8 GB。
+`--exclude` 略過同一份權重的另一個副本，引擎不會載入它：
 
 ```bash
 hf download water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX \
-  --revision 9771f9c606a50671bb94ee57191461602f02d1fc \
+  --revision 9771f9c606a50671bb94ee57191461602f02d1fc --exclude "turbo_lora.safetensors" \
   --local-dir models/MiniMax-H3-Turbo-v4-step600-EMA-MLX
 ```
 

@@ -106,11 +106,13 @@ _FAST_24GB_FLAGS: tuple[tuple[str, str | None], ...] = (
     ("--require-muxed-mp4", None),
 )
 
-# What clean-24gb changes in the flags above, and what it adds (docs/quality.md has the measurements).
+# What clean-24gb changes in the flags above, and what it adds (docs/quality.md has the measurements). The generator refuses
+# --audio-extra-steps next to --sound-lora. --audio-extra-context stays, though nothing reads it without an extra step: with
+# your own --audio-extra-steps 1 that step then sees no video, where the default would show it the full canvas.
 _CLEAN_24GB_CHANGES = {"--turbo-lora-scale": "0.7", "--draft-resolution": "864x480", "--draft-upsample": "dct"}
 _CLEAN_24GB_FLAGS: tuple[tuple[str, str | None], ...] = tuple(
     (flag, _CLEAN_24GB_CHANGES.get(flag, value)) for flag, value in _FAST_24GB_FLAGS
-    if flag not in ("--audio-extra-steps", "--audio-extra-context")  # the generator refuses them next to --sound-lora
+    if flag != "--audio-extra-steps"
 ) + (
     ("--draft-carry-noise", None),
     ("--sound-lora", "{models}/MiniMax-H3-Turbo-v4-step600-EMA-MLX"),
@@ -299,7 +301,7 @@ ASSET_BYTES = {
     "--checkpoint": 77_770_657_762,
     "--transformer": 37_797_146_892,
     "--turbo-lora": 1_383_684_660,
-    "--sound-lora": 1_559_969_096,  # half of it a single-file copy of the shards
+    "--sound-lora": 780_119_011,  # without turbo_lora.safetensors, a copy of all shards in one file that nothing loads
     "--text-encoder": 14_152_326_853,
     "--w8a8-weights": 19_279_854_495,
 }
@@ -521,13 +523,17 @@ def check_assets(args, env: Mapping[str, str] | None = None) -> list[MissingAsse
         from minimax_h3_mlx.native_turbo_lora import missing_files
 
         root = Path(args.sound_lora)
-        problems = missing_files(root) if root.is_dir() else []  # one adapter file is fine too
+        a_file = root.suffix == ".safetensors"  # one adapter file is fine too, but the download is a folder
+        problems = missing_files(root) if root.is_dir() else []
         if not root.exists():
-            problems = ["folder not found"]
+            problems = ["file not found" if a_file else "folder not found"]
         if problems:
             repo, rev = SOUND_LORA_REPO
-            found.append(MissingAsset("--sound-lora", str(root), _summarise(problems), (
-                f"hf download {repo} --revision {rev} --local-dir {_q(root)}",)))
+            fix = (f'hf download {repo} --revision {rev} --exclude "turbo_lora.safetensors" '
+                   f"--local-dir {'DIR' if a_file else _q(root)}",)
+            if a_file:
+                fix += ("then pass DIR as --sound-lora",)
+            found.append(MissingAsset("--sound-lora", str(root), _summarise(problems), fix))
 
     from minimax_h3_mlx.media_tools import resolve_media_tool
 

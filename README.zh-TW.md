@@ -29,7 +29,7 @@
 
 ## 開始之前
 
-- **磁碟：** 快速路徑要下載約 117 GB，另外還要在本機建構兩個權重檔（[選擇 Mac](docs/start.zh-TW.md)）。
+- **磁碟：** 快速路徑要下載約 117 GB，預設組合 `clean-24gb` 再多 0.8 GB，另外還要在本機建構兩個權重檔（[選擇 Mac](docs/start.zh-TW.md)）。
 - **記憶體：** 在 24GB 上量測；快速路徑的峰值約 10 GB（不用它的 6 GB 緩衝快取時 6.1 GB）。
 - **模型授權：** 權重受 [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE)
   約束：它只在「Applicable Territory」（適用地區）內有效，適用地區不包括歐盟、英國、南韓與美國；公開分享的 AI

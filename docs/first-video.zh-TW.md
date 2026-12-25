@@ -92,10 +92,13 @@ python scripts/generate.py "A woman behind the counter of a small shop looks int
 ```
 
 做出來的畫面大小和長度一樣（864x480、5 秒、文字生成影片），花的時間比較久。差別是：兩步都在全尺寸上算，兩步 LoRA 只用 0.7 的強度，
-聲音先由四步 LoRA 做好；其他都和 `fast-24gb` 相同。這個四步 LoRA 要另外下載，約 1.6 GB（[安裝](install.zh-TW.md)）。
+聲音先由四步 LoRA 做好；其他都和 `fast-24gb` 相同。這個四步 LoRA 要另外下載，約 0.8 GB（[安裝](install.zh-TW.md)）。
 
-這個做法在 24 GB M6 上花 136 秒（其中 6 秒在建快取，之後的影片直接讀），峰值 9.6 GB；在 256 GB M5 Ultra 上花 30 秒，那次另外加了
-`--memory-limit-gb 64 --dit-cache-mb 32768`。比較過哪些片子、黑點從哪裡來：[品質](quality.zh-TW.md#臉上的黑點和筆畫)。
+在 24 GB M6 上，一支片子花 131 秒（三次的中位數；第一支還要建快取給之後的片子用，花 139 秒），記憶體用量的峰值是 9.5 GB。
+比較過哪些片子、黑點從哪裡來：[品質](quality.zh-TW.md#臉上的黑點和筆畫)。
+
+兩個預設組合都只從文字生成影片。從一張圖開始的片子請用四步 LoRA，因為兩步 LoRA 會畫成另一個人：
+[從一張圖開始的片子](quality.zh-TW.md#從一張圖開始的片子)。
 
 ---
 

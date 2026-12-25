@@ -85,7 +85,8 @@ clip we made with two steps, dark dots and strokes came back on the face and the
 
 The recipe for clean faces: both steps on the full canvas, and the 2-step LoRA at 0.7 of its strength. `--preset clean-24gb` is this
 recipe with the sound made first, for text to video at 864x480 and 5 s ([First video](first-video.md#clips-with-faces)). For another
-size or length, print its command with `--print-argv` and change that, or add these flags to your own:
+size or length, print its command with `--print-argv` and change that, or add the flags below to your own. A new size goes into both
+`--resolution` and `--draft-resolution`: with a smaller draft the dots can come back.
 
 ```
 --resolution 864x480 --draft-resolution 864x480 --draft-upsample dct --draft-carry-noise \

@@ -73,8 +73,9 @@ M6 的 5 秒是更新後的第一支：其中 6 s 在建快取，之後的片子
 
 ## 臉上的黑點和筆畫
 
-臉要乾淨，就這樣設：兩步都在全尺寸，兩步 LoRA 用 0.7 的強度。`--preset clean-24gb` 就是這個設法，再加上先做聲音，用在 864x480、5 秒的
-文字生成影片（[第一支影片](first-video.zh-TW.md#有人臉的影片)）。要別的尺寸或長度，用 `--print-argv` 印出它的指令再改，或把下面這幾個參數加進你自己的指令：
+臉要乾淨，就這樣設：兩步都在全尺寸，兩步 LoRA 用 0.7 的強度。`--preset clean-24gb` 就是這組設定，再加上先做聲音，用在 864x480、5 秒的
+文字生成影片（[第一支影片](first-video.zh-TW.md#有人臉的影片)）。要別的尺寸或長度，用 `--print-argv` 印出它的指令再改，或把下面這幾個參數加進你自己的指令。
+換尺寸時，`--resolution` 和 `--draft-resolution` 要一起改成新的尺寸：草稿比較小的話，黑點可能又會出現。
 
 ```
 --resolution 864x480 --draft-resolution 864x480 --draft-upsample dct --draft-carry-noise \
