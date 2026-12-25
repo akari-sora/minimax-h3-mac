@@ -156,5 +156,6 @@ def test_a_clip_that_goes_on_from_a_saved_end_is_sharpened_like_the_clip_before(
     assert given_by_main(tmp_path, "whole", *second)["whole"] == 0.15
     assert given_by_main(tmp_path, "whole", "--hold-tail", "b.safetensors")["whole"] == 0.15  # and the one after it
     assert given_by_main(tmp_path, "whole", *second, "--sharpen", "0.3")["whole"] == 0.3
+    assert given_by_main(tmp_path, "whole", "--hold-tail", "a.safetensors", "--sharpen", "0")["whole"] == 0
     assert given_by_main(tmp_path, "whole", *first)["whole"] == 0
     assert given_by_main(tmp_path, "whole", *second)["whole"] == 0

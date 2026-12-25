@@ -327,9 +327,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--sharpen",
         type=_parse_sharpen,
-        default=0.0,
+        default=None,
         metavar="SHARE",
-        help="add this share of the picture's finest detail once more while the mp4 is written, brightness only (default 0: off). "
+        help="add this share of the picture's finest detail once more while the mp4 is written, brightness only (0, the default: off). "
              "0.1 to 0.15 makes up for one forward less, 0.3 for what a continued clip (--context-video) loses against the clip before; "
              "the frames themselves are not changed. With --hold-tail the default is what the earlier clip was given",
     )
@@ -1690,7 +1690,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             from minimax_h3_mlx.clip_tail import load_tail
 
             drive_kwargs["hold_tail"] = load_tail(args.hold_tail)
-            args.sharpen = args.sharpen or drive_kwargs["hold_tail"].sharpen
+        if args.sharpen is None:
+            args.sharpen = drive_kwargs["hold_tail"].sharpen if args.hold_tail else 0.0
         if args.save_tail:
             drive_kwargs["save_tail"] = True
         if args.audio_only:

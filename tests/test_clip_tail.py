@@ -250,7 +250,7 @@ def test_the_mp4_has_sound_up_to_its_last_frame():
 def test_a_worker_takes_clips_that_save_or_hold_a_tail():
     from minimax_h3_mlx.worker import PER_CLIP
 
-    assert {"save_tail", "hold_tail"} <= PER_CLIP
+    assert {"save_tail", "hold_tail", "sharpen"} <= PER_CLIP
 
 
 def test_the_file_and_what_cannot_be_combined():
