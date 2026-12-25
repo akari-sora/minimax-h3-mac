@@ -57,6 +57,9 @@ change, checks the diff and its claims. Single-run figures, such as the per-swit
 - **ffmpeg is not found:** install it with `brew install ffmpeg`, or point the engine at one with
   `--ffmpeg /path/to/ffmpeg` or `MINIMAX_H3_FFMPEG`.
 - **The first run is slower:** the first run with a preset builds the AdaLN and VAE caches in `cache/`, about 5 s more.
+- **Slower than the times here:** close programs that keep the processor busy. The CPU and the GPU share the chip's power
+  and memory, so a low priority (`nice`) does not help. One clip from a picture on the 24 GB M6 took 168 s on a quiet Mac, and 188 and
+  207 s while another program kept eight of the twelve cores busy (one run, then two).
 - **Memory is tight:** the fast path peaks at about 10 GB on the 24 GB M6; without `--dit-cache-mb 6144` it is
   6.1 GB and about 4 s slower in one run ([First video](first-video.md)).
 - **The fast clip differs from the stock clip:** expected. The two-step sampler makes a different clip from the same
