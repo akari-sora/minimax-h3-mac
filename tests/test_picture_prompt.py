@@ -10,6 +10,7 @@ import mlx.core as mx
 import numpy as np
 import pytest
 from mlx.utils import tree_flatten
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -76,6 +77,22 @@ def test_cached_text_gives_the_same_clip(both):
     pipe, run, _ = both
     assert same(run(pipe(), prompt=SAID, picture_prompt=UNSAID, cache_text_conditioning=True),
                 run(pipe(), prompt=SAID, picture_prompt=UNSAID, cache_text_conditioning=False))
+
+
+def test_the_encoder_gets_the_clips_picture_with_both_prompts(both, monkeypatch):
+    import minimax_h3_mlx.text_encoder as text
+
+    class Seen(Exception):
+        pass
+
+    def encode(self, prompt, images=None, references=None, also=None):
+        raise Seen(prompt, also, [image.size for image in images])
+
+    monkeypatch.setattr(text.MiniMaxH3TextEncoder, "encode", encode)
+    pipe, run, _ = both
+    with pytest.raises(Seen) as seen:
+        run(pipe(), prompt=SAID, picture_prompt=UNSAID, images=[Image.new("RGB", (96, 64))], keyframe_anchors=("first",))
+    assert seen.value.args == (SAID, UNSAID, [(96, 64)])
 
 
 def test_a_kept_worker_mixes_clips_with_and_without_it(both):

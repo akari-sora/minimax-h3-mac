@@ -107,6 +107,8 @@ class Pipe:
     _audio_config = SimpleNamespace(sampling_rate=32000)
     def __call__(self, prompt, video_sink=None, **kwargs):
         given["sigmas_video"], given["steps"] = kwargs.get("sigmas_video"), kwargs["num_inference_steps"]
+        if kwargs.get("picture_prompt"):
+            given["picture_prompt"] = kwargs["picture_prompt"]
         tail = clip_tail.ClipTail(np.zeros((1, 4, 7, 2, 2), np.float32), np.zeros((2, 4, 37), np.float32), 22 / 24)
         return SimpleNamespace(video=np.zeros((5, 8, 8, 3), np.uint8), audio=np.zeros((2, 6667), np.float32), fps=24,
                                tail=tail if kwargs.get("save_tail") else None, sample_rate=32000, seconds_per_step=0.0, total_seconds=0.0, block_cache_stats=None)
@@ -141,6 +143,14 @@ def test_main_hands_both_options_over(tmp_path, way, flags, written):
     (tmp_path / "voice.wav").touch()
     given = given_by_main(tmp_path, way, "--sigmas-video", "1,0.973,0.75", "--sharpen", "0.15", *flags)
     assert given == {"sigmas_video": LEVELS, "steps": 4, **written}
+
+
+def test_main_hands_the_pictures_prompt_over(tmp_path):
+    (tmp_path / "sound").mkdir()
+    for name in ("conversion_manifest.json", "adapter.safetensors.index.json"):
+        (tmp_path / "sound" / name).write_text('{"weight_map": {}}')
+    given = given_by_main(tmp_path, "whole", "--low-memory", "--turbo-lora", "sound", "--sound-lora", "sound", "--picture-prompt", "A fox, quietly.")
+    assert given["picture_prompt"] == "A fox, quietly."
 
 
 def given_by_main(folder, way, *flags):

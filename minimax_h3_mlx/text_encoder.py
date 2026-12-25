@@ -783,7 +783,7 @@ class MiniMaxH3TextEncoder:
 
         ``images`` are FL2VA keyframes; ``references`` a Ref2VA request (see
         :meth:`build_reference_request`). Not both. ``also`` is another prompt for the same keyframes: its two
-        arrays follow the first two, and a streamed encoder reads its layers once for both.
+        arrays follow the first two, and with ``fast_stream`` the layers are read once for both.
         """
         from mlx_vlm.models.qwen3_vl.language import LanguageModel
 
