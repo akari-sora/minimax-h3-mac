@@ -159,6 +159,16 @@ def _parse_sigmas(value: str) -> list[float]:
     return levels
 
 
+def _parse_sharpen(value: str) -> float:
+    try:
+        share = float(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"--sharpen takes a number, got {value!r}") from exc
+    if not 0.0 <= share <= 1.0:
+        raise argparse.ArgumentTypeError(f"--sharpen is between 0 (off) and 1, got {value}")
+    return share
+
+
 def _validate_canvas_dimension(name: str, value: int) -> None:
     if value <= 0:
         raise argparse.ArgumentTypeError(f"{name} must be positive, got {value}")
@@ -313,6 +323,14 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="with --image as the first frame: give the whole clip the brightness and colours of that picture; the 2-step LoRA "
              "draws it a little warmer and harder (off by default)",
+    )
+    parser.add_argument(
+        "--sharpen",
+        type=_parse_sharpen,
+        default=0.0,
+        metavar="SHARE",
+        help="add this share of the picture's finest detail once more while the mp4 is written, brightness only (default 0: off). "
+             "0.1 to 0.15 makes up for one forward less; the frames themselves are not changed",
     )
     parser.add_argument(
         "--ref-image",
@@ -1688,7 +1706,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
             ffmpeg_path = resolve_ffmpeg(args.ffmpeg)
             if ffmpeg_path is not None:  # otherwise the one-shot mux reports the missing ffmpeg as before
-                video_sink = StreamMux(args.output, ffmpeg_path, fps=FPS)
+                video_sink = StreamMux(args.output, ffmpeg_path, fps=FPS, sharpen=args.sharpen)
         result = pipe(
             args.prompt,
             duration_seconds=args.duration,
@@ -1746,7 +1764,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             # the WAV save_mp4 leaves beside the MP4 is the user's own recording: --ai-label does not mark it
             sound, rate = recording_for_clip(args.drive_audio, result.video.shape[0] / result.fps, args.ffmpeg)
             with profiled_block("media.save_mp4_mux", "media_mux", synchronize=False, metadata={"output": str(output)}):
-                save_mp4(output, result.video, result.fps, sound, rate, ffmpeg=args.ffmpeg)
+                save_mp4(output, result.video, result.fps, sound, rate, ffmpeg=args.ffmpeg, sharpen=args.sharpen)
             print(f"\nwrote {output} ({result.video.shape[0]} frames, the recording as its sound: "
                   f"{sound.shape[-1] / rate:.2f}s at {rate} Hz)")
         else:
@@ -1757,9 +1775,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                             video_sink.finish()  # --stream-mux: ffmpeg already has every frame
                         except RuntimeError as exc:
                             print(f"  streamed mux failed ({exc}); muxing the whole clip in one pass", file=sys.stderr)
-                            save_mp4(output, result.video, result.fps, result.audio, result.sample_rate, ffmpeg=args.ffmpeg)
+                            save_mp4(output, result.video, result.fps, result.audio, result.sample_rate, ffmpeg=args.ffmpeg,
+                                     sharpen=args.sharpen)
                     else:
-                        save_mp4(output, result.video, result.fps, result.audio, result.sample_rate, ffmpeg=args.ffmpeg)
+                        save_mp4(output, result.video, result.fps, result.audio, result.sample_rate, ffmpeg=args.ffmpeg,
+                                     sharpen=args.sharpen)
                 print(f"\nwrote {output} ({result.video.shape[0]} frames, "
                       f"{result.audio.shape[-1] / result.sample_rate:.2f}s audio)")
                 written.append(output.with_suffix(".wav"))  # both ways to mux leave the sound beside the MP4

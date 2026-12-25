@@ -77,6 +77,7 @@ def save_mp4(
     sample_rate: int = 32000,
     crf: int = 18,
     ffmpeg: str | Path | None = None,
+    sharpen: float | None = None,
 ) -> Path:
     """Encode ``(frames, height, width, 3)`` uint8 video, muxing audio when given.
 
@@ -94,7 +95,8 @@ def save_mp4(
         audio_path = path.with_suffix(".wav")
         save_wav(audio_path, fit_sound(audio, frames, fps, sample_rate), sample_rate)
 
-    cmd = mp4_command(ffmpeg_path, path, width=width, height=height, fps=fps, audio_path=audio_path, crf=crf)
+    cmd = mp4_command(ffmpeg_path, path, width=width, height=height, fps=fps, audio_path=audio_path, crf=crf,
+                      sharpen=sharpen)
     process = subprocess.run(cmd, input=video.tobytes(), capture_output=True)
     if process.returncode != 0:
         raise RuntimeError(f"ffmpeg failed: {process.stderr.decode()[:500]}")
@@ -110,11 +112,13 @@ def mp4_command(
     fps: int,
     audio_path: str | Path | None,
     crf: int = 18,
+    sharpen: float | None = None,
 ) -> list[str]:
     """The ffmpeg argv :func:`save_mp4` runs: raw RGB frames on stdin, the WAV as the second input.
 
     Shared with the streamed mux (``--stream-mux``) so both routes run the same command. The WAV is as long as the
-    picture (:func:`fit_sound`), so nothing is said about the length.
+    picture (:func:`fit_sound`), so nothing is said about the length. ``sharpen``: this share of the finest detail of the
+    brightness is added once more (a 3x3 mask), the colours stay as they are.
     """
     cmd = [
         str(ffmpeg_path), "-y", "-loglevel", "error",
@@ -123,6 +127,8 @@ def mp4_command(
     ]
     if audio_path is not None:
         cmd += ["-i", str(audio_path), "-c:a", "aac", "-b:a", "192k"]
+    if sharpen:
+        cmd += ["-vf", f"format=yuv420p,unsharp=3:3:{sharpen:g}:3:3:0"]
     cmd += ["-c:v", "libx264", "-crf", str(crf), "-pix_fmt", "yuv420p", str(path)]
     return cmd
 

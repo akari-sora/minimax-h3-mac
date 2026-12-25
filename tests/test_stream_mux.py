@@ -103,11 +103,12 @@ def test_stream_mux_mp4_bytes_match_save_mp4(tmp_path, samples_extra):
 
     one_shot = tmp_path / "one" / "clip.mp4"
     one_shot.parent.mkdir()
-    save_mp4(one_shot, _one_shot_uint8(frames_cf), 24, audio, rate, ffmpeg=FFMPEG)
+    sharpen = 0.15 if samples_extra else 0.0
+    save_mp4(one_shot, _one_shot_uint8(frames_cf), 24, audio, rate, ffmpeg=FFMPEG, sharpen=sharpen)
 
     streamed = tmp_path / "two" / "clip.mp4"
     streamed.parent.mkdir()
-    mux = StreamMux(streamed, FFMPEG, fps=24)
+    mux = StreamMux(streamed, FFMPEG, fps=24, sharpen=sharpen)
     mux.begin(audio, rate, frames, 14, 18, PIXEL_MEAN, PIXEL_STD)
     for a, b in ((0, 9), (9, 10), (10, 22), (22, 29)):
         mux.push(np.ascontiguousarray(channels_last[:, a:b]))

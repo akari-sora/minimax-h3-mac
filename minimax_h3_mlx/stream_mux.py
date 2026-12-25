@@ -75,11 +75,12 @@ class StreamMux:
     the pipeline returns exactly the video the one-shot route would.
     """
 
-    def __init__(self, output: str | Path, ffmpeg: str, fps: int, crf: int = 18):
+    def __init__(self, output: str | Path, ffmpeg: str, fps: int, crf: int = 18, sharpen: float | None = None):
         self.output = Path(output)
         self.ffmpeg = str(ffmpeg)
         self.fps = int(fps)
         self.crf = int(crf)
+        self.sharpen = sharpen
         self.started = False
         self.video: np.ndarray | None = None
         self.frames_written = 0
@@ -110,7 +111,7 @@ class StreamMux:
         self._shape = (int(height), int(width))
         self._pixel = (np.asarray(pixel_mean, np.float32), np.asarray(pixel_std, np.float32))
         cmd = mp4_command(self.ffmpeg, self._partial_mp4, width=int(width), height=int(height), fps=self.fps,
-                          audio_path=audio_path, crf=self.crf)
+                          audio_path=audio_path, crf=self.crf, sharpen=self.sharpen)
         self._process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                                          stderr=subprocess.PIPE)
         self._process_box[0] = self._process
