@@ -1074,6 +1074,8 @@ def resolve_args(
         unmet |= {dest_of[flag] for flag in cli_presets.DECODER_SWITCHES}
     if args.sound_lora:  # it takes the place of the extra step
         unmet |= {"audio_extra_steps", "audio_extra_context"}
+    if args.sigmas_video is not None:  # it gives the number of steps and the picture's schedule
+        unmet |= {"steps", "sigma_shift_video"}
     for flag, value in cli_presets.preset_flags(name, models_dir, chip, cell):
         dest = dest_of[flag]
         if dest in explicit or dest in unmet or (dest == "resolution" and canvas_given):

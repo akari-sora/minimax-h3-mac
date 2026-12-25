@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -14,7 +17,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 from test_draft_refine import AUDIO_T, DRAFT, DRAFT_ROWS, FULL_ROWS, TURBO, build, forwards
 
-from minimax_h3_mlx import generate_cli
+from minimax_h3_mlx import cli_presets, generate_cli
 from minimax_h3_mlx.scheduler import MiniMaxH3Scheduler, explicit_sigmas
 
 MLX_DEFAULT_DEVICE = "cpu"
@@ -82,4 +85,61 @@ def test_the_command_line(capsys):
     for text in ("", "1;0.5", "0.9,0.5", "1,0.5,0", "1,nan", "1,0.5,0.6"):
         with pytest.raises(SystemExit):
             parse("--sigmas-video", text)
-        assert "--sigmas-video" in capsys.readouterr().err
+        assert "argument --sigmas-video:" in capsys.readouterr().err
+
+
+def test_it_takes_the_place_of_a_presets_steps_and_shift(monkeypatch):
+    monkeypatch.setattr(cli_presets, "host_chip", lambda: None)
+    argv = generate_cli.resolve_args(["a fox", "--preset", "fast-24gb", "--sigmas-video", "1,0.973,0.75"])[1].argv
+    assert "--sigma-shift-video" not in argv and "--steps" not in argv and "--sigma-shift-audio" in argv
+
+
+# main() with a stand-in for the pipeline and for what writes the files: one line of JSON for what each of them was given
+_MAIN = """
+import json, sys
+from types import SimpleNamespace
+import numpy as np
+from minimax_h3_mlx import generate_cli, media, media_input, pipeline, stream_mux
+
+way, given = sys.argv[1], {}
+
+class Pipe:
+    _audio_config = SimpleNamespace(sampling_rate=32000)
+    def __call__(self, prompt, video_sink=None, **kwargs):
+        given["sigmas_video"], given["steps"] = kwargs.get("sigmas_video"), kwargs["num_inference_steps"]
+        return SimpleNamespace(video=np.zeros((5, 8, 8, 3), np.uint8), audio=np.zeros((2, 6667), np.float32), fps=24,
+                               sample_rate=32000, seconds_per_step=0.0, total_seconds=0.0, block_cache_stats=None)
+
+class Sink:
+    started = True
+    def __init__(self, output, ffmpeg, fps, sharpen=None):
+        given["stream"] = sharpen
+    def finish(self):
+        if way == "broken":
+            raise RuntimeError("stand-in failure")
+
+pipeline.MiniMaxH3Pipeline.from_pretrained = lambda *args, **kwargs: Pipe()
+stream_mux.StreamMux = Sink
+media.resolve_ffmpeg = lambda path=None: "ffmpeg"
+media.save_mp4 = lambda *args, sharpen=None, **kwargs: given.update(whole=sharpen)
+media_input.decode_audio = lambda *args: np.zeros((2, 6667), np.float32)
+media_input.recording_for_clip = lambda *args: (np.zeros((2, 6667), np.float32), 32000)
+code = generate_cli.main(["A fox.", "-c", "none", "-o", "clip.mp4", *sys.argv[2:]])
+print("GIVEN " + json.dumps(given))
+raise SystemExit(code)
+"""
+
+
+@pytest.mark.parametrize("way, flags, written", [
+    ("whole", [], {"whole": 0.15}),
+    ("stream", ["--stream-mux"], {"stream": 0.15}),
+    ("broken", ["--stream-mux"], {"stream": 0.15, "whole": 0.15}),
+    ("recording", ["--drive-audio", "voice.wav"], {"whole": 0.15}),
+])
+def test_main_hands_both_options_over(tmp_path, way, flags, written):
+    (tmp_path / "voice.wav").touch()
+    done = subprocess.run([sys.executable, "-c", _MAIN, way, "--sigmas-video", "1,0.973,0.75", "--sharpen", "0.15", *flags],
+                          cwd=tmp_path, capture_output=True, text=True, timeout=120, env={**os.environ, "PYTHONPATH": str(ROOT)})
+    assert done.returncode == 0, done.stderr
+    given = json.loads(next(line for line in done.stdout.splitlines() if line.startswith("GIVEN "))[6:])
+    assert given == {"sigmas_video": LEVELS, "steps": 4, **written}
