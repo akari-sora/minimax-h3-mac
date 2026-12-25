@@ -330,7 +330,8 @@ def build_parser() -> argparse.ArgumentParser:
         default=0.0,
         metavar="SHARE",
         help="add this share of the picture's finest detail once more while the mp4 is written, brightness only (default 0: off). "
-             "0.1 to 0.15 makes up for one forward less; the frames themselves are not changed",
+             "0.1 to 0.15 makes up for one forward less, 0.3 for what a continued clip (--context-video) loses against the clip before; "
+             "the frames themselves are not changed. With --hold-tail the default is what the earlier clip was given",
     )
     parser.add_argument(
         "--ref-image",
@@ -1689,6 +1690,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             from minimax_h3_mlx.clip_tail import load_tail
 
             drive_kwargs["hold_tail"] = load_tail(args.hold_tail)
+            args.sharpen = args.sharpen or drive_kwargs["hold_tail"].sharpen
         if args.save_tail:
             drive_kwargs["save_tail"] = True
         if args.audio_only:
@@ -1809,6 +1811,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if getattr(result, "tail", None) is not None:  # last: the clip is on disk whatever happens here
             from minimax_h3_mlx.clip_tail import save_tail
 
+            result.tail.sharpen = args.sharpen
             try:
                 save_tail(args.save_tail, result.tail)
             except (OSError, RuntimeError, ValueError) as exc:

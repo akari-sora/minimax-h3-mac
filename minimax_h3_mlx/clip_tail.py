@@ -44,6 +44,7 @@ class ClipTail:
     cut_seconds: float  # from the start of ``audio`` to the end of the earlier clip
     gain: float = 1.0  # the gain at the end of the earlier clip's sound; the next clip starts with it
     tone: np.ndarray | None = None  # (3, 4), the change of colour the earlier clip's frames got (picture_tone)
+    sharpen: float = 0.0  # --sharpen of the earlier clip; the next one gets the same, so that the join does not show
 
     @property
     def frames(self) -> int:
@@ -80,7 +81,7 @@ def save_tail(path: str | Path, tail: ClipTail) -> None:
         {"video": mx.array(tail.video), "audio": mx.array(tail.audio),
          **({} if tail.tone is None else {"tone": mx.array(tail.tone)})},
         {"format": FORMAT, "frames": str(TAIL_FRAMES), "cut_seconds": repr(float(tail.cut_seconds)),
-         "gain": repr(float(tail.gain))},
+         "gain": repr(float(tail.gain)), "sharpen": repr(float(tail.sharpen))},
     )
 
 
@@ -90,7 +91,8 @@ def load_tail(path: str | Path) -> ClipTail:
         raise ValueError(f"{path} is not a clip tail of this engine")
     tail = ClipTail(np.array(arrays["video"], dtype=np.float32), np.array(arrays["audio"], dtype=np.float32),
                     float(meta["cut_seconds"]), float(meta["gain"]),
-                    np.array(arrays["tone"], dtype=np.float32) if "tone" in arrays else None)
+                    np.array(arrays["tone"], dtype=np.float32) if "tone" in arrays else None,
+                    float(meta.get("sharpen", 0.0)))  # files written before it was there: none
     if tail.video.ndim != 5 or tail.video.shape[:1] + tail.video.shape[2:3] != (1, video_latent_num_frames(TAIL_FRAMES)):
         raise ValueError(f"{path}: unexpected picture shape {tail.video.shape}")
     if tail.audio.ndim != 3 or tail.audio.shape[0] != AUDIO_CHANNELS or not tail.audio.shape[2]:
@@ -98,7 +100,7 @@ def load_tail(path: str | Path) -> ClipTail:
     if tail.tone is not None and (tail.tone.shape != (3, 4) or not np.abs(tail.tone).max() < 1):
         raise ValueError(f"{path}: damaged values")
     if not (np.isfinite(tail.video).all() and np.isfinite(tail.audio).all() and 0 < tail.gain < 1e4
-            and abs(tail.sound_shift) < 1 / AUDIO_LATENTS_PER_SECOND):
+            and 0 <= tail.sharpen <= 1 and abs(tail.sound_shift) < 1 / AUDIO_LATENTS_PER_SECOND):
         raise ValueError(f"{path}: damaged values")
     return tail
 

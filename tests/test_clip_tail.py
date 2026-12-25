@@ -261,7 +261,16 @@ def test_the_file_and_what_cannot_be_combined():
         save_tail(path, tail)
         again = load_tail(path)
         assert np.array_equal(again.video, tail.video) and np.array_equal(again.audio, tail.audio)
-        assert (again.cut_seconds, again.gain) == (tail.cut_seconds, tail.gain)
+        assert (again.cut_seconds, again.gain, again.sharpen) == (tail.cut_seconds, tail.gain, 0)
+        tail.sharpen = 0.15
+        save_tail(path, tail)
+        assert load_tail(path).sharpen == 0.15
+        arrays, meta = mx.load(str(path), format="safetensors", return_metadata=True)
+        mx.save_safetensors(str(path), dict(arrays), {k: v for k, v in meta.items() if k != "sharpen"})
+        assert load_tail(path).sharpen == 0  # a file from before the option
+        for value in ("1.5", "nan"):
+            mx.save_safetensors(str(path), dict(arrays), {**meta, "sharpen": value})
+            raises("damaged", load_tail, path)
         tail.audio[0, 0, 0] = np.nan
         save_tail(path, tail)
         raises("damaged", load_tail, path)

@@ -99,7 +99,7 @@ _MAIN = """
 import json, sys
 from types import SimpleNamespace
 import numpy as np
-from minimax_h3_mlx import generate_cli, media, media_input, pipeline, stream_mux
+from minimax_h3_mlx import clip_tail, generate_cli, media, media_input, pipeline, stream_mux
 
 way, given = sys.argv[1], {}
 
@@ -107,8 +107,9 @@ class Pipe:
     _audio_config = SimpleNamespace(sampling_rate=32000)
     def __call__(self, prompt, video_sink=None, **kwargs):
         given["sigmas_video"], given["steps"] = kwargs.get("sigmas_video"), kwargs["num_inference_steps"]
+        tail = clip_tail.ClipTail(np.zeros((1, 4, 7, 2, 2), np.float32), np.zeros((2, 4, 37), np.float32), 22 / 24)
         return SimpleNamespace(video=np.zeros((5, 8, 8, 3), np.uint8), audio=np.zeros((2, 6667), np.float32), fps=24,
-                               sample_rate=32000, seconds_per_step=0.0, total_seconds=0.0, block_cache_stats=None)
+                               tail=tail if kwargs.get("save_tail") else None, sample_rate=32000, seconds_per_step=0.0, total_seconds=0.0, block_cache_stats=None)
 
 class Sink:
     started = True
@@ -138,8 +139,22 @@ raise SystemExit(code)
 ])
 def test_main_hands_both_options_over(tmp_path, way, flags, written):
     (tmp_path / "voice.wav").touch()
-    done = subprocess.run([sys.executable, "-c", _MAIN, way, "--sigmas-video", "1,0.973,0.75", "--sharpen", "0.15", *flags],
-                          cwd=tmp_path, capture_output=True, text=True, timeout=120, env={**os.environ, "PYTHONPATH": str(ROOT)})
-    assert done.returncode == 0, done.stderr
-    given = json.loads(next(line for line in done.stdout.splitlines() if line.startswith("GIVEN "))[6:])
+    given = given_by_main(tmp_path, way, "--sigmas-video", "1,0.973,0.75", "--sharpen", "0.15", *flags)
     assert given == {"sigmas_video": LEVELS, "steps": 4, **written}
+
+
+def given_by_main(folder, way, *flags):
+    done = subprocess.run([sys.executable, "-c", _MAIN, way, *flags], cwd=folder, capture_output=True, text=True, timeout=120,
+                          env={**os.environ, "PYTHONPATH": str(ROOT)})
+    assert done.returncode == 0, done.stderr
+    return json.loads(next(line for line in done.stdout.splitlines() if line.startswith("GIVEN "))[6:])
+
+
+def test_a_clip_that_goes_on_from_a_saved_end_is_sharpened_like_the_clip_before(tmp_path):
+    first, second = ["--save-tail", "a.safetensors"], ["--hold-tail", "a.safetensors", "--save-tail", "b.safetensors"]
+    assert given_by_main(tmp_path, "whole", "--sharpen", "0.15", *first)["whole"] == 0.15
+    assert given_by_main(tmp_path, "whole", *second)["whole"] == 0.15
+    assert given_by_main(tmp_path, "whole", "--hold-tail", "b.safetensors")["whole"] == 0.15  # and the one after it
+    assert given_by_main(tmp_path, "whole", *second, "--sharpen", "0.3")["whole"] == 0.3
+    assert given_by_main(tmp_path, "whole", *first)["whole"] == 0
+    assert given_by_main(tmp_path, "whole", *second)["whole"] == 0
