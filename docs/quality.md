@@ -81,6 +81,32 @@ Making the sound first costs about 8 s more than the extra step in a 5 s clip on
 clip we made with two steps, dark dots and strokes came back on the face and the speech fell apart (character error rate 1.27,
 4 steps 0.18).
 
+## Spoken words that come up as subtitles
+
+H3 likes to write a spoken line into the picture. The letters are often wrong, and asking for no subtitles in the prompt does not
+prevent it. What does: make the sound first, and give the picture a prompt without the words that are said.
+
+```
+--prompt 'A woman turns and says, <d>[English] We open at nine.</d> Then she smiles.' \
+--sound-lora models/MiniMax-H3-Turbo-v4-step600-EMA-MLX \
+--picture-prompt 'A woman turns and speaks. Then she smiles.'
+```
+
+The main prompt then only makes the sound, with every word. The picture's steps see that finished sound, so the mouth moves with it, but
+never read the words. Same seeds, 5 s clips in which somebody speaks:
+
+| Recipe | Subtitles before | with `--picture-prompt` |
+|---|---:|---:|
+| from text, two steps | 9 of 14 | 0 of 14 |
+| from a picture, three steps | 5 of 14 | 0 of 38 |
+
+Every word was still there, and the lip sync hardly changed (SyncNet confidence 6.7 instead of 7.0 over twelve pairs). The time is the
+same where the sound comes first anyway. The three steps from a picture still beat the four that need no second LoRA: 43.5 s against
+47.3 s, taken in turn on a busy M5 Ultra. Leave text that should be seen, such as a shop sign, in both prompts.
+
+Keep it to clips of about 5 s. In 10 s with four lines to say, one clip in four from a picture and one of two from text had faint letters
+that H3 made up from the sound, worse than the subtitle with the right words. H3 also still draws shop signs of its own.
+
 ## Dots and strokes on faces
 
 The recipe for clean faces: both steps on the full canvas, and the 2-step LoRA at 0.7 of its strength.
@@ -169,7 +195,11 @@ python scripts/convert_comfy_lora_to_mlx.py \
   --output-dir models/MiniMax-H3-FL2V-Turbo-4step-v1.3-768p-MLX --source-repo lightx2v/Minimax-h3-Turbo
 ```
 
-Keep it to clips of about 5 s. Of four clips of 10 s one had a garbled subtitle and one a half transparent hand that came into the
+**When somebody speaks in the clip**, add `--sound-lora` and `--picture-prompt` as [above](#spoken-words-that-come-up-as-subtitles). In
+three steps a subtitle can come out badly: one clip in six of a scene had three garbled lines across the mouth, and none in four steps.
+A clip without speech does not need it.
+
+Keep three steps to clips of about 5 s. Of four clips of 10 s one had a garbled subtitle and one a half transparent hand that came into the
 picture; the same seeds in the four steps of Turbo v4 had neither. Longer clips take those four steps, which need no second LoRA:
 
 ```
@@ -201,7 +231,8 @@ takes 18 s in place of 51 s on the M6 24 GB. What decides the picture is how the
 | **864x480, 5 s, three steps** | **154 s** | 231 s | 9.9 GB | **35 s** | 53 s |
 | 864x480, 5 s, four steps | 203 s | 231 s | 10.6 GB | 44 s | 53 s |
 | 864x480, 10 s, four steps | 544 s | 654 s | 11.2 GB | 107 s | 129 s |
-| 1280x704, 5 s, four steps, draft 864x480 | 690 s | 788 s | 12.4 GB | not measured | 157 s |
+| **1280x704, 5 s, three steps, draft 864x480** | not measured | 788 s | not measured | **101 s** | 157 s |
+| 1280x704, 5 s, four steps, draft 864x480 | 690 s | 788 s | 12.4 GB | 131 s | 157 s |
 | 864x480, 5 s, four steps, `--draft-steps 2` | 174 s | 231 s | 10.4 GB | 40 s | 53 s |
 
 On the M5 Ultra the 53, 129, 157 and 40 s are from an earlier round; four steps with the small first one took 47 and 117 s in it.

@@ -143,6 +143,7 @@ python scripts/generate.py "$PROMPT" "${BASE[@]}" "${PDMD[@]}" "${AUDIO[@]}" "${
 | `--audio-extra-steps 1 --audio-extra-context none` | 额外一次仅音频的去噪前向，不带视频行 | +5.0 s | 新的音频（[质量](quality.zh-CN.md#音频质量为什么要加仅音频的一步)） |
 | `--audio-extra-steps 1 --audio-extra-context draft` | 同样的前向，以草稿视频行作为上下文 | 约 +15 s | 新的音频（[质量](quality.zh-CN.md#音频质量为什么要加仅音频的一步)） |
 | `--sound-lora 路径`（代替 `--audio-extra-steps`） | 先做声音：四步 LoRA 在一个 160x96 的视频旁边跑四次前向；之后两步 LoRA 只画画面 | 比多一步的做法 +7.8 s（96.1 -> 103.9 s，各一次） | 新的音频（[质量](quality.zh-CN.md#先做声音低频轰鸣变小10-秒的视频台词正确)） |
+| `--picture-prompt 文字`（搭配 `--sound-lora`） | 画面的前向用另一份提示词，和主提示词在文字编码器里一次算完；声音照主提示词 | 量不出差别 | 新的画面：台词不会烧成字幕（[质量](quality.zh-CN.md#台词变成字幕)） |
 | `--dit-cache-mb 6144`（更快的预设） | 在 DiT 前向期间保留最多 6,144 MB 的 MLX 缓冲缓存，中间结果复用而不重新分配 | -4.1 s；峰值约 9.8 GB | md5 相同 |
 | 用 `--video-vae-w8a8 fused` 代替 `all`（更快的预设） | 同 `all`，再把 norm、bias、残差和 Q/K norm + rotary 融合在 int8 矩阵乘法前后 | -3.1 s | 原始帧 PSNR 51.9 dB（相对 bf16）；WAV 相同 |
 | `--w8a8-tile 128/64/4/2`（完整快速设置） | DiT 的每个 W8A8 投影都用同一个 int8 GEMM tile | -2.8 s（94.3 -> 91.5 s，同一会话，n=3） | md5 相同 |
