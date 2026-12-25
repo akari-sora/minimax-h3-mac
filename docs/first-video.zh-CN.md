@@ -97,7 +97,7 @@ python scripts/generate.py "A woman behind the counter of a small shop looks int
 在 24 GB M6 上，一段视频花 131 秒（三次的中位数；第一段还要建缓存给之后的视频用，花 139 秒），内存用量的峰值是 9.5 GB。
 比较过哪些视频、黑点从哪里来：[质量](quality.zh-CN.md#脸上的黑点和笔画)。
 
-两个预设都只做文生视频。从一张图开始的视频请用四步 LoRA，因为两步 LoRA 会画成另一个人：
+两个预设都只做文生视频。从一张图开始的视频要用另一组参数，因为两步 LoRA 会画成另一个人：
 [从一张图开始的视频](quality.zh-CN.md#从一张图开始的视频)。
 
 ---

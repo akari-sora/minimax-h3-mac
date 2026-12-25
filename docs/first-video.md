@@ -105,8 +105,8 @@ On the 24 GB M6 a clip takes 131 s (median of three; the first one took 139 s, b
 read), and memory use peaks at 9.5 GB. What was compared, and where the dots come from:
 [Quality](quality.md#dots-and-strokes-on-faces).
 
-Both presets make clips from text only. For a clip that starts from a picture use the 4-step LoRA, because the 2-step one draws
-another person: [Clips that start from a picture](quality.md#clips-that-start-from-a-picture).
+Both presets make clips from text only. A clip that starts from a picture needs other flags, because the 2-step LoRA draws another
+person: [Clips that start from a picture](quality.md#clips-that-start-from-a-picture).
 
 ---
 

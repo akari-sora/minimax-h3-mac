@@ -30,10 +30,7 @@ W8A8 の重みを使い、標準コマンドに対して非可逆（lossy）で�
 
 - **ディスク：** 高速パスのダウンロードは約 117 GB。プリセット `clean-24gb` にはあと 0.8 GB 必要です。さらに 2 つのストアをローカルで構築します（[Mac を選ぶ](docs/start.ja.md)）。
 - **メモリ：** 24 GB で計測。高速パスのピークは約 10 GB です（6 GB のバッファキャッシュなしなら 6.1 GB）。
-- **モデルのライセンス：** 重みは [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE)
-  に従います。権利が与えられるのは適用地域（Applicable Territory）の中だけで、EU、英国、韓国、米国は含まれません。
-  公開する AI 生成メディアには、AI 生成であることの表示が必要です。このリポジトリに重みは含まれていません。
-  義務の要約は[こちら](docs/start.ja.md#ライセンスの義務)。
+- **モデルのライセンス：** 重みは [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE) に従います。権利が与えられるのは適用地域（Applicable Territory）の中だけで、EU、英国、韓国、米国は含まれません。公開する AI 生成メディアには、AI 生成であることの表示が必要です。このリポジトリに重みは含まれていません。義務の要約は[こちら](docs/start.ja.md#ライセンスの義務)。
 - **コード：** Apache-2.0（[LICENSE](LICENSE)、[NOTICE](NOTICE)、[上流からの変更](MODIFICATIONS.md)、英語）。
 
 ## クイックスタート：高速パス
@@ -48,13 +45,20 @@ pip install -U huggingface_hub
 brew install ffmpeg
 ```
 
-次にライセンスに同意し、重みをダウンロードして 2 つのストアを構築します（[インストール](docs/install.ja.md)）。そして動画を作ります：
+次にライセンスに同意し、重みをダウンロードして 2 つのストアを構築します（[インストール](docs/install.ja.md)）。そして動画を作ります。速い方のプリセット：
 
 ```bash
 python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --preset fast-24gb --output out/fox-fast.mp4
 ```
 
-`--preset fast-24gb` は [最初の動画](docs/first-video.ja.md) にある完全なコマンドと同じです。`--print-argv` を付けると表示します。プリセットは 2 つあり、こちらが速い方です。顔が映る動画には `--preset clean-24gb` を使ってください。時間は長くかかりますが、速い方が顔に残すことのある小さな黒い点や暗い線を避けられます（[使い分け](docs/first-video.ja.md#顔が映る動画)）。
+顔に小さな黒い点や暗い線が残ることがあります。人が映る動画にはもう 1 つのプリセットを使ってください。時間は長くかかり、ダウンロードが 0.8 GB 増えます（[使い分け](docs/first-video.ja.md#顔が映る動画)）：
+
+```bash
+python scripts/generate.py "A woman behind the counter of a small shop looks into the camera and smiles, close-up, daylight" \
+  --preset clean-24gb --output out/shop.mp4
+```
+
+`--print-argv` はプリセットの完全なコマンドを表示します。速い方のコマンドは [最初の動画](docs/first-video.ja.md) にあります。画像から始める動画には[別の設定](docs/quality.md#clips-that-start-from-a-picture)（英語）が必要です。
 
 ## やりたいこと
 
@@ -83,11 +87,7 @@ v1.0 768p アダプターは任意で、独自の制約があります。[参照
 
 ## このフォークについて
 
-[Argus-AiTeam/minimax-h3-mac](https://github.com/Argus-AiTeam/minimax-h3-mac)（Apache-2.0）のフォークで、AI
-コーディングエージェントと一緒に開発しています。上流のキーフレームモードを 24 GB で動くように直し、オプトインの
-2 ステップ高速パス、参照入力（Ref2VA）、セリフ音声、録音へのリップシンク、P-Image-OSS の画像を追加しました。上流の
-フル精度ガイドは [フル精度（BF16）](docs/bf16.md)（英語）に残っています。旧単一ページ README へのリンク：
-[移動したセクション](docs/moved.md)（英語）。
+[Argus-AiTeam/minimax-h3-mac](https://github.com/Argus-AiTeam/minimax-h3-mac)（Apache-2.0）のフォークで、AI コーディングエージェントと一緒に開発しています。上流のキーフレームモードを 24 GB で動くように直し、オプトインの 2 ステップ高速パス、参照入力（Ref2VA）、セリフ音声、録音へのリップシンク、P-Image-OSS の画像を追加しました。上流のフル精度ガイドは [フル精度（BF16）](docs/bf16.md)（英語）に残っています。旧単一ページ README へのリンク： [移動したセクション](docs/moved.md)（英語）。
 
 **土台にしているもの：** MiniMax の [MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) ·
 [Argus-AiTeam/minimax-h3-mac](https://github.com/Argus-AiTeam/minimax-h3-mac) の MLX 重みストリーミング実行環境 ·
@@ -96,5 +96,5 @@ v1.0 768p アダプターは任意で、独自の制約があります。[参照
 [larryvrh](https://huggingface.co/larryvrh/MiniMax-H3-Turbo-Lora) が最初に公開した Turbo LoRA ·
 [pdmd2026](https://huggingface.co/pdmd2026/pdmd_2NFE_lora) の pDMD 2-NFE LoRA ·
 [Comfy-Org](https://huggingface.co/Comfy-Org/MiniMax-H3) の Ref2V Turbo v0.1 LoRA ·
-[LightX2V](https://huggingface.co/lightx2v/Minimax-h3-Turbo) の 768p Turbo と Ref2V Turbo v1.0 768p LoRA ·
+[LightX2V](https://huggingface.co/lightx2v/Minimax-h3-Turbo) の 768p Turbo、Ref2V Turbo v1.0 768p、FL2V Turbo v1.3 768p LoRA ·
 Pruna AI の [P-Image-OSS](https://huggingface.co/PrunaAI/P-Image-OSS)。ライセンスと詳細は [NOTICE](NOTICE)。

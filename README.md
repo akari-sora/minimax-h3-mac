@@ -19,10 +19,7 @@ Generate video with stereo sound locally on Apple Silicon. [v0.3.0 release](http
 | Apple M6 Mac mini, 24 GB | 427.8 s | **85.2 s** | 5.0× |
 | Apple M5 Ultra, 256 GB | 118.9 s | **18.2 s** | 6.5× |
 
-The fox clip is 864×480 with 5.17 s of stereo audio (seed 43). Each row gives the median of three interleaved
-runs per configuration on that Mac, 2026-12-22, after one warm-up each and with the profiler off; the M6 reads the weights from disk in every run. The two-step pDMD recipe uses INT8
-and W8A8 weights and is lossy relative to stock: even with the same seed, it produces a different clip. We have no comparable timings for
-M1–M4 chips or Macs with less than 24 GB. [Raw runs, commands and checksums](docs/fox-benchmark.md) · [where the speed comes from](docs/optimizations.md) · [quality checks](docs/quality.md)
+The fox clip is 864×480 with 5.17 s of stereo audio (seed 43). Each row gives the median of three interleaved runs per configuration on that Mac, 2026-12-22, after one warm-up each and with the profiler off; the M6 reads the weights from disk in every run. The two-step pDMD recipe uses INT8 and W8A8 weights and is lossy relative to stock: even with the same seed, it produces a different clip. We have no comparable timings for M1–M4 chips or Macs with less than 24 GB. [Raw runs, commands and checksums](docs/fox-benchmark.md) · [where the speed comes from](docs/optimizations.md) · [quality checks](docs/quality.md)
 
 **Same Mac as [vpipe](https://github.com/tgo-app-dev/vpipe):** <!-- gen:compare-vpipe -->on one Apple M5 Ultra (256 GB; this prompt, one session, median of 3 runs each), our v0.3.0 fast path (lossy) took 18.19 s; our adaptation of vpipe's pi-H3 graph took 29.21 s without its int8 switch (D) and 23.12 s with it (D8, the closer comparison on an M5; lossy per vpipe's docs). Weights and samplers differ, so the pictures do too: [method, memory and caveats](docs/compare-vpipe.md).<!-- /gen:compare-vpipe -->
 
@@ -30,11 +27,7 @@ M1–M4 chips or Macs with less than 24 GB. [Raw runs, commands and checksums](d
 
 - **Disk:** about 117 GB of downloads for the fast path, 0.8 GB more for the `clean-24gb` preset, plus two stores built locally ([Choose a Mac](docs/start.md)).
 - **Memory:** measured on 24 GB; the fast path peaks at about 10 GB (6.1 GB without its 6 GB buffer cache).
-- **Model licence:** the weights are under the
-  [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE), which applies only
-  in its Applicable Territory (it excludes the EU, the UK, the Republic of Korea and the USA) and requires
-  AI-generated media shared in public to be disclosed as such. [Its obligations in short](docs/credits.md#license).
-  This repository contains no weights.
+- **Model licence:** the weights are under the [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE), which applies only in its Applicable Territory (it excludes the EU, the UK, the Republic of Korea and the USA) and requires AI-generated media shared in public to be disclosed as such. [Its obligations in short](docs/credits.md#license). This repository contains no weights.
 - **Code:** Apache-2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE), [changes from upstream](MODIFICATIONS.md)).
 
 ## Quickstart: the fast path
@@ -49,13 +42,20 @@ pip install -U huggingface_hub
 brew install ffmpeg
 ```
 
-Then accept the model licence, download the weights and build the two stores ([Install](docs/install.md)), and make the clip:
+Then accept the model licence, download the weights and build the two stores ([Install](docs/install.md)), and make a clip. The quick preset:
 
 ```bash
 python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --preset fast-24gb --output out/fox-fast.mp4
 ```
 
-`--preset fast-24gb` is the full command on [Your first video](docs/first-video.md); add `--print-argv` to print it. It is the quicker of two presets. For clips with faces use `--preset clean-24gb`: it takes longer and avoids the small black dots and dark strokes that the quick one can leave on a face ([which preset for what](docs/first-video.md#clips-with-faces)).
+It can leave small black dots and dark strokes on a face. For a clip with people use the other preset, which takes longer and needs 0.8 GB more ([which preset for what](docs/first-video.md#clips-with-faces)):
+
+```bash
+python scripts/generate.py "A woman behind the counter of a small shop looks into the camera and smiles, close-up, daylight" \
+  --preset clean-24gb --output out/shop.mp4
+```
+
+`--print-argv` prints a preset's full command; the quick one's is on [Your first video](docs/first-video.md). A clip that starts from a picture needs [other flags](docs/quality.md#clips-that-start-from-a-picture).
 
 ## Tasks
 
@@ -96,5 +96,5 @@ the calibrated INT8 DiT and MLX Turbo-v4 LoRA by [water1234](https://huggingface
 the original Turbo LoRA by [larryvrh](https://huggingface.co/larryvrh/MiniMax-H3-Turbo-Lora) ·
 the pDMD 2-NFE LoRA by [pdmd2026](https://huggingface.co/pdmd2026/pdmd_2NFE_lora) ·
 the Ref2V Turbo v0.1 LoRA by [Comfy-Org](https://huggingface.co/Comfy-Org/MiniMax-H3) ·
-the 768p Turbo and the Ref2V Turbo v1.0 768p LoRA by [LightX2V](https://huggingface.co/lightx2v/Minimax-h3-Turbo) ·
+the 768p Turbo, the Ref2V Turbo v1.0 768p and the FL2V Turbo v1.3 768p LoRA by [LightX2V](https://huggingface.co/lightx2v/Minimax-h3-Turbo) ·
 [P-Image-OSS](https://huggingface.co/PrunaAI/P-Image-OSS) by Pruna AI. Licences and details: [NOTICE](NOTICE).

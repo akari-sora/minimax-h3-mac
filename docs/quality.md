@@ -37,7 +37,7 @@ sound. It also nudges the joint video latent: against the same run without the s
 ## Sound first: less rumble, and the right words in 10 s clips
 
 The extra step has two faults that the scores above do not show. A low rumble lies under the clip: the energy below 150 Hz is
-28 to 40 dB, against -2 to 22 dB with the 4-step LoRA on the same prompts. And in 10 s clips words were lost or made up: the
+28 to 40 dB, against -2 to 22 dB with the 4-step LoRA (Turbo v4) on the same prompts. And in 10 s clips words were lost or made up: the
 character error rate of one spoken line was 0.44, and between 0.17 and 0.67 with other schedules. The cause is the schedule. The
 2-step LoRA was trained to finish the sound from noise level 0.857; the extra step moves that last forward to 0.75, and every
 further step makes the rumble about 6 dB louder.
@@ -65,7 +65,7 @@ said four characters twice. DNSMOS OVRL rose from 2.75 to 3.13 (5 s) and from 2.
 those three clips was -15, -1 and 10 dB, and the SyncNet offset stayed between -1 and 0 frames.
 
 Whole clips, engine time with every load. Both picture steps run on the full canvas, with the 2-step LoRA at 0.7 of its strength
-(the next section says why), W8A8 weights and the int8 video decode; the 4-step LoRA has the same switches, only its
+([why](#dots-and-strokes-on-faces)), W8A8 weights and the int8 video decode; the 4-step LoRA has the same switches, only its
 1280x704 clip on the M6 ran on the INT8 checkpoint. On the M5 Ultra both have `--memory-limit-gb 64 --dit-cache-mb 32768`:
 
 | Clip | M6 24 GB | 4 steps | Peak | M5 Ultra 256 GB | 4 steps |
@@ -76,6 +76,8 @@ Whole clips, engine time with every load. Both picture steps run on the full can
 | 1280x704, 10 s | | | | 246 s | |
 
 The M6's 5 s are the first clip after an update: 6 s of it build a cache that later clips read.
+`--preset clean-24gb` was timed on its own on that Mac: 131 s (median of three) with a memory peak of 9.3 GB, and 139 s and 9.5 GB
+for the first clip ([data](data/m6-clean-preset.json)).
 
 Making the sound first costs about 8 s more than the extra step in a 5 s clip on the M6. Keep the 4-step LoRA for 15 s: in the
 clip we made with two steps, dark dots and strokes came back on the face and the speech fell apart (character error rate 1.27,
@@ -105,8 +107,8 @@ never read the words. Same seeds, 5 s clips in which somebody speaks:
 | from a picture, three steps | 5 of 14 | 0 of 38 |
 
 Every word was still there, and the lip sync hardly changed (SyncNet confidence 6.7 instead of 7.0 over twelve pairs). The time is the
-same where the sound comes first anyway. The three steps from a picture still beat the four that need no second LoRA: 43.5 s against
-47.3 s, taken in turn on a busy M5 Ultra. Leave text that should be seen, such as a shop sign, in both prompts.
+same where the sound comes first anyway. From a picture, three steps with the sound first are still quicker than four without it
+([times](#clips-that-start-from-a-picture)). Leave text that should be seen, such as a shop sign, in both prompts.
 
 Keep it to clips of about 5 s. In 10 s with four lines to say, one clip in four from a picture and one of two from text had faint letters
 that H3 made up from the sound, worse than the subtitle with the right words. H3 also still draws shop signs of its own.
@@ -115,8 +117,9 @@ that H3 made up from the sound, worse than the subtitle with the right words. H3
 
 The recipe for clean faces: both steps on the full canvas, and the 2-step LoRA at 0.7 of its strength. `--preset clean-24gb` is this
 recipe with the sound made first, for text to video at 864x480 and 5 s ([First video](first-video.md#clips-with-faces)). For another
-size or length, print its command with `--print-argv` and change that, or add the flags below to your own. A new size goes into both
-`--resolution` and `--draft-resolution`: with a smaller draft the dots can come back.
+size, or for up to 10 s, print its command with `--print-argv` and change that, or add the flags below to your own. A new size goes into
+both `--resolution` and `--draft-resolution`: with a smaller draft the dots can come back. A clip that starts from a picture has
+[another recipe](#clips-that-start-from-a-picture).
 
 ```
 --resolution 864x480 --draft-resolution 864x480 --draft-upsample dct --draft-carry-noise \
@@ -154,9 +157,9 @@ Two switches go together:
 - `--draft-upsample dct`: every detail of the draft arrives at its full strength; the other kernels damp the finest ones.
 
 With both, a 576x320 draft had no strokes on a face in 30 clips of these scenes; the 448x256 draft with new noise had
-them in 11 of 30 (the same prompts and seeds, 5 s at 480P). It is the faster choice when no face is close to the camera; the
-dots of the first point stay. `--preset fast-24gb` keeps the 448x256 draft, the new noise and the full strength: it is quicker than
-`clean-24gb`, and right for clips without a face close to the camera.
+them in 11 of 30 (the same prompts and seeds, 5 s at 480P). The 576x320 draft is quicker than the full canvas, but the dots of the
+first point stay: take it when no face is close to the camera. `--preset fast-24gb` keeps the 448x256 draft, the new noise and the full
+strength: it is quicker than `clean-24gb`, and right for clips without a face close to the camera.
 
 At 1280x704 a smaller draft is worse still. With an 864x480 draft the clip is a quarter faster (308 s on the M6, 66 s on the
 M5 Ultra), but small white and black dots lie on pillars, window frames and dark cloth, more of them in longer clips; a 640x352
@@ -165,7 +168,10 @@ of 10 s.
 
 ## Clips that start from a picture
 
-Three steps with lightx2v's LoRA for first and last pictures, the first of them on two thirds of each side:
+Three steps with lightx2v's LoRA for first and last pictures, the first of them on two thirds of each side. The presets do not accept a
+picture. Print the full command with `--preset fast-24gb --print-argv`, take out what belongs to its two steps (`--turbo-lora` with
+`--turbo-lora-scale` and `--turbo-lora-alpha`, `--steps`, both `--sigma-shift-` flags, both `--draft-` flags, both `--audio-extra-`
+flags) and add these:
 
 ```
 --resolution 864x480 --draft-resolution 576x320 --draft-steps 1 --draft-upsample learned --draft-carry-noise \
@@ -173,7 +179,7 @@ Three steps with lightx2v's LoRA for first and last pictures, the first of them 
 --turbo-lora models/MiniMax-H3-FL2V-Turbo-4step-v1.3-768p-MLX --image first.png --anchor first
 ```
 
-It is made for four steps. `--sigmas-video` gives the picture's noise level at each step instead, because no shift of the usual grid
+The LoRA is made for four steps. `--sigmas-video` gives the picture's noise level at each step instead, because no shift of the usual grid
 fits three. What the levels do, on the same seeds:
 
 | `--sigmas-video` | What it does to the clip |
@@ -214,15 +220,15 @@ picture; the same seeds in the four steps of Turbo v4 had neither. Longer clips 
 --steps 5 --turbo-lora models/MiniMax-H3-Turbo-v4-step600-EMA-MLX --image first.png --anchor first
 ```
 
-**Why only the first step is small.** With the four steps, `--draft-steps 2` saves another 29 s of a 5 s clip on the M6 but can leave garbled letters. H3 likes to write a spoken
-line into the picture as a subtitle, it does so in the second step, and letters do not survive the enlargement. Seven seeds of a scene
-with a spoken line gave white strokes across the face once and a second, garbled line under the subtitle three times. A scene
-where nobody speaks and the prompt mentions no words had a garbled subtitle in one seed of six. With one step the same seeds had
-neither, and the scene with the spoken line had neither with all four on the full canvas. Asking for no subtitles in the prompt
-does not prevent it.
+**Why only the first step is small.** With the four steps, `--draft-steps 2` saves another 29 s of a 5 s clip on the M6 but can leave
+garbled letters: H3 draws its [subtitles](#spoken-words-that-come-up-as-subtitles) in the second step, and letters do not survive the
+enlargement. Seven seeds of a scene with a spoken line gave white strokes across the face once and a second, garbled line under the
+subtitle three times. A scene where nobody speaks and the prompt mentions no words had a garbled subtitle in one seed of six. With one
+small step the same seeds had neither, and the scene with the spoken line had neither with all four on the full canvas.
 
-**Why not the 2-step LoRA.** It draws another person. The clip's face against the picture's was 0.66 with the four steps of Turbo v4 and
-0.54 with two, and the clip came out warmer and harder than its picture. `--picture-match-tone` corrects the colours; nothing corrects the face.
+**Why not the 2-step LoRA.** It draws another person. In another clip the face against the picture's was 0.66 with the four steps of
+Turbo v4 and 0.54 with two (compare these two only with each other, not with the four clips above), and the clip came out warmer and
+harder than its picture. `--picture-match-tone` corrects the colours; nothing corrects the face.
 
 **Why the first may be small.** It settles where things are, the others draw them. On two thirds of each side a step
 takes 18 s in place of 51 s on the M6 24 GB. What decides the picture is how the estimate comes to the full canvas:
@@ -243,7 +249,9 @@ takes 18 s in place of 51 s on the M6 24 GB. What decides the picture is how the
 | 1280x704, 5 s, four steps, draft 864x480 | 690 s | 788 s | 12.4 GB | 131 s | 157 s |
 | 864x480, 5 s, four steps, `--draft-steps 2` | 174 s | 231 s | 10.4 GB | 40 s | 53 s |
 
-On the M5 Ultra the 53, 129, 157 and 40 s are from an earlier round; four steps with the small first one took 47 and 117 s in it.
+The M5 Ultra's times come from different rounds. The 53, 129, 157 and 40 s are from an earlier round, in which four steps with the small
+first one took 47 s (5 s) and 117 s (10 s) in place of 44 and 107 s. A clip in which somebody speaks was also made both ways in turn, while
+that Mac had other work: 43.5 s in three steps with the sound first, 47.3 s in four.
 
 A latent is not a picture, so a kernel made for pictures does not fit it. `learned` reads a table
 (`minimax_h3_mlx/latent_enlarge.npz.b64`) fitted on footage encoded at both sizes: each cell of the full canvas is a linear function

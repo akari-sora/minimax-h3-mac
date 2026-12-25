@@ -97,7 +97,7 @@ python scripts/generate.py "A woman behind the counter of a small shop looks int
 在 24 GB M6 上，一支片子花 131 秒（三次的中位數；第一支還要建快取給之後的片子用，花 139 秒），記憶體用量的峰值是 9.5 GB。
 比較過哪些片子、黑點從哪裡來：[品質](quality.zh-TW.md#臉上的黑點和筆畫)。
 
-兩個預設組合都只從文字生成影片。從一張圖開始的片子請用四步 LoRA，因為兩步 LoRA 會畫成另一個人：
+兩個預設組合都只從文字生成影片。從一張圖開始的片子要用另一組參數，因為兩步 LoRA 會畫成另一個人：
 [從一張圖開始的片子](quality.zh-TW.md#從一張圖開始的片子)。
 
 ---

@@ -666,7 +666,7 @@ KEYFRAMES = {"t2v": [], "i2v": ["--image", "a.png", "--anchor", "first"], "l2v":
 def refusal(axis: str, name: str = "fast-24gb") -> str:
     if axis.startswith("mode="):
         return (f"{name} has no 24 GB measurement for {axis}; its 2-step LoRA does not keep the person in a picture. For a clip "
-                "from a picture run without --preset, with the 4-step LoRA and the flags in docs/quality.md, "
+                "from a picture run without --preset, with the flags in docs/quality.md, "
                 '"Clips that start from a picture"')
     return (f"{name} has no 24 GB measurement for {axis}; take the command from --preset {name} "
             "--print-argv without your size, length or images, then edit it"

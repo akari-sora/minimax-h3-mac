@@ -19,11 +19,7 @@
 | Apple M6 Mac mini，24 GB | 427.8 秒 | **85.2 秒** | 5.0× |
 | Apple M5 Ultra，256 GB | 118.9 秒 | **18.2 秒** | 6.5× |
 
-狐狸影片使用 seed 43，864×480，含 5.17 秒立體聲。每台 Mac 不開效能分析，每種設定先暖機一次，再交錯跑三次取中位數（2026-12-22）；M6 每次都從硬碟讀權重。
-快速設定使用 INT8、W8A8 權重與兩步 pDMD，相對原始指令是有損的：即使種子相同，兩種設定也會生成不同的影片。M1–M4 晶片和記憶體未滿 24 GB
-的 Mac 尚無同條件實測。
-[每次執行的原始時間、指令與雜湊](docs/fox-benchmark.md)（英文）· [速度從哪裡來](docs/optimizations.zh-TW.md) ·
-[品質檢查](docs/quality.zh-TW.md)
+狐狸影片使用 seed 43，864×480，含 5.17 秒立體聲。每台 Mac 不開效能分析，每種設定先暖機一次，再交錯跑三次取中位數（2026-12-22）；M6 每次都從硬碟讀權重。快速設定使用 INT8、W8A8 權重與兩步 pDMD，相對原始指令是有損的：即使種子相同，兩種設定也會生成不同的影片。M1–M4 晶片和記憶體未滿 24 GB 的 Mac 尚無同條件實測。 [每次執行的原始時間、指令與雜湊](docs/fox-benchmark.md)（英文）· [速度從哪裡來](docs/optimizations.zh-TW.md) · [品質檢查](docs/quality.zh-TW.md)
 
 **與 [vpipe](https://github.com/tgo-app-dev/vpipe) 同機比較**：<!-- gen:compare-vpipe -->在一台 Apple M5 Ultra 上（256 GB；同一個提示詞、同一場次，各跑 3 次取中位數），我們 v0.3.0 的快速路徑（有損）18.19 秒；我們把 vpipe 的 pi-H3 圖改成這支影片的設定，不開 int8 開關（D）29.21 秒，打開（D8，在 M5 上是較接近的比較對象，vpipe 文件列為有損）23.12 秒。兩邊的權重和取樣器不同，畫面也就不同：[方法、記憶體與限制](docs/compare-vpipe.zh-TW.md)。<!-- /gen:compare-vpipe -->
 
@@ -31,9 +27,7 @@
 
 - **磁碟：** 快速路徑要下載約 117 GB，預設組合 `clean-24gb` 再多 0.8 GB，另外還要在本機建構兩個權重檔（[選擇 Mac](docs/start.zh-TW.md)）。
 - **記憶體：** 在 24GB 上量測；快速路徑的峰值約 10 GB（不用它的 6 GB 緩衝快取時 6.1 GB）。
-- **模型授權：** 權重受 [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE)
-  約束：它只在「Applicable Territory」（適用地區）內有效，適用地區不包括歐盟、英國、南韓與美國；公開分享的 AI
-  生成內容必須清楚標示。義務摘要見[授權](docs/credits.zh-TW.md#授權)。本儲存庫不含任何權重。
+- **模型授權：** 權重受 [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE) 約束：它只在「Applicable Territory」（適用地區）內有效，適用地區不包括歐盟、英國、南韓與美國；公開分享的 AI 生成內容必須清楚標示。義務摘要見[授權](docs/credits.zh-TW.md#授權)。本儲存庫不含任何權重。
 - **程式碼：** Apache-2.0（[LICENSE](LICENSE)、[NOTICE](NOTICE)、[相對上游的變更](MODIFICATIONS.md)，英文）。
 
 ## 快速上手：快速路徑
@@ -48,13 +42,20 @@ pip install -U huggingface_hub
 brew install ffmpeg
 ```
 
-接著同意模型授權、下載權重並建構兩個權重檔（[安裝](docs/install.zh-TW.md)），再生成影片：
+接著同意模型授權、下載權重並建構兩個權重檔（[安裝](docs/install.zh-TW.md)），再生成影片。比較快的預設組合：
 
 ```bash
 python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --preset fast-24gb --output out/fox-fast.mp4
 ```
 
-`--preset fast-24gb` 就是[第一支影片](docs/first-video.zh-TW.md)裡的完整指令；加 `--print-argv` 會印出它。預設組合有兩個，這是比較快的一個。片子裡有人臉時改用 `--preset clean-24gb`：花的時間比較久，但能避免快的那個有時留在臉上的小黑點和黑色筆畫（[什麼時候用哪一個](docs/first-video.zh-TW.md#有人臉的影片)）。
+它有時會在臉上留下小黑點和黑色筆畫。片子裡有人時用另一個，花的時間比較久，要多下載 0.8 GB（[什麼時候用哪一個](docs/first-video.zh-TW.md#有人臉的影片)）：
+
+```bash
+python scripts/generate.py "A woman behind the counter of a small shop looks into the camera and smiles, close-up, daylight" \
+  --preset clean-24gb --output out/shop.mp4
+```
+
+`--print-argv` 會印出預設組合的完整指令；快的那個寫在[第一支影片](docs/first-video.zh-TW.md)。從一張圖開始的片子要用[另一組參數](docs/quality.zh-TW.md#從一張圖開始的片子)。
 
 ## 任務
 
@@ -95,5 +96,5 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --pre
 [larryvrh](https://huggingface.co/larryvrh/MiniMax-H3-Turbo-Lora) 最初發布的 Turbo LoRA ·
 [pdmd2026](https://huggingface.co/pdmd2026/pdmd_2NFE_lora) 的 pDMD 2-NFE LoRA ·
 [Comfy-Org](https://huggingface.co/Comfy-Org/MiniMax-H3) 的 Ref2V Turbo v0.1 LoRA ·
-[LightX2V](https://huggingface.co/lightx2v/Minimax-h3-Turbo) 的 768p Turbo 與 Ref2V Turbo v1.0 768p LoRA ·
+[LightX2V](https://huggingface.co/lightx2v/Minimax-h3-Turbo) 的 768p Turbo、Ref2V Turbo v1.0 768p 與 FL2V Turbo v1.3 768p LoRA ·
 Pruna AI 的 [P-Image-OSS](https://huggingface.co/PrunaAI/P-Image-OSS)。授權與細節見 [NOTICE](NOTICE)。

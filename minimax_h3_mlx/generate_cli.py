@@ -1125,7 +1125,7 @@ def _refuse_cell(
         axis, value = problem
         if axis == "mode":  # a picture came with it
             way_out = ("its 2-step LoRA does not keep the person in a picture. For a clip from a picture run without --preset, "
-                       "with the 4-step LoRA and the flags in docs/quality.md, \"Clips that start from a picture\"")
+                       "with the flags in docs/quality.md, \"Clips that start from a picture\"")
         else:
             way_out = f"take the command from --preset {name} --print-argv without your size, length or images, then edit it"
             if cli_presets.preset_default(name, "--draft-resolution") == cli_presets.preset_default(name, "--resolution"):

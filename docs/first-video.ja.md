@@ -104,7 +104,7 @@ python scripts/generate.py "A woman behind the counter of a small shop looks int
 24 GB の M6 では 1 本 131 秒です（3 回の中央値。最初の 1 本は、次回以降に使うキャッシュも作るので 139 秒）。メモリ使用量のピークは
 9.5 GB です。比べた動画と、黒い点の原因：[Quality](quality.md#dots-and-strokes-on-faces)（英語）。
 
-どちらのプリセットも、作るのはテキストからの動画だけです。画像から始める動画には 4 ステップ LoRA を使ってください。2 ステップ LoRA では
+どちらのプリセットも、作るのはテキストからの動画だけです。画像から始める動画には別の設定を使ってください。2 ステップ LoRA では
 別人になってしまいます：[Clips that start from a picture](quality.md#clips-that-start-from-a-picture)（英語）。
 
 ---
