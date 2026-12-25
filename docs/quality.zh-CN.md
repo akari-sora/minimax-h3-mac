@@ -114,18 +114,53 @@ M6 的 5 秒是更新后的第一段：其中 6 s 在建缓存，之后的视频
 
 ## 从一张图开始的视频
 
-用四步 LoRA，第一步在长宽各三分之二的画布上算：
+用 lightx2v 专为首图、尾图训练的 LoRA 跑三步，第一步在长宽各三分之二的画布上算：
+
+```
+--resolution 864x480 --draft-resolution 576x320 --draft-steps 1 --draft-upsample learned --draft-carry-noise \
+--sigmas-video 1,0.973,0.75 --sharpen 0.15 \
+--turbo-lora models/MiniMax-H3-FL2V-Turbo-4step-v1.3-768p-MLX --image first.png --anchor first
+```
+
+这个 LoRA 原本是四步用的。平常的步数表不管怎么移，都排不出合适的三步，所以用 `--sigmas-video` 直接写每一步的噪声量。同样的种子，不同的数字：
+
+| `--sigmas-video` | 对视频的影响 |
+|---|---|
+| 1, 0.923, 0.75（`--steps 4 --sigma-shift-video 6`） | 第一步跨太大，挥动的手变成橘红色 |
+| 1, 0.96, 0.857（`--steps 4 --sigma-shift-video 12`） | 颜色正确，但画面最软 |
+| 1, 0.973, 0.65 以下 | 锐利，但挥手时手指粘在一起 |
+| **1, 0.973, 0.75** | **手和颜色都和四步一样** |
+
+脸比 Turbo v4 的四步更像图片里的人：0.60 比 0.55（人脸识别网络的余弦相似度，两个人、四段视频的平均）。细节会少 8 到 23 %（拉普拉斯方差），
+由 `--sharpen 0.15` 补回来：写 mp4 时在亮度上套一个 3x3 的掩模，帧本身不变。加上之后，四段视频和四步相比是 +10、+2、-7、+2 %，
+头发边缘没有光晕，暗处的噪点也没有变多。手挥得最快的那一两帧，手指仍可能粘在一起，四步也一样。
+
+LoRA 这样做：
+
+```bash
+hf download lightx2v/Minimax-h3-Turbo minimax_h3_fl2v_turbo_4step_v1.3_768p_comfyui_bf16.safetensors \
+  --revision ff0edf44b7a96e1b1b4a0c84287dfe9f6a7d133e --local-dir loras
+printf '%s  %s\n' 70103fd0d80a947ed4e7fe6f88915863d54ef22c5cab03bd5d2fd649385ffe1e \
+  loras/minimax_h3_fl2v_turbo_4step_v1.3_768p_comfyui_bf16.safetensors | shasum -a 256 -c - && \
+python scripts/convert_comfy_lora_to_mlx.py \
+  --source loras/minimax_h3_fl2v_turbo_4step_v1.3_768p_comfyui_bf16.safetensors \
+  --config models/MiniMax-H3-MLX-Argus-Calibrated-INT8/config.json \
+  --output-dir models/MiniMax-H3-FL2V-Turbo-4step-v1.3-768p-MLX --source-repo lightx2v/Minimax-h3-Turbo
+```
+
+只用在 5 秒左右的视频。10 秒的四段视频里，一段的字幕是乱码，一段有一只半透明的手伸进画面；同样的种子用 Turbo v4 的四步都没有。
+比较长的视频就用那四步，不需要第二个 LoRA：
 
 ```
 --resolution 864x480 --draft-resolution 576x320 --draft-steps 1 --draft-upsample learned --draft-carry-noise \
 --steps 5 --turbo-lora models/MiniMax-H3-Turbo-v4-step600-EMA-MLX --image first.png --anchor first
 ```
 
-**为什么不是两步。** `--draft-steps 2` 在 M6 上 5 秒的视频再省 29 s，但可能留下乱字。H3 喜欢把台词写进画面当字幕，第二步就画出来，而字放大之后会坏掉。
+**为什么只有第一步是小的。** 四步的做法加上 `--draft-steps 2`，在 M6 上 5 秒的视频再省 29 s，但可能留下乱字。H3 喜欢把台词写进画面当字幕，第二步就画出来，而字放大之后会坏掉。
 有台词的场景试了七个种子：一个在脸上画出白色笔画，三个在字幕下面多出一行乱码。没有人说话、提示词也没提到任何文字的场景，六个种子里有一个出现乱码字幕。
 只算一步，两个场景同样的种子都没有这些问题；有台词的场景四步都在全尺寸时也没有。在提示词里要求不要字幕，挡不住。
 
-**为什么是四步。** 两步 LoRA 会画成另一个人。拿视频里的脸和图片里的脸比（人脸识别网络的余弦相似度，整段视频平均），四步是 0.66，两步是 0.54；
+**为什么不用两步 LoRA。** 它会画成另一个人。拿视频里的脸和图片里的脸比，Turbo v4 的四步是 0.66，两步是 0.54；
 视频也比原图暖、对比重。颜色可以用 `--picture-match-tone` 修，脸没有办法修。
 
 **为什么第一步可以小。** 它决定东西在哪里，后面的才把它画出来。长宽各三分之二时，M6 24 GB 一步只要 18 s，全尺寸要 51 s。
@@ -139,10 +174,13 @@ M6 的 5 秒是更新后的第一段：其中 6 s 在建缓存，之后的视频
 
 | 视频，引擎时间含载入 | M6 24 GB | 四步都在全尺寸 | 内存峰值 | M5 Ultra 256 GB | 四步都在全尺寸 |
 |---|---:|---:|---:|---:|---:|
-| 864x480, 5 秒 | 203 s | 231 s | 10.6 GB | 47 s | 53 s |
-| 864x480, 10 秒 | 544 s | 654 s | 11.2 GB | 没有量 | 129 s |
-| 1280x704, 5 秒，草稿 864x480 | 690 s | 788 s | 12.4 GB | 没有量 | 157 s |
-| 864x480, 5 秒，`--draft-steps 2` | 174 s | 231 s | 10.4 GB | 40 s | 53 s |
+| **864x480, 5 秒，三步** | **154 s** | 231 s | 9.9 GB | **35 s** | 53 s |
+| 864x480, 5 秒，四步 | 203 s | 231 s | 10.6 GB | 44 s | 53 s |
+| 864x480, 10 秒，四步 | 544 s | 654 s | 11.2 GB | 107 s | 129 s |
+| 1280x704, 5 秒，四步，草稿 864x480 | 690 s | 788 s | 12.4 GB | 没有量 | 157 s |
+| 864x480, 5 秒，四步，`--draft-steps 2` | 174 s | 231 s | 10.4 GB | 40 s | 53 s |
+
+M5 Ultra 的 53、129、157、40 s 是较早一轮量的；那一轮里，第一步小的四步是 47 和 117 s。
 
 潜在表示不是图片，为图片设计的缩放核不适用。`learned` 读的是一张表（`minimax_h3_mlx/latent_enlarge.npz.b64`），用同一批素材在两种尺寸下的
 编码拟合出来：全尺寸的每一格，是小画布上它周围 3x3 格的线性函数。草稿是长宽的 2/3（864x480 用 576x320）和 1/2（1280x704 用 640x352）

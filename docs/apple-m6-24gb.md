@@ -140,7 +140,8 @@ python scripts/generate.py "$PROMPT" ... --ref-image person.jpg --ref-image out_
 A clip made here can be continued from its latent instead of its mp4. `--save-tail` keeps the last 22 frames and their
 sound as they were before decoding (1 to 5 MB); `--hold-tail` puts them at the head of the next clip and holds them
 there, so they are neither encoded again nor drawn again, and cuts them off the output. Both clips need the same size.
-Pinned frames cost extra rows in every forward pass; held ones do not.
+Pinned frames cost extra rows in every forward pass; held ones do not. The file also keeps the clip's `--sharpen`, and the clip
+that continues it gets the same.
 
 ```bash
 python scripts/generate.py "$PROMPT" ... --output out.mp4 --save-tail out.tail.safetensors

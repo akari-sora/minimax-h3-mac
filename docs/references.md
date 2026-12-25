@@ -52,6 +52,9 @@ The new part draws in its own tone: its first frame can come out too bright, and
 below the earlier clip. `--context-match-tone` eases the first 1.5 s in from the last pinned frame's brightness and
 colours, so the join neither flashes nor gets darker (0.3 s of CPU, off by default; a clear cut at the join is left alone).
 
+It is also softer than the earlier clip. `--sharpen 0.3` puts a part of the detail back while the mp4 is written: right after three joins
+0.70 to 0.76 of the earlier clip's (variance of the Laplacian) in place of 0.52 to 0.57, without halos at 1:1.
+
 On the 24 GB M6 at 480x864, 5 s, `--steps 5` (4 NFE): one picture took 560 s, a picture plus a reference voice 536 s
 and a continuation 769-771 s. Every run, the weights, reference videos and each fix: [docs/apple-m6-24gb.md](apple-m6-24gb.md#ref2va-reference-pictures-videos-and-audio-and-continuing-a-clip).
 Recording-driven clips use the same path: [Lip-sync](lip-sync.md).

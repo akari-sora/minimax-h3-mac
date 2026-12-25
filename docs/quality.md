@@ -132,23 +132,60 @@ of 10 s.
 
 ## Clips that start from a picture
 
-Use the 4-step LoRA, with its first step on two thirds of each side:
+Three steps with lightx2v's LoRA for first and last pictures, the first of them on two thirds of each side:
+
+```
+--resolution 864x480 --draft-resolution 576x320 --draft-steps 1 --draft-upsample learned --draft-carry-noise \
+--sigmas-video 1,0.973,0.75 --sharpen 0.15 \
+--turbo-lora models/MiniMax-H3-FL2V-Turbo-4step-v1.3-768p-MLX --image first.png --anchor first
+```
+
+It is made for four steps. `--sigmas-video` gives the picture's noise level at each step instead, because no shift of the usual grid
+fits three. What the levels do, on the same seeds:
+
+| `--sigmas-video` | What it does to the clip |
+|---|---|
+| 1, 0.923, 0.75 (`--steps 4 --sigma-shift-video 6`) | a first jump that long turns a waving hand orange-red |
+| 1, 0.96, 0.857 (`--steps 4 --sigma-shift-video 12`) | right colours, but the softest picture |
+| 1, 0.973, 0.65 and lower | sharp, but the fingers of a waving hand stick together |
+| **1, 0.973, 0.75** | **the hands and colours of four steps** |
+
+The face keeps closer to the picture's than with the four steps of Turbo v4: 0.60 against 0.55 (cosine of a face recognition network,
+mean over four clips of two people). Fine detail comes out 8 to 23 % lower (variance of the Laplacian), and `--sharpen 0.15` puts it back:
+a 3x3 mask on the brightness while the mp4 is written, which leaves the frames themselves as they are. With it the four clips were
++10, +2, -7 and +2 % against four steps, without halos along hair or more noise in dark places. In the fastest moment of a wave the
+fingers can merge for a frame or two, as with four steps.
+
+To make the LoRA:
+
+```bash
+hf download lightx2v/Minimax-h3-Turbo minimax_h3_fl2v_turbo_4step_v1.3_768p_comfyui_bf16.safetensors \
+  --revision ff0edf44b7a96e1b1b4a0c84287dfe9f6a7d133e --local-dir loras
+printf '%s  %s\n' 70103fd0d80a947ed4e7fe6f88915863d54ef22c5cab03bd5d2fd649385ffe1e \
+  loras/minimax_h3_fl2v_turbo_4step_v1.3_768p_comfyui_bf16.safetensors | shasum -a 256 -c - && \
+python scripts/convert_comfy_lora_to_mlx.py \
+  --source loras/minimax_h3_fl2v_turbo_4step_v1.3_768p_comfyui_bf16.safetensors \
+  --config models/MiniMax-H3-MLX-Argus-Calibrated-INT8/config.json \
+  --output-dir models/MiniMax-H3-FL2V-Turbo-4step-v1.3-768p-MLX --source-repo lightx2v/Minimax-h3-Turbo
+```
+
+Keep it to clips of about 5 s. Of four clips of 10 s one had a garbled subtitle and one a half transparent hand that came into the
+picture; the same seeds in the four steps of Turbo v4 had neither. Longer clips take those four steps, which need no second LoRA:
 
 ```
 --resolution 864x480 --draft-resolution 576x320 --draft-steps 1 --draft-upsample learned --draft-carry-noise \
 --steps 5 --turbo-lora models/MiniMax-H3-Turbo-v4-step600-EMA-MLX --image first.png --anchor first
 ```
 
-**Why not two.** `--draft-steps 2` saves another 29 s of a 5 s clip on the M6 but can leave garbled letters. H3 likes to write a spoken
+**Why only the first step is small.** With the four steps, `--draft-steps 2` saves another 29 s of a 5 s clip on the M6 but can leave garbled letters. H3 likes to write a spoken
 line into the picture as a subtitle, it does so in the second step, and letters do not survive the enlargement. Seven seeds of a scene
 with a spoken line gave white strokes across the face once and a second, garbled line under the subtitle three times. A scene
 where nobody speaks and the prompt mentions no words had a garbled subtitle in one seed of six. With one step the same seeds had
 neither, and the scene with the spoken line had neither with all four on the full canvas. Asking for no subtitles in the prompt
 does not prevent it.
 
-**Why four steps.** The 2-step LoRA draws another person. The clip's face against the picture's (cosine of a face recognition
-network, mean over the clip) was 0.66 with four steps and 0.54 with two, and the clip came out warmer and harder than its
-picture. `--picture-match-tone` corrects the colours; nothing corrects the face.
+**Why not the 2-step LoRA.** It draws another person. The clip's face against the picture's was 0.66 with the four steps of Turbo v4 and
+0.54 with two, and the clip came out warmer and harder than its picture. `--picture-match-tone` corrects the colours; nothing corrects the face.
 
 **Why the first may be small.** It settles where things are, the others draw them. On two thirds of each side a step
 takes 18 s in place of 51 s on the M6 24 GB. What decides the picture is how the estimate comes to the full canvas:
@@ -159,12 +196,15 @@ takes 18 s in place of 51 s on the M6 24 GB. What decides the picture is how the
 | the table of `learned` alone | clean, but softer from second to second |
 | **`learned`** | **clean, and as sharp as four full steps** |
 
-| Clip, engine time with every load | M6 24 GB | all four on the full canvas | Peak | M5 Ultra 256 GB | all four on the full canvas |
+| Clip, engine time with every load | M6 24 GB | four steps, all on the full canvas | Peak | M5 Ultra 256 GB | four steps, all on the full canvas |
 |---|---:|---:|---:|---:|---:|
-| 864x480, 5 s | 203 s | 231 s | 10.6 GB | 47 s | 53 s |
-| 864x480, 10 s | 544 s | 654 s | 11.2 GB | not measured | 129 s |
-| 1280x704, 5 s, draft 864x480 | 690 s | 788 s | 12.4 GB | not measured | 157 s |
-| 864x480, 5 s, `--draft-steps 2` | 174 s | 231 s | 10.4 GB | 40 s | 53 s |
+| **864x480, 5 s, three steps** | **154 s** | 231 s | 9.9 GB | **35 s** | 53 s |
+| 864x480, 5 s, four steps | 203 s | 231 s | 10.6 GB | 44 s | 53 s |
+| 864x480, 10 s, four steps | 544 s | 654 s | 11.2 GB | 107 s | 129 s |
+| 1280x704, 5 s, four steps, draft 864x480 | 690 s | 788 s | 12.4 GB | not measured | 157 s |
+| 864x480, 5 s, four steps, `--draft-steps 2` | 174 s | 231 s | 10.4 GB | 40 s | 53 s |
+
+On the M5 Ultra the 53, 129, 157 and 40 s are from an earlier round; four steps with the small first one took 47 and 117 s in it.
 
 A latent is not a picture, so a kernel made for pictures does not fit it. `learned` reads a table
 (`minimax_h3_mlx/latent_enlarge.npz.b64`) fitted on footage encoded at both sizes: each cell of the full canvas is a linear function
