@@ -51,6 +51,14 @@ python scripts/convert_int8_w8a8.py --transformer models/MiniMax-H3-MLX-Argus-Ca
   --out models/H3-W8A8-hadamard
 ```
 
+**只有要用 `--preset clean-24gb` 才需要**（有人脸的视频，见[第一个视频](first-video.zh-CN.md#有人脸的视频)）：替它做声音的四步 LoRA，另外下载，约 1.6 GB：
+
+```bash
+hf download water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX \
+  --revision 9771f9c606a50671bb94ee57191461602f02d1fc \
+  --local-dir models/MiniMax-H3-Turbo-v4-step600-EMA-MLX
+```
+
 ---
 
 ← 上一步：[选择 Mac](start.zh-CN.md) · 下一步：[第一个视频](first-video.zh-CN.md) → · [排错](troubleshooting.zh-CN.md)

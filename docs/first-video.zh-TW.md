@@ -21,7 +21,7 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --pre
 `--preset fast-24gb` 執行的正是下面的完整指令。你自己加的參數會取代預設組合裡的，加 `--print-argv` 則只印出完整指令、
 不生成。這個預設組合只做這段影片的畫面大小與長度（864x480、5 秒、文字生成影片）；缺少模型資料夾時，它在載入任何東西之前
 就停下，並印出補齊的指令。用 `pip install .` 安裝套件後，`minimax-h3-generate` 加上 `--models-dir /path/to/models`
-在任何資料夾都能做同一件事。
+在任何資料夾都能做同一件事。片子裡有人的話，另外有[第二個預設組合](#有人臉的影片)。
 
 <details>
 <summary>展開預設的完整指令（狐狸提示詞，seed 43）</summary>
@@ -81,6 +81,21 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
 - 時間是在 864x480、5 秒下量的。要做自己的影片，換掉提示詞與 seed。
 
 </details>
+
+## 有人臉的影片
+
+`fast-24gb` 是比較快的預設組合。它有時會在臉上留下像痣一樣的小黑點或黑色筆畫，聲音底下也有低沉的轟聲。片子裡有人時，用 `clean-24gb`：
+
+```bash
+python scripts/generate.py "A woman behind the counter of a small shop looks into the camera and smiles, close-up, daylight" \
+  --preset clean-24gb --output out/shop.mp4
+```
+
+做出來的畫面大小和長度一樣（864x480、5 秒、文字生成影片），花的時間比較久。差別是：兩步都在全尺寸上算，兩步 LoRA 只用 0.7 的強度，
+聲音先由四步 LoRA 做好；其他都和 `fast-24gb` 相同。這個四步 LoRA 要另外下載，約 1.6 GB（[安裝](install.zh-TW.md)）。
+
+這個做法在 24 GB M6 上花 136 秒（其中 6 秒在建快取，之後的影片直接讀），峰值 9.6 GB；在 256 GB M5 Ultra 上花 30 秒，那次另外加了
+`--memory-limit-gb 64 --dit-cache-mb 32768`。比較過哪些片子、黑點從哪裡來：[品質](quality.zh-TW.md#臉上的黑點和筆畫)。
 
 ---
 

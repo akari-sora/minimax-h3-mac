@@ -1037,6 +1037,8 @@ def resolve_args(
         unmet |= {dest_of[flag] for flag in cli_presets.DECODER_SWITCHES}
     if args.sound_lora:  # it takes the place of the extra step
         unmet |= {"audio_extra_steps", "audio_extra_context"}
+    if args.audio_extra_steps:  # and the other way round
+        unmet.add("sound_lora")
     for flag, value in cli_presets.preset_flags(name, models_dir, chip, cell):
         dest = dest_of[flag]
         if dest in explicit or dest in unmet or (dest == "resolution" and canvas_given):
@@ -1111,9 +1113,11 @@ def _check_preset_scope(parser: argparse.ArgumentParser, args: argparse.Namespac
         ("--ref-audio", args.ref_audio), ("--context-video", args.context_video),
     ) if on]
     if given:
+        remove = [flag for flag, _ in cli_presets.PRESETS[name]
+                  if flag.startswith(("--draft-", "--audio-extra-", "--sound-lora"))]
         parser.error(
             f"--preset {name} takes no references or context clip ({', '.join(given)} given). "
-            f"Drop {', '.join(given)}, {without} and remove --draft-resolution, --draft-upsample and --audio-extra-*"
+            f"Drop {', '.join(given)}, {without} and remove {', '.join(remove)}"
         )
     if args.drive_audio or args.audio_only:
         flag = "--drive-audio" if args.drive_audio else "--audio-only"

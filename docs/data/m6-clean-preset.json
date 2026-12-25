@@ -1,0 +1,43 @@
+{
+ "schema_version": 1,
+ "date": null,
+ "machine": "Apple M6, 24 GB unified memory",
+ "about": "--preset clean-24gb on the 24 GB M6. null is a value still to be measured: a test fails until none is left.",
+ "workload": {
+  "mode": "t2v",
+  "canvas": "864x480",
+  "frames": 124,
+  "duration_s": 5,
+  "seed": 43,
+  "prompt": "examples/int8-turbo-768x448/prompt.txt"
+ },
+ "flags": [
+  "--preset",
+  "clean-24gb"
+ ],
+ "timing": "Fresh process per clip, wall clock around scripts/generate.py, model loading through MP4 mux, profiler off. One warm-up first, which builds the VAE parameter and AdaLN caches.",
+ "macos": null,
+ "mlx": null,
+ "engine": null,
+ "warmup_s": null,
+ "runs_s": [
+  null,
+  null,
+  null
+ ],
+ "median_s": null,
+ "peak_footprint_bytes": [
+  null,
+  null,
+  null
+ ],
+ "mp4_sha256": null,
+ "wav_sha256": null,
+ "gate": {
+  "against": "stock-4step-turbo-v4",
+  "canvas": "864x480",
+  "mode": "t2v",
+  "how": null,
+  "verdict": null
+ }
+}

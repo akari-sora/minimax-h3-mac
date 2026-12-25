@@ -54,7 +54,7 @@ brew install ffmpeg
 python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --preset fast-24gb --output out/fox-fast.mp4
 ```
 
-`--preset fast-24gb` は [最初の動画](docs/first-video.ja.md) にある完全なコマンドと同じです。`--print-argv` を付けると表示します。
+`--preset fast-24gb` は [最初の動画](docs/first-video.ja.md) にある完全なコマンドと同じです。`--print-argv` を付けると表示します。プリセットは 2 つあり、こちらが速い方です。顔が映る動画には `--preset clean-24gb` を使ってください。時間は長くかかりますが、速い方が顔に残すことのある小さな黒い点や暗い線を避けられます（[使い分け](docs/first-video.ja.md#顔が映る動画)）。
 
 ## やりたいこと
 

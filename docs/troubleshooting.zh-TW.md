@@ -43,12 +43,14 @@ macOS 虛擬機回報的晶片名稱可能和主機不同，這時也只加共�
   repository"**：一個 `--include` 後面接了好幾個模式，`hf` 1.x 把多出來的模式當成檔名。改用一個 `--include` 加一個
   `--exclude`，像[安裝](install.zh-TW.md)裡那樣；加 `--dry-run` 可以先看會下載哪些檔案。
 - **`w8a8_manifest.json not found; run scripts/convert_int8_w8a8.py first`**：還沒建構 W8A8 權重檔。執行
-  [安裝](install.zh-TW.md)的最後一條指令。
+  [安裝](install.zh-TW.md)裡的 `convert_int8_w8a8.py` 那條指令。
 - **找不到 ffmpeg**：用 `brew install ffmpeg` 安裝，或用 `--ffmpeg /path/to/ffmpeg` 或 `MINIMAX_H3_FFMPEG` 指定。
 - **第一次執行比較慢**：用某個預設組合的第一次執行會在 `cache/` 建立 AdaLN 與 VAE 快取，多花約 5 秒。
 - **記憶體吃緊**：快速路徑在 24GB 的 M6 上峰值約 10 GB；不加 `--dit-cache-mb 6144` 是 6.1 GB，約慢 4 秒
   （一次執行；[第一支影片](first-video.zh-TW.md)）。
 - **快速路徑的影片和原始設定不一樣**：這是正常的。兩步取樣器在同一個 seed 下會產生另一段影片（[最佳化](optimizations.zh-TW.md)）。
+- **臉上有小黑點或黑色筆畫**：`--preset fast-24gb` 有時會這樣。改用 `--preset clean-24gb`，聲音底下的低沉轟聲也比較小；它花的時間比較久，
+  也要多下載一個 LoRA（[第一支影片](first-video.zh-TW.md#有人臉的影片)）。原因見[品質](quality.zh-TW.md#臉上的黑點和筆畫)。
 - **參考模式的主角往旁邊漂**：這是預設 v0.1 轉接器的已知問題（[參考素材與延伸](references.zh-TW.md)）。
 
 ## 回報

@@ -54,7 +54,7 @@ brew install ffmpeg
 python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --preset fast-24gb --output out/fox-fast.mp4
 ```
 
-`--preset fast-24gb` 就是[第一个视频](docs/first-video.zh-CN.md)里的完整命令；加 `--print-argv` 会打印它。
+`--preset fast-24gb` 就是[第一个视频](docs/first-video.zh-CN.md)里的完整命令；加 `--print-argv` 会打印它。预设有两个，这是比较快的一个。视频里有人脸时改用 `--preset clean-24gb`：花的时间更长，但能避免快的那个有时留在脸上的小黑点和黑色笔画（[什么时候用哪一个](docs/first-video.zh-CN.md#有人脸的视频)）。
 
 ## 任务
 

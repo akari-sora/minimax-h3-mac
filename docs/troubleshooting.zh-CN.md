@@ -43,12 +43,14 @@ macOS 虚拟机报告的芯片名称可能和宿主机不同，这时也只加�
   repository"**：一个 `--include` 后面接了好几个模式，`hf` 1.x 把多出来的模式当成文件名。改用一个 `--include` 加一个
   `--exclude`，像[安装](install.zh-CN.md)里那样；加 `--dry-run` 可以先看会下载哪些文件。
 - **`w8a8_manifest.json not found; run scripts/convert_int8_w8a8.py first`**：还没构建 W8A8 权重。运行
-  [安装](install.zh-CN.md)的最后一条命令。
+  [安装](install.zh-CN.md)里的 `convert_int8_w8a8.py` 那条命令。
 - **找不到 ffmpeg**：用 `brew install ffmpeg` 安装，或用 `--ffmpeg /path/to/ffmpeg` 或 `MINIMAX_H3_FFMPEG` 指定。
 - **第一次运行比较慢**：用某个预设的第一次运行会在 `cache/` 建立 AdaLN 和 VAE 缓存，多花约 5 秒。
 - **内存紧张**：快速路径在 24GB 的 M6 上峰值约 10 GB；不加 `--dit-cache-mb 6144` 是 6.1 GB，约慢 4 秒
   （一次运行；[第一个视频](first-video.zh-CN.md)）。
 - **快速路径的视频和原版不一样**：这是正常的。两步采样器在同一个种子下会生成另一段视频（[优化](optimizations.zh-CN.md)）。
+- **脸上有小黑点或黑色笔画**：`--preset fast-24gb` 有时会这样。改用 `--preset clean-24gb`，声音底下的低沉轰鸣也更小；它花的时间更长，
+  也要多下载一个 LoRA（[第一个视频](first-video.zh-CN.md#有人脸的视频)）。原因见[质量](quality.zh-CN.md#脸上的黑点和笔画)。
 - **参考模式的主体往一侧漂移**：这是默认 v0.1 适配器的已知问题（[参考素材与续写](references.zh-CN.md)）。
 
 ## 反馈

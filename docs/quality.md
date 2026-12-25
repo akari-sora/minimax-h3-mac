@@ -50,8 +50,8 @@ very small video (160x96) that is dropped; the 2-step LoRA then draws the pictur
 --sound-lora models/MiniMax-H3-Turbo-v4-step600-EMA-MLX
 ```
 
-It takes the place of `--audio-extra-steps` and its context option, also in a preset. Sound alone, four spoken 10 s scenes with
-five seeds each:
+It takes the place of `--audio-extra-steps` and its context option, also in a preset; `--preset clean-24gb` has it. Sound alone,
+four spoken 10 s scenes with five seeds each:
 
 | Video next to the sound | Character error rate | Clips with a wrong word | DNSMOS OVRL |
 |---|---:|---:|---:|
@@ -83,7 +83,9 @@ clip we made with two steps, dark dots and strokes came back on the face and the
 
 ## Dots and strokes on faces
 
-The recipe for clean faces: both steps on the full canvas, and the 2-step LoRA at 0.7 of its strength.
+The recipe for clean faces: both steps on the full canvas, and the 2-step LoRA at 0.7 of its strength. `--preset clean-24gb` is this
+recipe with the sound made first, for text to video at 864x480 and 5 s ([First video](first-video.md#clips-with-faces)). For another
+size or length, print its command with `--print-argv` and change that, or add these flags to your own:
 
 ```
 --resolution 864x480 --draft-resolution 864x480 --draft-upsample dct --draft-carry-noise \
@@ -122,8 +124,8 @@ Two switches go together:
 
 With both, a 576x320 draft had no strokes on a face in 30 clips of these scenes; the 448x256 draft with new noise had
 them in 11 of 30 (the same prompts and seeds, 5 s at 480P). It is the faster choice when no face is close to the camera; the
-dots of the first point stay. `--preset fast-24gb` still prints the 448x256 draft and the full strength; for people replace its
-two draft options with the ones above and add `--turbo-lora-scale 0.7`.
+dots of the first point stay. `--preset fast-24gb` keeps the 448x256 draft, the new noise and the full strength: it is quicker than
+`clean-24gb`, and right for clips without a face close to the camera.
 
 At 1280x704 a smaller draft is worse still. With an 864x480 draft the clip is a quarter faster (308 s on the M6, 66 s on the
 M5 Ultra), but small white and black dots lie on pillars, window frames and dark cloth, more of them in longer clips; a 640x352

@@ -57,6 +57,14 @@ python scripts/convert_int8_w8a8.py --transformer models/MiniMax-H3-MLX-Argus-Ca
   --out models/H3-W8A8-hadamard
 ```
 
+**`--preset clean-24gb` を使う場合だけ**（顔が映る動画、[最初の動画](first-video.ja.md#顔が映る動画)）：音を作る 4 ステップ LoRA を追加でダウンロードします。約 1.6 GB です：
+
+```bash
+hf download water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX \
+  --revision 9771f9c606a50671bb94ee57191461602f02d1fc \
+  --local-dir models/MiniMax-H3-Turbo-v4-step600-EMA-MLX
+```
+
 ---
 
 ← 前へ：[Mac を選ぶ](start.ja.md) · 次へ：[最初の動画](first-video.ja.md) → · [トラブルシューティング](troubleshooting.md)（英語）

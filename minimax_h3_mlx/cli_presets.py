@@ -11,28 +11,31 @@ Apple M6 runs that measured 91.5 s came before that flag, which gives the same m
 ``--w8a8-fc2-split-k 0`` gives their flags. Those runs also wrote a profile (``--forward-profile-json FILE``, the
 profiler on in both arms of the comparison); add it to time a run the same way.
 
-On top of arm F the preset passes the exact switches (``EXACT_FLAGS``: fused W8A8 epilogues, the ViT decoder without
-per-block evaluation, one SDPA call below 8,000 rows, the audio decoder's activations as Metal kernels and the mp4
-muxed while the video decodes) and, per chip, ``CHIP_FLAGS``: on the M5 Ultra one SDPA call
-over all heads and three switches for the video decoder, on the Apple M6 three switches for the video decoder. Each
-changes only the schedule: the mp4 and WAV are arm F's, byte for byte. A chip gets a flag only after a run on that
-chip showed the gain; on the Apple M6 one head per SDPA call stays the fastest. Arm F's own flags:
+``clean-24gb`` is for clips with faces and takes longer: the recipe of docs/quality.md ("Dots and strokes on faces",
+"Sound first"). It is ``fast-24gb`` with both picture steps on the full canvas, the pDMD LoRA at 0.7 of its strength and
+the sound made first by the 4-step LoRA instead of the extra audio step; ``_CLEAN_24GB_FLAGS`` has the difference.
+
+On top of these flags both presets pass the exact switches (``EXACT_FLAGS``: fused W8A8 epilogues, the ViT decoder
+without per-block evaluation, one SDPA call below 8,000 rows, the audio decoder's activations as Metal kernels and the
+mp4 muxed while the video decodes) and, per chip, ``CHIP_FLAGS``: on the M5 Ultra one SDPA call over all heads and
+three switches for the video decoder, on the Apple M6 three switches for the video decoder. Each changes only the
+schedule: ``fast-24gb``'s mp4 and WAV are arm F's, byte for byte. A chip gets a flag only after a run on that chip
+showed the gain; on the Apple M6 one head per SDPA call stays the fastest. Arm F's own flags:
 ``arm_f_off(chip)`` turns every one of them off again (``ARM_F_OFF`` for the switches every chip gets,
 ``chip_off(chip)`` for the chip's own).
 
-A preset is added only for a measured command. Low-memory, quality and automatic presets wait for their
-own measurements.
+A preset is added only for a measured command. Low-memory and automatic presets wait for their own measurements.
 
 Within a preset, each combination of conditioning, canvas and clip length is a *cell* (``FastCell``). Only a cell
 with a 24 GB measurement on record runs; any other combination is refused. A cell turns on when its evidence is
 added to ``PRESET_CELLS``: a ``docs/data`` record of a 24 GB machine whose workload covers both ends of the cell's
-frame range and, for every cell except the text-to-video 864x480 5 s one (measured before the gate existed), a
-passed gate against the stock 4-step Turbo-v4 run at the same canvas and conditioning. A cell without evidence is
+frame range and, for every cell except ``fast-24gb``'s text-to-video 864x480 5 s one (measured before the gate existed),
+a passed gate against the stock 4-step Turbo-v4 run at the same canvas and conditioning. A cell without evidence is
 never looked up.
 
 This module imports nothing heavy: ``--print-argv`` and the file checks run before MLX loads, unless a flag needs a
-module that imports it to check its value: ``--video-vae-gemm-tile``, which the preset gives on a base M6, and
-``--base-fused-kernels``.
+module that imports it to check its value: ``--video-vae-gemm-tile``, which the presets give on a base M6,
+``--sound-lora``, which ``clean-24gb`` gives, and ``--base-fused-kernels``.
 """
 
 from __future__ import annotations
@@ -48,6 +51,7 @@ from typing import Mapping, TypedDict
 
 DEFAULT_MODELS_DIR = "models"
 FAST_24GB = "fast-24gb"
+CLEAN_24GB = "clean-24gb"
 
 
 # (flag, value) in the published order; "{models}" is replaced by --models-dir (default "models").
@@ -102,6 +106,16 @@ _FAST_24GB_FLAGS: tuple[tuple[str, str | None], ...] = (
     ("--require-muxed-mp4", None),
 )
 
+# What clean-24gb changes in the flags above, and what it adds (docs/quality.md has the measurements).
+_CLEAN_24GB_CHANGES = {"--turbo-lora-scale": "0.7", "--draft-resolution": "864x480", "--draft-upsample": "dct"}
+_CLEAN_24GB_FLAGS: tuple[tuple[str, str | None], ...] = tuple(
+    (flag, _CLEAN_24GB_CHANGES.get(flag, value)) for flag, value in _FAST_24GB_FLAGS
+    if flag not in ("--audio-extra-steps", "--audio-extra-context")  # the generator refuses them next to --sound-lora
+) + (
+    ("--draft-carry-noise", None),
+    ("--sound-lora", "{models}/MiniMax-H3-Turbo-v4-step600-EMA-MLX"),
+)
+
 # Exact switches, every chip: the same mp4 and WAV as the flags above, with less work or more overlap.
 EXACT_FLAGS: tuple[tuple[str, str | None], ...] = (
     ("--sdpa-serial-heads-min-rows", "8000"),
@@ -113,7 +127,8 @@ EXACT_FLAGS: tuple[tuple[str, str | None], ...] = (
     ("--stream-mux", None),
 )
 
-# Your own flags that undo EXACT_FLAGS, so ``--preset fast-24gb`` plus these (and ``chip_off``) runs arm F's flags.
+# Your own flags that undo EXACT_FLAGS, so ``--preset fast-24gb`` plus these (and ``chip_off``) runs arm F's flags,
+# and ``clean-24gb`` plus these its own flags without the exact switches.
 ARM_F_OFF = ("--sdpa-serial-heads-min-rows 0 --no-video-vae-no-block-eval --no-w8a8-fused-residual "
              "--no-w8a8-fused-swiglu-quant --no-w8a8-fused-adaln-quant --no-audio-fast-activation --no-stream-mux")
 
@@ -160,12 +175,15 @@ def chip_off(chip: str | None) -> str:
 
 
 def arm_f_off(chip: str | None) -> str:
-    """Your own flags that turn everything the preset adds to arm F off again on ``chip``."""
+    """Your own flags that turn every exact switch a preset adds off again on ``chip``: arm F for ``fast-24gb``."""
 
     return f"{ARM_F_OFF} {chip_off(chip)}".strip()
 
 
-PRESETS: dict[str, tuple[tuple[str, str | None], ...]] = {FAST_24GB: _FAST_24GB_FLAGS + EXACT_FLAGS}
+PRESETS: dict[str, tuple[tuple[str, str | None], ...]] = {
+    FAST_24GB: _FAST_24GB_FLAGS + EXACT_FLAGS,
+    CLEAN_24GB: _CLEAN_24GB_FLAGS + EXACT_FLAGS,
+}
 
 # Conditioning of a request, from its --anchor list (one anchor per --image, in order).
 MODES: dict[tuple[str, ...], str] = {(): "t2v", ("first",): "i2v", ("last",): "l2v", ("first", "last"): "fl2v"}
@@ -199,8 +217,12 @@ class FastCell:
 FAST_24GB_CELLS: tuple[FastCell, ...] = (
     FastCell("t2v", (864, 480), (124, 124), (448, 256), evidence=("docs/data/m6-fast-path.json",)),
 )
-PRESET_CELLS: dict[str, tuple[FastCell, ...]] = {FAST_24GB: FAST_24GB_CELLS}
-# The preset's own canvas and clip length, used when the caller gives none.
+# Its first step runs on the clip's own canvas.
+CLEAN_24GB_CELLS: tuple[FastCell, ...] = (
+    FastCell("t2v", (864, 480), (124, 124), (864, 480), evidence=("docs/data/m6-clean-preset.json",)),
+)
+PRESET_CELLS: dict[str, tuple[FastCell, ...]] = {FAST_24GB: FAST_24GB_CELLS, CLEAN_24GB: CLEAN_24GB_CELLS}
+# fast-24gb's own canvas and clip length, used when the caller gives none.
 FAST_24GB_CANVAS = FAST_24GB_CELLS[0].canvas
 FAST_24GB_FRAMES = FAST_24GB_CELLS[0].frames[0]
 
@@ -245,17 +267,20 @@ def cell_problem(
 
 PRESET_HELP = (
     "fast-24gb: the published fast command (README fox example): text to video, 864x480, 5 s, the pDMD 2-NFE "
-    "LoRA, W8A8 DiT store, seed 43. Model folders are read from --models-dir as laid out in docs/install.md. Your own "
+    "LoRA, W8A8 DiT store, seed 43. clean-24gb: the same size, length and seed for clips with faces, where fast-24gb can "
+    "leave small black dots and dark strokes. It takes longer: both steps on the full canvas, the LoRA at 0.7, and the "
+    "sound made first by the 4-step LoRA (--sound-lora, one more download), with less rumble; docs/quality.md. "
+    "For both: model folders are read from --models-dir as laid out in docs/install.md. Your own "
     "flags replace the preset's, and so do model paths set in MINIMAX_H3_CHECKPOINT, MINIMAX_H3_TRANSFORMER, "
     "MINIMAX_H3_TEXT_ENCODER or MINIMAX_H3_TURBO_LORA (stderr and --print-argv show which); a flag beats the "
     "variable. Only measured combinations run (today text to video at 864x480 for 5 s); other canvases, lengths, "
     "keyframes, references, voice driving and the block cache are refused, and so is --aspect (give --resolution). "
-    "It includes --w8a8-fc2-split-k 2; the Apple M6 91.5 s runs came before that flag (same mp4 "
-    "and WAV): --w8a8-fc2-split-k 0 gives their flags, and they also passed --forward-profile-json FILE. It also "
-    "passes the exact switches (--w8a8-fused-*, --video-vae-no-block-eval, --sdpa-serial-heads-min-rows 8000, "
+    "Both include --w8a8-fc2-split-k 2; fast-24gb's Apple M6 91.5 s runs came before that flag (same mp4 "
+    "and WAV): --w8a8-fc2-split-k 0 gives their flags, and they also passed --forward-profile-json FILE. Both also "
+    "pass the exact switches (--w8a8-fused-*, --video-vae-no-block-eval, --sdpa-serial-heads-min-rows 8000, "
     "--audio-fast-activation, --stream-mux) and more of them on some chips ("
     + "; ".join(f"{chip}: {_joined(flags)}" for chip, flags in CHIP_FLAGS.items())
-    + "); the mp4 and WAV stay the same. For the published flags without them add --sdpa-serial-heads-min-rows 0 and "
+    + "); fast-24gb's mp4 and WAV stay the same. For the published flags without them add --sdpa-serial-heads-min-rows 0 and "
     "the --no- form of the other six ("
     + "; ".join(f"{chip}: also {chip_off(chip)}" for chip in CHIP_FLAGS) + ")."
 )
@@ -265,6 +290,7 @@ CHECKPOINT_REPO = ("MiniMaxAI/MiniMax-H3", "12253298adb81e36757eabebb81d2ba1c0cc
 TRANSFORMER_REPO = ("water1234/MiniMax-H3-MLX-Argus-Calibrated-INT8", "70505b09c80e298e684d798d8e0f946937dcfad4")
 LORA_REPO = ("pdmd2026/pdmd_2NFE_lora", "3bc1bf125da77483a5d7819dae6b745b0404dadf")
 LORA_FILE = "lora_model_0.safetensors"
+SOUND_LORA_REPO = ("water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX", "9771f9c606a50671bb94ee57191461602f02d1fc")
 SOURCE_REPO_URL = "https://github.com/akari-sora/minimax-h3-mac"
 
 # Bytes of a complete copy of each asset at the pinned revisions (one reference install). The checkpoint is
@@ -273,6 +299,7 @@ ASSET_BYTES = {
     "--checkpoint": 77_770_657_762,
     "--transformer": 37_797_146_892,
     "--turbo-lora": 1_383_684_660,
+    "--sound-lora": 1_559_969_096,  # half of it a single-file copy of the shards
     "--text-encoder": 14_152_326_853,
     "--w8a8-weights": 19_279_854_495,
 }
@@ -490,6 +517,18 @@ def check_assets(args, env: Mapping[str, str] | None = None) -> list[MissingAsse
                    f"then pass DIR/{LORA_FILE} as --turbo-lora")
         found.append(MissingAsset("--turbo-lora", str(lora), "file not found", fix))
 
+    if args.sound_lora:
+        from minimax_h3_mlx.native_turbo_lora import missing_files
+
+        root = Path(args.sound_lora)
+        problems = missing_files(root) if root.is_dir() else []  # one adapter file is fine too
+        if not root.exists():
+            problems = ["folder not found"]
+        if problems:
+            repo, rev = SOUND_LORA_REPO
+            found.append(MissingAsset("--sound-lora", str(root), _summarise(problems), (
+                f"hf download {repo} --revision {rev} --local-dir {_q(root)}",)))
+
     from minimax_h3_mlx.media_tools import resolve_media_tool
 
     ffmpeg = resolve_media_tool("ffmpeg", args.ffmpeg, env=env_map)
@@ -520,8 +559,9 @@ class DiskReport(TypedDict):
 def disk_report(args, missing: list[MissingAsset], models_dir: str) -> DiskReport:
     """An estimate of the disk space still needed: missing assets plus first-run caches, and the free space."""
 
+    assets = {flag: size for flag, size in ASSET_BYTES.items() if flag != "--sound-lora" or args.sound_lora}
     missing_flags = {item.flag for item in missing}
-    to_get = sum(size for flag, size in ASSET_BYTES.items() if flag in missing_flags)
+    to_get = sum(size for flag, size in assets.items() if flag in missing_flags)
     cache_bytes = 0
     for flag, size in CACHE_BYTES_ESTIMATE.items():
         folder = getattr(args, flag.lstrip("-").replace("-", "_"), None)
@@ -534,7 +574,7 @@ def disk_report(args, missing: list[MissingAsset], models_dir: str) -> DiskRepor
         free = None
     return {
         "estimate": True,
-        "complete_install_bytes": sum(ASSET_BYTES.values()) + sum(CACHE_BYTES_ESTIMATE.values()),
+        "complete_install_bytes": sum(assets.values()) + sum(CACHE_BYTES_ESTIMATE.values()),
         "to_download_or_build_bytes": to_get,
         "first_run_cache_bytes": cache_bytes,
         "free_bytes": free,
