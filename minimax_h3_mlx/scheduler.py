@@ -32,6 +32,19 @@ def _linspace_1_to_0(n: int) -> np.ndarray:
     return out.astype(np.float32)
 
 
+def explicit_sigmas(levels, num_sigmas: int) -> list[float]:
+    """Check noise levels given one by one, one per forward, and return them with the closing 0 as a schedule.
+
+    The first is 1 (a run starts from noise), they fall and stay above 0, and with the 0 there are ``num_sigmas`` of them.
+    """
+    values = [float(v) for v in levels]
+    if not values or values[0] != 1.0 or not all(0.0 < b < a for a, b in zip(values, values[1:])):
+        raise ValueError(f"noise levels start at 1, fall and stay above 0, got {values}")
+    if len(values) + 1 != int(num_sigmas):
+        raise ValueError(f"{len(values)} noise levels make {len(values)} forwards, {len(values) + 1} sigma points; got {num_sigmas}")
+    return [*values, 0.0]
+
+
 class MiniMaxH3Scheduler:
     """Rectified-flow Euler scheduler (``eta = 0``) with exponential sigma shift.
 

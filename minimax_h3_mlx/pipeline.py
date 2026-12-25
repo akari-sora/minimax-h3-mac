@@ -52,7 +52,7 @@ from .packing import (
     unpatchify_video_tokens,
     video_latent_num_frames,
 )
-from .scheduler import MiniMaxH3Scheduler
+from .scheduler import MiniMaxH3Scheduler, explicit_sigmas
 
 if TYPE_CHECKING:
     from .clip_tail import ClipTail
@@ -587,10 +587,15 @@ class MiniMaxH3Pipeline:
 
     # -- schedule -----------------------------------------------------------------------------
 
-    def _build_schedules(self, num_inference_steps: int):
+    def _build_schedules(self, num_inference_steps: int, sigmas_video=None):
+        """The picture's and the sound's schedule. ``sigmas_video``: the picture's noise level at each forward instead of its
+        shifted grid (:func:`~.scheduler.explicit_sigmas`); the sound keeps its own grid of as many forwards."""
         video = MiniMaxH3Scheduler(shift=self.config.sigma_shift_video)
         audio = MiniMaxH3Scheduler(shift=self.config.sigma_shift_audio)
-        video.set_timesteps(num_inference_steps)
+        if sigmas_video is None:
+            video.set_timesteps(num_inference_steps)
+        else:
+            video.set_timesteps(sigmas=explicit_sigmas(sigmas_video, num_inference_steps))
         audio.set_timesteps(num_inference_steps)
         return video, audio
 
@@ -783,7 +788,7 @@ class MiniMaxH3Pipeline:
         return sa * u / (1.0 + (sa - 1.0) * u)
 
     def _draft_refine_schedule(
-        self, num_inference_steps, draft_steps, refine_sigma, refine_steps, refine_audio, audio_extra_steps=0
+        self, num_inference_steps, draft_steps, refine_sigma, refine_steps, refine_audio, audio_extra_steps=0, sigmas_video=None
     ):
         """Split one run into draft forwards (small canvas) and refine forwards (full canvas).
 
@@ -798,11 +803,15 @@ class MiniMaxH3Pipeline:
         sees the same timesteps as with ``K = 0``; during the extra forwards it is held at the first
         refine timestep (its predictions are discarded), see :meth:`_denoise_draft_refine`.
 
+        ``sigmas_video`` (not with ``refine_sigma``): the picture's noise levels one by one, see :meth:`_build_schedules`.
+
         Returns ``(video_sched, audio_sched, refine_sched, draft_ts, refine_ts, extra_ts)``:
         ``refine_sched`` is ``None`` when the refine continues ``video_sched``/``audio_sched``; ``*_ts``
         hold one ``(video_t, audio_t)`` per forward; ``extra_ts`` is empty unless ``K > 0``.
         """
-        video_sched, audio_sched = self._build_schedules(num_inference_steps)
+        if sigmas_video is not None and refine_sigma is not None:
+            raise ValueError("sigmas_video gives every noise level of the picture: no refine_sigma")
+        video_sched, audio_sched = self._build_schedules(num_inference_steps, sigmas_video)
         extra = int(audio_extra_steps)
         if extra < 0:
             raise ValueError(f"audio_extra_steps must be >= 0, got {audio_extra_steps}")
@@ -1353,6 +1362,7 @@ class MiniMaxH3Pipeline:
         video_sink=None,
         hold_tail: "ClipTail | None" = None,
         save_tail: bool = False,
+        sigmas_video: list[float] | None = None,
     ) -> GenerationResult:
         """Generate a clip.
 
@@ -1431,6 +1441,8 @@ class MiniMaxH3Pipeline:
                 the earlier clip's. Not with a motion context, keyframes, drive_audio, a loudness
                 target or draft-then-refine.
             save_tail: also return this clip's own tail, as ``result.tail``.
+            sigmas_video: the picture's noise level at each forward (the first is 1), instead of the grid its shift gives;
+                ``num_inference_steps`` is one more than there are. The sound keeps its grid. Not with ``refine_sigma``.
         """
         run_started = time.perf_counter()
         self._prewarm_thread = None
@@ -1491,7 +1503,7 @@ class MiniMaxH3Pipeline:
                 raise ValueError(f"audio_extra_context must be 'draft' or 'none', got {audio_extra_context!r}")
             # Built (and validated) before anything loads; the schedulers are first stepped in the loop.
             draft_schedule = self._draft_refine_schedule(
-                num_inference_steps, draft_steps, refine_sigma, refine_steps, refine_audio, audio_extra_steps
+                num_inference_steps, draft_steps, refine_sigma, refine_steps, refine_audio, audio_extra_steps, sigmas_video
             )
         elif draft_steps is not None or refine_sigma is not None or refine_steps is not None or audio_extra_steps or draft_carry_noise:
             raise ValueError(
@@ -1866,7 +1878,7 @@ class MiniMaxH3Pipeline:
                 )
                 print(f"draft-then-refine: {len(draft_ts)} draft{extra_note} + {len(refine_ts)} full-canvas forward(s)")
         else:
-            video_sched, audio_sched = self._build_schedules(num_inference_steps)
+            video_sched, audio_sched = self._build_schedules(num_inference_steps, sigmas_video)
             timestep_table, plan = self._row_timestep_plan(
                 layout,
                 video_sched.timesteps,

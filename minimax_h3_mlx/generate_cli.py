@@ -148,6 +148,17 @@ def _parse_resolution(value: str) -> tuple[int, int]:
     return width, height
 
 
+def _parse_sigmas(value: str) -> list[float]:
+    """The picture's noise levels of --sigmas-video: 1 first, falling, above 0 (the closing 0 is not written)."""
+    try:
+        levels = [float(part) for part in value.split(",")]
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"noise levels are numbers with commas between them, e.g. 1,0.96,0.75; got {value!r}") from exc
+    if levels[0] != 1.0 or not all(0.0 < b < a for a, b in zip(levels, levels[1:])):
+        raise argparse.ArgumentTypeError(f"noise levels start at 1, fall and stay above 0 (the last 0 is left out), got {value!r}")
+    return levels
+
+
 def _validate_canvas_dimension(name: str, value: int) -> None:
     if value <= 0:
         raise argparse.ArgumentTypeError(f"{name} must be positive, got {value}")
@@ -450,6 +461,14 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=None,
         help="video scheduler shift override required by some Turbo adapters",
+    )
+    parser.add_argument(
+        "--sigmas-video",
+        type=_parse_sigmas,
+        default=None,
+        metavar="1,S2,S3,...",
+        help="the picture's noise level at each forward, one by one and starting at 1, instead of the grid of --steps and "
+        "--sigma-shift-video; sets --steps. The sound keeps its own grid (--sigma-shift-audio). Not with --refine-sigma",
     )
     parser.add_argument(
         "--sigma-shift-audio",
@@ -1205,6 +1224,13 @@ def _validate(parser: argparse.ArgumentParser, args: argparse.Namespace, env: Ma
         args.turbo_lora = env_map.get(TURBO_LORA_ENV_VAR)
 
     preset = PROFILE_PRESETS[args.profile]
+    if args.sigmas_video is not None:
+        if args.sigma_shift_video is not None or args.refine_sigma is not None:
+            parser.error("--sigmas-video gives every noise level of the picture: no --sigma-shift-video and no --refine-sigma")
+        points = len(args.sigmas_video) + 1
+        if args.steps not in (None, points):
+            parser.error(f"--sigmas-video has {points - 1} noise levels, one per forward: --steps must be {points}, or left out")
+        args.steps = points
     if args.steps is None:
         args.steps = preset.steps_sigma_points
     if args.low_memory is None:
@@ -1703,6 +1729,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 else {}
             ),
             **({"sound_lora": args.sound_lora, "sound_steps": args.sound_steps} if args.sound_lora else {}),
+            **({"sigmas_video": args.sigmas_video} if args.sigmas_video else {}),
             **drive_kwargs,
             **({"video_sink": video_sink} if video_sink is not None else {}),
         )
