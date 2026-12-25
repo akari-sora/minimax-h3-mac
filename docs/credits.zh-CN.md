@@ -15,7 +15,7 @@
 - MiniMax-H3 官方权重：<https://huggingface.co/MiniMaxAI/MiniMax-H3>
 - Argus 校准 MLX INT8 DiT：<https://huggingface.co/water1234/MiniMax-H3-MLX-Argus-Calibrated-INT8>
 - Argus 原生 MLX BF16 Turbo：<https://huggingface.co/water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX>
-- LightX2V Turbo v1.0 768p，以及 Ref2V Turbo 4-step v1.0 768p LoRA（参考模式视频可选用）：<https://huggingface.co/lightx2v/Minimax-h3-Turbo>
+- LightX2V Turbo v1.0 768p，Ref2V Turbo 4-step v1.0 768p LoRA（参考模式视频可选用），以及 FL2V Turbo 4-step v1.3 768p LoRA（从首帧或尾帧图片生成时可选用）：<https://huggingface.co/lightx2v/Minimax-h3-Turbo>
 - Larry Turbo LoRA 原始发布：<https://huggingface.co/larryvrh/MiniMax-H3-Turbo-Lora>
 - pDMD 2-NFE LoRA（快速路径）：<https://huggingface.co/pdmd2026/pdmd_2NFE_lora>
 - Comfy-Org Ref2V Turbo 4-step v0.1 LoRA（参考模式视频和配音的默认）：<https://huggingface.co/Comfy-Org/MiniMax-H3>
@@ -36,7 +36,7 @@ MiniMax-H3 完全相同的 LICENSE 文件（sha256 `59b99642b95ea21630e311198ddb
 | [water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX](https://huggingface.co/water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX) | 原生 MLX BF16 Turbo LoRA | `9771f9c6` | `apache-2.0`; 基础模型 MiniMaxAI/MiniMax-H3 | 无 |
 | [pdmd2026/pdmd_2NFE_lora](https://huggingface.co/pdmd2026/pdmd_2NFE_lora) | pDMD 2-NFE LoRA（快速路径） | `3bc1bf12` | `apache-2.0`; 基础模型 MiniMaxAI/MiniMax-H3 | 无 |
 | [larryvrh/MiniMax-H3-Turbo-Lora](https://huggingface.co/larryvrh/MiniMax-H3-Turbo-Lora) | Turbo LoRA 原始发布，在你的 Mac 上转换 | `43a74557` | `apache-2.0`; 基础模型 Comfy-Org/MiniMax-H3 | 无 |
-| [lightx2v/Minimax-h3-Turbo](https://huggingface.co/lightx2v/Minimax-h3-Turbo) | 768p Turbo；Ref2V Turbo 4-step v1.0 768p LoRA | `e6346777`, `ff0edf44` | `other` (minimax-h3-community-license-agreement) | LICENSE（MiniMax 原文）, NOTICE |
+| [lightx2v/Minimax-h3-Turbo](https://huggingface.co/lightx2v/Minimax-h3-Turbo) | 768p Turbo；Ref2V Turbo 4-step v1.0 768p LoRA；FL2V Turbo 4-step v1.3 768p LoRA | `e6346777`, `ff0edf44` | `other` (minimax-h3-community-license-agreement) | LICENSE（MiniMax 原文）, NOTICE |
 | [Comfy-Org/MiniMax-H3](https://huggingface.co/Comfy-Org/MiniMax-H3) | Ref2V Turbo 4-step v0.1 LoRA | `4b53a351` | `other`（minimax-h3-community-license-agreement；链接到 MiniMax-H3 的 LICENSE） | 无 |
 | [PrunaAI/P-Image-OSS](https://huggingface.co/PrunaAI/P-Image-OSS) | P-Image-OSS 图片模型 | `e6030847` | `other` (minimax-h3-community-license-agreement) | LICENSE（MiniMax 原文）, LICENSE-APACHE, NOTICE |
 | [PrunaAI/P-Image-OSS-Comfy](https://huggingface.co/PrunaAI/P-Image-OSS-Comfy) | P-Image-OSS LoRA | `177745a6` | `other` (minimax-h3-community-license-agreement) | LICENSE（MiniMax 原文）, LICENSE-APACHE, NOTICE |
@@ -58,7 +58,7 @@ MiniMax-H3 完全相同的 LICENSE 文件（sha256 `59b99642b95ea21630e311198ddb
 - **PipeNetwork**：MiniMax-H3 的早期 MLX 移植与社区基础实现，为本仓库的 Mac 本地化工作提供了重要基础：<https://github.com/PipeNetwork/minimax-h3-mlx>
 - **Pruna AI**：图片路径运行的图片模型 P-Image-OSS：<https://huggingface.co/PrunaAI/P-Image-OSS>
 - **Comfy-Org**：Ref2V Turbo v0.1 LoRA，参考模式视频和配音的默认：<https://huggingface.co/Comfy-Org/MiniMax-H3>
-- **LightX2V**：768p Turbo，以及参考模式视频可选用的 Ref2V Turbo 4-step v1.0 768p LoRA：<https://huggingface.co/lightx2v/Minimax-h3-Turbo>
+- **LightX2V**：768p Turbo，参考模式视频可选用的 Ref2V Turbo 4-step v1.0 768p LoRA，以及从图片生成时可选用的 FL2V Turbo 4-step v1.3 768p LoRA：<https://huggingface.co/lightx2v/Minimax-h3-Turbo>
 - **Hugging Face diffusers**（P-Image-OSS 参考管线）与 **mlx-vlm**（MLX 上的 Qwen3-VL 文本编码器）。
 
 Powered by MiniMax H3.
@@ -72,7 +72,7 @@ Powered by MiniMax H3.
 - **模型权重：** 本仓库不包含任何权重，所有链接都指向官方来源。MiniMax-H3 受 [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE)
   约束；我们把该许可证所定义的“Model Derivatives”（例如 INT8 DiT、Turbo 与 pDMD LoRA、你自己构建的 W8A8 权重目录）也视为
   受其约束，并另受各自的许可证约束（例如 pDMD LoRA 标注为 Apache-2.0）。Pruna AI 的 P-Image-OSS 与
-  Ref2V Turbo LoRA（Comfy-Org v0.1、LightX2V v1.0 768p）同样采用 MiniMax 许可证；P-Image-OSS 的文本编码器也基于 Qwen3-VL-4B，其中这部分为 Apache-2.0。MiniMax H3 社区许可证只在其“Applicable Territory”（适用地区）内授予权利，适用地区不包括欧盟、英国、韩国和美国；
+  Ref2V Turbo LoRA（Comfy-Org v0.1、LightX2V v1.0 768p）和 LightX2V 的 FL2V Turbo LoRA 同样采用 MiniMax 许可证；P-Image-OSS 的文本编码器也基于 Qwen3-VL-4B，其中这部分为 Apache-2.0。MiniMax H3 社区许可证只在其“Applicable Territory”（适用地区）内授予权利，适用地区不包括欧盟、英国、韩国和美国；
   在这些地区使用不在许可范围内。许可证中包含可接受使用政策（Acceptable Use Policy）。下载前请先阅读；义务摘要见下方。
 - **生成内容：** 可接受使用政策要求，在公开场合发布机器生成的内容时，必须清楚、显著地标明。本仓库中的每段视频和每一帧
   都是由 MiniMax H3 AI 生成的，图片则由 P-Image-OSS AI 生成。`generate.py --ai-label` 和

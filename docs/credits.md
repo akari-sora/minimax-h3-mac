@@ -16,7 +16,7 @@
 - Upstream MiniMax-H3: <https://huggingface.co/MiniMaxAI/MiniMax-H3>
 - Argus calibrated MLX INT8 DiT: <https://huggingface.co/water1234/MiniMax-H3-MLX-Argus-Calibrated-INT8>
 - Argus native MLX BF16 Turbo: <https://huggingface.co/water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX>
-- LightX2V Turbo v1.0 768p, and the Ref2V Turbo 4-step v1.0 768p LoRA (optional for reference-mode video): <https://huggingface.co/lightx2v/Minimax-h3-Turbo>
+- LightX2V Turbo v1.0 768p, the Ref2V Turbo 4-step v1.0 768p LoRA (optional for reference-mode video), and the FL2V Turbo 4-step v1.3 768p LoRA (optional for clips from a first or last picture): <https://huggingface.co/lightx2v/Minimax-h3-Turbo>
 - Original Larry Turbo LoRA release: <https://huggingface.co/larryvrh/MiniMax-H3-Turbo-Lora>
 - pDMD 2-NFE LoRA (fast path): <https://huggingface.co/pdmd2026/pdmd_2NFE_lora>
 - Comfy-Org Ref2V Turbo 4-step v0.1 LoRA (the default for reference-mode video and voice lines): <https://huggingface.co/Comfy-Org/MiniMax-H3>
@@ -38,7 +38,7 @@ Nothing is mirrored here; every row links to its source.
 | [water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX](https://huggingface.co/water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX) | native MLX BF16 Turbo LoRA | `9771f9c6` | `apache-2.0`; base model MiniMaxAI/MiniMax-H3 | none |
 | [pdmd2026/pdmd_2NFE_lora](https://huggingface.co/pdmd2026/pdmd_2NFE_lora) | pDMD 2-NFE LoRA (fast path) | `3bc1bf12` | `apache-2.0`; base model MiniMaxAI/MiniMax-H3 | none |
 | [larryvrh/MiniMax-H3-Turbo-Lora](https://huggingface.co/larryvrh/MiniMax-H3-Turbo-Lora) | original Turbo LoRA, converted on your Mac | `43a74557` | `apache-2.0`; base model Comfy-Org/MiniMax-H3 | none |
-| [lightx2v/Minimax-h3-Turbo](https://huggingface.co/lightx2v/Minimax-h3-Turbo) | 768p Turbo; Ref2V Turbo 4-step v1.0 768p LoRA | `e6346777`, `ff0edf44` | `other` (minimax-h3-community-license-agreement) | LICENSE (MiniMax text), NOTICE |
+| [lightx2v/Minimax-h3-Turbo](https://huggingface.co/lightx2v/Minimax-h3-Turbo) | 768p Turbo; Ref2V Turbo 4-step v1.0 768p LoRA; FL2V Turbo 4-step v1.3 768p LoRA | `e6346777`, `ff0edf44` | `other` (minimax-h3-community-license-agreement) | LICENSE (MiniMax text), NOTICE |
 | [Comfy-Org/MiniMax-H3](https://huggingface.co/Comfy-Org/MiniMax-H3) | Ref2V Turbo 4-step v0.1 LoRA | `4b53a351` | `other` (minimax-h3-community-license-agreement; links the MiniMax-H3 LICENSE) | none |
 | [PrunaAI/P-Image-OSS](https://huggingface.co/PrunaAI/P-Image-OSS) | P-Image-OSS image model | `e6030847` | `other` (minimax-h3-community-license-agreement) | LICENSE (MiniMax text), LICENSE-APACHE, NOTICE |
 | [PrunaAI/P-Image-OSS-Comfy](https://huggingface.co/PrunaAI/P-Image-OSS-Comfy) | P-Image-OSS LoRA | `177745a6` | `other` (minimax-h3-community-license-agreement) | LICENSE (MiniMax text), LICENSE-APACHE, NOTICE |
@@ -61,7 +61,7 @@ This project builds on the work of the following projects and teams:
 - **PipeNetwork:** the early MiniMax-H3 MLX port and community foundation that provided an important basis for this Mac localization: <https://github.com/PipeNetwork/minimax-h3-mlx>
 - **Pruna AI:** P-Image-OSS, the image model the image path runs: <https://huggingface.co/PrunaAI/P-Image-OSS>
 - **Comfy-Org:** the Ref2V Turbo v0.1 LoRA, the default for reference-mode video and voice lines: <https://huggingface.co/Comfy-Org/MiniMax-H3>
-- **LightX2V:** the 768p Turbo and the Ref2V Turbo 4-step v1.0 768p LoRA, optional for reference-mode video: <https://huggingface.co/lightx2v/Minimax-h3-Turbo>
+- **LightX2V:** the 768p Turbo, the Ref2V Turbo 4-step v1.0 768p LoRA, optional for reference-mode video, and the FL2V Turbo 4-step v1.3 768p LoRA, optional for clips from a picture: <https://huggingface.co/lightx2v/Minimax-h3-Turbo>
 - **Hugging Face diffusers** (the P-Image-OSS reference pipeline) and **mlx-vlm** (the Qwen3-VL text encoders in MLX).
 
 Powered by MiniMax H3.
@@ -75,8 +75,8 @@ Powered by MiniMax H3.
 - **Model weights:** this repository contains no weights; every link points to the official source. MiniMax-H3 is under the
   [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE); we treat its
   "Model Derivatives" as that licence defines them (such as the INT8 DiT, the Turbo and pDMD LoRAs and the W8A8 store
-  you build) as under it too, in addition to any licence of their own (the pDMD LoRA, for example, is tagged Apache-2.0). P-Image-OSS by Pruna AI
-  and the Ref2V Turbo LoRAs (Comfy-Org v0.1, LightX2V v1.0 768p) are under the same MiniMax licence; P-Image-OSS's text encoder is also based on
+  you build) as under it too, in addition to any licence of their own (the pDMD LoRA, for example, is tagged Apache-2.0). P-Image-OSS by Pruna AI,
+  the Ref2V Turbo LoRAs (Comfy-Org v0.1, LightX2V v1.0 768p), and LightX2V's FL2V Turbo LoRA are under the same MiniMax licence; P-Image-OSS's text encoder is also based on
   Qwen3-VL-4B, whose parts are under Apache-2.0. The MiniMax H3 Community License
   grants rights only inside its "Applicable Territory", which excludes the European Union, the United Kingdom, the
   Republic of Korea and the United States of America; it does not license use inside those territories. It includes an

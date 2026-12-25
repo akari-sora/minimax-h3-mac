@@ -15,7 +15,7 @@
 - MiniMax-H3 官方權重：<https://huggingface.co/MiniMaxAI/MiniMax-H3>
 - Argus 校準 MLX INT8 DiT：<https://huggingface.co/water1234/MiniMax-H3-MLX-Argus-Calibrated-INT8>
 - Argus 原生 MLX BF16 Turbo：<https://huggingface.co/water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX>
-- LightX2V Turbo v1.0 768p，以及 Ref2V Turbo 4-step v1.0 768p LoRA（參考模式影片可選用）：<https://huggingface.co/lightx2v/Minimax-h3-Turbo>
+- LightX2V Turbo v1.0 768p，Ref2V Turbo 4-step v1.0 768p LoRA（參考模式影片可選用），以及 FL2V Turbo 4-step v1.3 768p LoRA（從首格或尾格圖片生成時可選用）：<https://huggingface.co/lightx2v/Minimax-h3-Turbo>
 - Larry Turbo LoRA 原始發布：<https://huggingface.co/larryvrh/MiniMax-H3-Turbo-Lora>
 - pDMD 2-NFE LoRA（快速路徑）：<https://huggingface.co/pdmd2026/pdmd_2NFE_lora>
 - Comfy-Org Ref2V Turbo 4-step v0.1 LoRA（參考模式影片與配音的預設）：<https://huggingface.co/Comfy-Org/MiniMax-H3>
@@ -36,7 +36,7 @@ MiniMax-H3 一模一樣的 LICENSE 檔（sha256 `59b99642b95ea21630e311198ddbfff
 | [water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX](https://huggingface.co/water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX) | 原生 MLX BF16 Turbo LoRA | `9771f9c6` | `apache-2.0`; 基礎模型 MiniMaxAI/MiniMax-H3 | 無 |
 | [pdmd2026/pdmd_2NFE_lora](https://huggingface.co/pdmd2026/pdmd_2NFE_lora) | pDMD 2-NFE LoRA（快速路徑） | `3bc1bf12` | `apache-2.0`; 基礎模型 MiniMaxAI/MiniMax-H3 | 無 |
 | [larryvrh/MiniMax-H3-Turbo-Lora](https://huggingface.co/larryvrh/MiniMax-H3-Turbo-Lora) | Turbo LoRA 原始發布，在你的 Mac 上轉換 | `43a74557` | `apache-2.0`; 基礎模型 Comfy-Org/MiniMax-H3 | 無 |
-| [lightx2v/Minimax-h3-Turbo](https://huggingface.co/lightx2v/Minimax-h3-Turbo) | 768p Turbo；Ref2V Turbo 4-step v1.0 768p LoRA | `e6346777`, `ff0edf44` | `other` (minimax-h3-community-license-agreement) | LICENSE（MiniMax 原文）, NOTICE |
+| [lightx2v/Minimax-h3-Turbo](https://huggingface.co/lightx2v/Minimax-h3-Turbo) | 768p Turbo；Ref2V Turbo 4-step v1.0 768p LoRA；FL2V Turbo 4-step v1.3 768p LoRA | `e6346777`, `ff0edf44` | `other` (minimax-h3-community-license-agreement) | LICENSE（MiniMax 原文）, NOTICE |
 | [Comfy-Org/MiniMax-H3](https://huggingface.co/Comfy-Org/MiniMax-H3) | Ref2V Turbo 4-step v0.1 LoRA | `4b53a351` | `other`（minimax-h3-community-license-agreement；連到 MiniMax-H3 的 LICENSE） | 無 |
 | [PrunaAI/P-Image-OSS](https://huggingface.co/PrunaAI/P-Image-OSS) | P-Image-OSS 圖片模型 | `e6030847` | `other` (minimax-h3-community-license-agreement) | LICENSE（MiniMax 原文）, LICENSE-APACHE, NOTICE |
 | [PrunaAI/P-Image-OSS-Comfy](https://huggingface.co/PrunaAI/P-Image-OSS-Comfy) | P-Image-OSS LoRA | `177745a6` | `other` (minimax-h3-community-license-agreement) | LICENSE（MiniMax 原文）, LICENSE-APACHE, NOTICE |
@@ -58,7 +58,7 @@ MiniMax-H3 一模一樣的 LICENSE 檔（sha256 `59b99642b95ea21630e311198ddbfff
 - **PipeNetwork**：MiniMax-H3 的早期 MLX 移植與社群基礎實作，為本儲存庫的 Mac 在地化工作提供了重要基礎：<https://github.com/PipeNetwork/minimax-h3-mlx>
 - **Pruna AI**：P-Image-OSS，圖片路徑執行的圖片模型：<https://huggingface.co/PrunaAI/P-Image-OSS>
 - **Comfy-Org**：Ref2V Turbo v0.1 LoRA，參考模式影片與配音的預設：<https://huggingface.co/Comfy-Org/MiniMax-H3>
-- **LightX2V**：768p Turbo，以及參考模式影片可選用的 Ref2V Turbo 4-step v1.0 768p LoRA：<https://huggingface.co/lightx2v/Minimax-h3-Turbo>
+- **LightX2V**：768p Turbo，參考模式影片可選用的 Ref2V Turbo 4-step v1.0 768p LoRA，以及從圖片生成時可選用的 FL2V Turbo 4-step v1.3 768p LoRA：<https://huggingface.co/lightx2v/Minimax-h3-Turbo>
 - **Hugging Face diffusers**（P-Image-OSS 的參考 pipeline）與 **mlx-vlm**（MLX 版的 Qwen3-VL 文字編碼器）。
 
 Powered by MiniMax H3.
@@ -72,7 +72,7 @@ Powered by MiniMax H3.
 - **模型權重：** 本儲存庫不包含任何權重；每個連結都指向官方來源。MiniMax-H3 適用
   [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE)；我們把該授權所定義的
   「Model Derivatives」（例如 INT8 DiT、Turbo 與 pDMD LoRA、你自行建構的 W8A8 權重檔）也當成適用這份授權，並另受其自身授權
-  約束（例如 pDMD LoRA 標示為 Apache-2.0）。Pruna AI 的 P-Image-OSS 與 Ref2V Turbo LoRA（Comfy-Org v0.1、LightX2V v1.0 768p）同樣適用這份
+  約束（例如 pDMD LoRA 標示為 Apache-2.0）。Pruna AI 的 P-Image-OSS 與 Ref2V Turbo LoRA（Comfy-Org v0.1、LightX2V v1.0 768p）和 LightX2V 的 FL2V Turbo LoRA 同樣適用這份
   MiniMax 授權；P-Image-OSS 的文字編碼器也以 Qwen3-VL-4B 為基礎，其中這些部分適用 Apache-2.0。MiniMax H3 社群授權只在其
   「Applicable Territory（適用地區）」內授予權利，不包含歐盟、英國、南韓與美國；在這些地區使用不在授權範圍內。授權附有
   可接受使用政策（Acceptable Use Policy）。下載前請先閱讀；義務摘要見下方。
