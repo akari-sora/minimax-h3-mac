@@ -135,10 +135,14 @@ PYTHON
 ```
 
 The checksums above belong to engines up to v0.3.0. Later engines end the sound exactly with the picture, so the MP4 and
-the WAV are other files while the picture is the same. The picture alone compares across versions:
+the WAV are other files while the picture is the same. The picture alone compares across versions. `clean-24gb` is new in
+v0.4.0; its value here is for comparing later versions:
 
 ```bash
-ffmpeg -v error -i clip.mp4 -map 0:v -c copy -f md5 -   # presets b1c8f12c88fe3f97a5d6cf7654df2b99, stock 7a8ba29dbccf3a7fc7d62929ab4ac89d
+ffmpeg -v error -i clip.mp4 -map 0:v -c copy -f md5 -
+# fast-24gb   b1c8f12c88fe3f97a5d6cf7654df2b99
+# clean-24gb  65e4ff5dcfcc3d6d68db92ca60627f86
+# stock       7a8ba29dbccf3a7fc7d62929ab4ac89d
 ```
 
 With an engine up to v0.3.0, compare each timed MP4 with the matching checksum above using `shasum -a 256`. Results on other devices
