@@ -18,8 +18,9 @@ The benchmarks here use dense attention throughout. Experiments with int8 and sp
 or more, but we have not tested it there (upstream measured its full-precision and INT8 routes on a 24 GB M4 Pro).
 If you try it, please [send your times](https://github.com/akari-sora/minimax-h3-mac/issues/new?template=timing-report.yml).
 
-**Why does `--print-argv` show `--sdpa-serial-heads 0` on one Mac and not on another?** `--preset fast-24gb` adds
-per-chip flags only on chips where we measured a gain. On the M5 Ultra one attention call over all heads was faster
+**Why does `--print-argv` show `--sdpa-serial-heads 0` on one Mac and not on another?** Both presets add
+per-chip flags only on chips where we measured a gain; the times here are from `fast-24gb`.
+On the M5 Ultra one attention call over all heads was faster
 (22.18 -> 20.26 s, [data](data/m5-ultra-exact-switches.json)); on the 24 GB Apple M6 it was slower (92.73 -> 98.18 s,
 [data](data/m6-exact-switches.json)), so one head per call stays. The M5 Ultra also
 gets `--video-vae-gpu-post --video-vae-batch-tiles 4 --video-vae-one-pass-kernels` for the video decoder: they save
@@ -52,7 +53,7 @@ change, checks the diff and its claims. Single-run figures, such as the per-swit
   repository":** several patterns followed one `--include`, and `hf` 1.x read the extra patterns as file names. Use
   one `--include` and one `--exclude`, as on [Install](install.md); `--dry-run` shows what would be downloaded.
 - **`w8a8_manifest.json not found; run scripts/convert_int8_w8a8.py first`:** the W8A8 store has not been built yet.
-  Run the last command on [Install](install.md).
+  Run the `convert_int8_w8a8.py` command on [Install](install.md).
 - **ffmpeg is not found:** install it with `brew install ffmpeg`, or point the engine at one with
   `--ffmpeg /path/to/ffmpeg` or `MINIMAX_H3_FFMPEG`.
 - **The first run is slower:** the first run with a preset builds the AdaLN and VAE caches in `cache/`, about 5 s more.
@@ -60,6 +61,9 @@ change, checks the diff and its claims. Single-run figures, such as the per-swit
   6.1 GB and about 4 s slower in one run ([First video](first-video.md)).
 - **The fast clip differs from the stock clip:** expected. The two-step sampler makes a different clip from the same
   seed ([Optimizations](optimizations.md)).
+- **Small black dots or dark strokes on a face:** `--preset fast-24gb` can leave them. Use `--preset clean-24gb`, which also has less
+  rumble in the sound; it takes longer and needs one more download ([First video](first-video.md#clips-with-faces)). Where they come
+  from: [Quality](quality.md#dots-and-strokes-on-faces).
 - **A reference-mode subject drifts sideways:** a known issue of the default v0.1 adapter
   ([References and extend](references.md)).
 

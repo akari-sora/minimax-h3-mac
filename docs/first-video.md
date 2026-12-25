@@ -22,6 +22,7 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --pre
 prints the full command without generating. The preset makes only this clip's canvas and length (864x480, 5 s,
 text to video); if a model folder is missing, it stops before loading anything and prints the command that fixes
 it. After `pip install .`, `minimax-h3-generate` does the same from any folder with `--models-dir /path/to/models`.
+For clips with people in them there is a [second preset](#clips-with-faces).
 
 <details>
 <summary>Full preset command (fox prompt, seed 43)</summary>
@@ -85,6 +86,27 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
 - The times are for 864x480 and 5 s. For a clip of your own, change the prompt and the seed.
 
 </details>
+
+## Clips with faces
+
+`fast-24gb` is the quicker preset. On a face it can leave small black dots, like moles, or dark strokes, and its sound has a low
+rumble. `clean-24gb` is for clips with people in them:
+
+```bash
+python scripts/generate.py "A woman behind the counter of a small shop looks into the camera and smiles, close-up, daylight" \
+  --preset clean-24gb --output out/shop.mp4
+```
+
+It makes the same size and length (864x480, 5 s, text to video) and takes longer. Both steps run on the full canvas, the 2-step LoRA
+works at 0.7 of its strength, and the 4-step LoRA makes the sound first; everything else is as in `fast-24gb`. It needs that LoRA as
+one more download, about 0.8 GB ([Install](install.md)).
+
+On the 24 GB M6 a clip takes 131 s (median of three; the first one took 139 s, because it also builds caches that later clips
+read), and memory use peaks at 9.5 GB. What was compared, and where the dots come from:
+[Quality](quality.md#dots-and-strokes-on-faces).
+
+Both presets make clips from text only. For a clip that starts from a picture use the 4-step LoRA, because the 2-step one draws
+another person: [Clips that start from a picture](quality.md#clips-that-start-from-a-picture).
 
 ---
 

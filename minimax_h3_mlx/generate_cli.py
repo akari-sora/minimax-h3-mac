@@ -1084,6 +1084,8 @@ def resolve_args(
         unmet |= {"audio_extra_steps", "audio_extra_context"}
     if args.sigmas_video is not None:  # it gives the number of steps and the picture's schedule
         unmet |= {"steps", "sigma_shift_video"}
+    if args.audio_extra_steps:  # and the other way round
+        unmet.add("sound_lora")
     for flag, value in cli_presets.preset_flags(name, models_dir, chip, cell):
         dest = dest_of[flag]
         if dest in explicit or dest in unmet or (dest == "resolution" and canvas_given):
@@ -1121,8 +1123,15 @@ def _refuse_cell(
     problem = cli_presets.cell_problem(name, mode, args.anchor, canvas, frames)
     if problem is not None:
         axis, value = problem
-        parser.error(f"{name} has no 24 GB measurement for {axis}={value}; take the command from --preset {name} "
-                     "--print-argv without your size, length or images, then edit it")
+        if axis == "mode":  # a picture came with it
+            way_out = ("its 2-step LoRA does not keep the person in a picture. For a clip from a picture run without --preset, "
+                       "with the 4-step LoRA and the flags in docs/quality.md, \"Clips that start from a picture\"")
+        else:
+            way_out = f"take the command from --preset {name} --print-argv without your size, length or images, then edit it"
+            if cli_presets.preset_default(name, "--draft-resolution") == cli_presets.preset_default(name, "--resolution"):
+                way_out += ("; for another size set --resolution and --draft-resolution both to it, since a smaller draft can "
+                            "leave dots on faces")
+        parser.error(f"{name} has no 24 GB measurement for {axis}={value}; {way_out}")
 
 
 def _preset_cell(
@@ -1158,9 +1167,11 @@ def _check_preset_scope(parser: argparse.ArgumentParser, args: argparse.Namespac
         ("--ref-audio", args.ref_audio), ("--context-video", args.context_video),
     ) if on]
     if given:
+        remove = [flag for flag, _ in cli_presets.PRESETS[name]
+                  if flag.startswith(("--draft-", "--audio-extra-", "--sound-lora"))]
         parser.error(
             f"--preset {name} takes no references or context clip ({', '.join(given)} given). "
-            f"Drop {', '.join(given)}, {without} and remove --draft-resolution, --draft-upsample and --audio-extra-*"
+            f"Drop {', '.join(given)}, {without} and remove {', '.join(remove)}"
         )
     if args.drive_audio or args.audio_only:
         flag = "--drive-audio" if args.drive_audio else "--audio-only"

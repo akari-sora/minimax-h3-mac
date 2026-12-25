@@ -14,8 +14,8 @@ attention，这样每个工程开关都能用 md5 对照不开它的输出。这
 **M1-M4 能跑吗？** MLX 在所有 Apple Silicon Mac 上都能运行，所以快速路径在 24GB 以上的 M1-M4 Mac 上应该可以，但我们还没在
 这些机器上测过（上游的满精度和 INT8 路线是在 24GB 的 M4 Pro 上测的）。如果你试了，请[提交你的耗时](https://github.com/akari-sora/minimax-h3-mac/issues/new?template=timing-report.yml)。
 
-**为什么 `--print-argv` 在一台 Mac 上有 `--sdpa-serial-heads 0`，另一台却没有？** `--preset fast-24gb` 只在测过、确实
-变快的芯片上加专属参数。M5 Ultra 上所有注意力头一次算完更快（22.18 -> 20.26 s，[数据](data/m5-ultra-exact-switches.json)）；
+**为什么 `--print-argv` 在一台 Mac 上有 `--sdpa-serial-heads 0`，另一台却没有？** 两个预设都只在测过、确实
+变快的芯片上加专属参数；下面的时间是用 `fast-24gb` 测的。M5 Ultra 上所有注意力头一次算完更快（22.18 -> 20.26 s，[数据](data/m5-ultra-exact-switches.json)）；
 24GB 的 Apple M6 上反而变慢（92.73 -> 98.18 s，[数据](data/m6-exact-switches.json)），所以保持每个头各算一次。
 M5 Ultra 还会加上视频解码器的 `--video-vae-gpu-post --video-vae-batch-tiles 4 --video-vae-one-pass-kernels`，
 分别省约 0.04 s（接近逐次波动）、0.33 s 和 0.07 s（[数据](data/m5-ultra-video-decoder.json)）。
@@ -43,12 +43,14 @@ macOS 虚拟机报告的芯片名称可能和宿主机不同，这时也只加�
   repository"**：一个 `--include` 后面接了好几个模式，`hf` 1.x 把多出来的模式当成文件名。改用一个 `--include` 加一个
   `--exclude`，像[安装](install.zh-CN.md)里那样；加 `--dry-run` 可以先看会下载哪些文件。
 - **`w8a8_manifest.json not found; run scripts/convert_int8_w8a8.py first`**：还没构建 W8A8 权重。运行
-  [安装](install.zh-CN.md)的最后一条命令。
+  [安装](install.zh-CN.md)里的 `convert_int8_w8a8.py` 那条命令。
 - **找不到 ffmpeg**：用 `brew install ffmpeg` 安装，或用 `--ffmpeg /path/to/ffmpeg` 或 `MINIMAX_H3_FFMPEG` 指定。
 - **第一次运行比较慢**：用某个预设的第一次运行会在 `cache/` 建立 AdaLN 和 VAE 缓存，多花约 5 秒。
 - **内存紧张**：快速路径在 24GB 的 M6 上峰值约 10 GB；不加 `--dit-cache-mb 6144` 是 6.1 GB，约慢 4 秒
   （一次运行；[第一个视频](first-video.zh-CN.md)）。
 - **快速路径的视频和原版不一样**：这是正常的。两步采样器在同一个种子下会生成另一段视频（[优化](optimizations.zh-CN.md)）。
+- **脸上有小黑点或黑色笔画**：`--preset fast-24gb` 有时会这样。改用 `--preset clean-24gb`，声音底下的低沉轰鸣也更小；它花的时间更长，
+  也要多下载一个 LoRA（[第一个视频](first-video.zh-CN.md#有人脸的视频)）。原因见[质量](quality.zh-CN.md#脸上的黑点和笔画)。
 - **参考模式的主体往一侧漂移**：这是默认 v0.1 适配器的已知问题（[参考素材与续写](references.zh-CN.md)）。
 
 ## 反馈

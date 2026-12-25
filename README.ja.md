@@ -28,7 +28,7 @@ W8A8 の重みを使い、標準コマンドに対して非可逆（lossy）で�
 
 ## はじめる前に
 
-- **ディスク：** 高速パスのダウンロードは約 117 GB。さらに 2 つのストアをローカルで構築します（[Mac を選ぶ](docs/start.ja.md)）。
+- **ディスク：** 高速パスのダウンロードは約 117 GB。プリセット `clean-24gb` にはあと 0.8 GB 必要です。さらに 2 つのストアをローカルで構築します（[Mac を選ぶ](docs/start.ja.md)）。
 - **メモリ：** 24 GB で計測。高速パスのピークは約 10 GB です（6 GB のバッファキャッシュなしなら 6.1 GB）。
 - **モデルのライセンス：** 重みは [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE)
   に従います。権利が与えられるのは適用地域（Applicable Territory）の中だけで、EU、英国、韓国、米国は含まれません。
@@ -54,7 +54,7 @@ brew install ffmpeg
 python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --preset fast-24gb --output out/fox-fast.mp4
 ```
 
-`--preset fast-24gb` は [最初の動画](docs/first-video.ja.md) にある完全なコマンドと同じです。`--print-argv` を付けると表示します。
+`--preset fast-24gb` は [最初の動画](docs/first-video.ja.md) にある完全なコマンドと同じです。`--print-argv` を付けると表示します。プリセットは 2 つあり、こちらが速い方です。顔が映る動画には `--preset clean-24gb` を使ってください。時間は長くかかりますが、速い方が顔に残すことのある小さな黒い点や暗い線を避けられます（[使い分け](docs/first-video.ja.md#顔が映る動画)）。
 
 ## やりたいこと
 

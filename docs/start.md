@@ -9,8 +9,8 @@ What to check before you install anything: which Macs were measured, memory, dis
 - **Memory:** on the 24 GB M6 the fast path peaks at about 10 GB, 6.1 GB without its 6 GB buffer cache
   (`--dit-cache-mb 6144`); the stock 4-step command peaks at 7.9-8.5 GB.
 - **Disk:** the fast path downloads about 117 GB (67 GB of it the BF16 text encoder that the 4-bit one is built
-  from), then builds two stores locally, which need space of their own ([Install](install.md)). Voice lines,
-  lip-sync and images need further weights ([Voice lines](voice.md), [Images](image.md)).
+  from), then builds two stores locally, which need space of their own ([Install](install.md)). The preset `clean-24gb`, for clips with faces,
+  downloads 0.8 GB more. Voice lines, lip-sync and images need further weights ([Voice lines](voice.md), [Images](image.md)).
 - **Software:** Python 3.12, MLX 0.32.0 ([why this version](install.md)) and ffmpeg; measured on macOS 27.
 - **Model licence:** the weights are under the
   [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE). It applies only in

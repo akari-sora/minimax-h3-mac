@@ -43,7 +43,7 @@ LoRA 只有 -2–22 dB。第二，10 秒的视频会漏字或多出没写的字�
 --sound-lora models/MiniMax-H3-Turbo-v4-step600-EMA-MLX
 ```
 
-它取代 `--audio-extra-steps` 和它的 context 选项，用预设组合时也一样。只做声音的比较：四个有台词的 10 秒场景，各五个种子：
+它取代 `--audio-extra-steps` 和它的 context 选项，用预设组合时也一样；`--preset clean-24gb` 已经包含它。只做声音的比较：四个有台词的 10 秒场景，各五个种子：
 
 | 声音旁边的视频 | 字错率 | 有错字的视频 | DNSMOS OVRL |
 |---|---:|---:|---:|
@@ -75,11 +75,15 @@ M6 的 5 秒是更新后的第一段：其中 6 s 在建缓存，之后的视频
 
 H3 喜欢把台词写进画面，而且常常写错字；在提示词里要求不要字幕，挡不住。有效的做法是：先做声音，给画面的提示词不要写出说的话。
 
+```bash
+python scripts/generate.py \
+  'A woman turns and says, <d>[English] We open at nine.</d> Then she smiles.' \
+  --preset clean-24gb \
+  --picture-prompt 'A woman turns and speaks. Then she smiles.' \
+  --output out/nine.mp4
 ```
---prompt 'A woman turns and says, <d>[English] We open at nine.</d> Then she smiles.' \
---sound-lora models/MiniMax-H3-Turbo-v4-step600-EMA-MLX \
---picture-prompt 'A woman turns and speaks. Then she smiles.'
-```
+
+不用预设、自己组设置时，要加 `--sound-lora models/MiniMax-H3-Turbo-v4-step600-EMA-MLX`：声音必须先做。
 
 这样主提示词只用来做声音，一个字都不少。画面的每一步都看着做好的声音，嘴巴会跟着动，但读不到那些字。同样的种子，有人说话的 5 秒视频：
 
@@ -97,7 +101,9 @@ H3 喜欢把台词写进画面，而且常常写错字；在提示词里要求�
 
 ## 脸上的黑点和笔画
 
-脸要干净，就这样设：两步都在全尺寸，两步 LoRA 用 0.7 的强度。
+脸要干净，就这样设：两步都在全尺寸，两步 LoRA 用 0.7 的强度。`--preset clean-24gb` 就是这组设置，再加上先做声音，用在 864x480、5 秒的
+文生视频（[第一个视频](first-video.zh-CN.md#有人脸的视频)）。要别的尺寸或长度，用 `--print-argv` 打印它的命令再改，或把下面这几个参数加进你自己的命令。
+换尺寸时，`--resolution` 和 `--draft-resolution` 要一起改成新的尺寸：草稿比较小的话，黑点可能又会出现。
 
 ```
 --resolution 864x480 --draft-resolution 864x480 --draft-upsample dct --draft-carry-noise \
@@ -130,8 +136,8 @@ H3 喜欢把台词写进画面，而且常常写错字；在提示词里要求�
 - `--draft-upsample dct`：草稿的每个细节都以原本的强度带过去；其他缩放核会削弱最细的部分。
 
 两个都开、草稿 576x320，这几种场景 30 段视频的脸上都没有笔画；448x256 草稿加全新噪声，30 段里有 11 段有
-（提示词和种子相同，480P、5 秒）。镜头前没有近距离的脸时，这是较快的选择；第一点说的小黑点还是会有。`--preset fast-24gb` 目前仍输出
-448x256 的草稿和满强度；拍人的时候，把它的两个草稿选项换成上面那几个，再加 `--turbo-lora-scale 0.7`。
+（提示词和种子相同，480P、5 秒）。镜头前没有近距离的脸时，这是较快的选择；第一点说的小黑点还是会有。`--preset fast-24gb` 保持
+448x256 的草稿、全新的噪声和满强度：它比 `clean-24gb` 快，适合镜头前没有近距离人脸的视频。
 
 1280x704 用较小的草稿更糟。用 864x480 的草稿快四分之一（M6 308 s、M5 Ultra 66 s），但柱子、窗框和深色衣服上
 会有白色和黑色的小点，视频越长越多；640x352 的草稿连脸上都有。两步都在全尺寸，同样的种子三个场景都没有，10 秒的两个场景也没有。

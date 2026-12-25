@@ -29,7 +29,7 @@
 
 ## 開始之前
 
-- **磁碟：** 快速路徑要下載約 117 GB，另外還要在本機建構兩個權重檔（[選擇 Mac](docs/start.zh-TW.md)）。
+- **磁碟：** 快速路徑要下載約 117 GB，預設組合 `clean-24gb` 再多 0.8 GB，另外還要在本機建構兩個權重檔（[選擇 Mac](docs/start.zh-TW.md)）。
 - **記憶體：** 在 24GB 上量測；快速路徑的峰值約 10 GB（不用它的 6 GB 緩衝快取時 6.1 GB）。
 - **模型授權：** 權重受 [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE)
   約束：它只在「Applicable Territory」（適用地區）內有效，適用地區不包括歐盟、英國、南韓與美國；公開分享的 AI
@@ -54,7 +54,7 @@ brew install ffmpeg
 python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --preset fast-24gb --output out/fox-fast.mp4
 ```
 
-`--preset fast-24gb` 就是[第一支影片](docs/first-video.zh-TW.md)裡的完整指令；加 `--print-argv` 會印出它。
+`--preset fast-24gb` 就是[第一支影片](docs/first-video.zh-TW.md)裡的完整指令；加 `--print-argv` 會印出它。預設組合有兩個，這是比較快的一個。片子裡有人臉時改用 `--preset clean-24gb`：花的時間比較久，但能避免快的那個有時留在臉上的小黑點和黑色筆畫（[什麼時候用哪一個](docs/first-video.zh-TW.md#有人臉的影片)）。
 
 ## 任務
 

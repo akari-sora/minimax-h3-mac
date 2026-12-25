@@ -28,7 +28,7 @@ M1–M4 chips or Macs with less than 24 GB. [Raw runs, commands and checksums](d
 
 ## Before you start
 
-- **Disk:** about 117 GB of downloads for the fast path, plus two stores built locally ([Choose a Mac](docs/start.md)).
+- **Disk:** about 117 GB of downloads for the fast path, 0.8 GB more for the `clean-24gb` preset, plus two stores built locally ([Choose a Mac](docs/start.md)).
 - **Memory:** measured on 24 GB; the fast path peaks at about 10 GB (6.1 GB without its 6 GB buffer cache).
 - **Model licence:** the weights are under the
   [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE), which applies only
@@ -55,7 +55,7 @@ Then accept the model licence, download the weights and build the two stores ([I
 python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --preset fast-24gb --output out/fox-fast.mp4
 ```
 
-`--preset fast-24gb` is the full command on [Your first video](docs/first-video.md); add `--print-argv` to print it.
+`--preset fast-24gb` is the full command on [Your first video](docs/first-video.md); add `--print-argv` to print it. It is the quicker of two presets. For clips with faces use `--preset clean-24gb`: it takes longer and avoids the small black dots and dark strokes that the quick one can leave on a face ([which preset for what](docs/first-video.md#clips-with-faces)).
 
 ## Tasks
 

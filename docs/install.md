@@ -56,6 +56,15 @@ python scripts/convert_int8_w8a8.py --transformer models/MiniMax-H3-MLX-Argus-Ca
   --out models/H3-W8A8-hadamard
 ```
 
+**For `--preset clean-24gb` only** (clips with faces, [First video](first-video.md#clips-with-faces)): the 4-step LoRA that makes its
+sound, one more download of about 0.8 GB. `--exclude` leaves out a second copy of the same weights, which the engine does not load:
+
+```bash
+hf download water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX \
+  --revision 9771f9c606a50671bb94ee57191461602f02d1fc --exclude "turbo_lora.safetensors" \
+  --local-dir models/MiniMax-H3-Turbo-v4-step600-EMA-MLX
+```
+
 ---
 
 ← Prev: [Choose a Mac](start.md) · Next: [First video](first-video.md) → · [Troubleshooting](troubleshooting.md)

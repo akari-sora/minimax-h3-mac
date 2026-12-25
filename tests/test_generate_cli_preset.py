@@ -5,6 +5,7 @@ weights or generates.
   dumped from the parser at 8338da8 by tests/data/golden_dump.py).
 - `--preset fast-24gb` expands to the published fast command, arm F of docs/data/m5-ultra-fox.json, plus the exact
   switches (same mp4 and WAV) and the chip's own from CHIP_FLAGS.
+- `--preset clean-24gb` expands to the recipe of docs/quality.md for clips with faces, on the same switches.
 - Your own flags and the model-path environment variables win over the preset.
 - Settings outside what the preset was measured with are refused with a fix.
 - Missing model files are named with the command that fetches or builds them.
@@ -19,6 +20,7 @@ import os
 import re
 import shlex
 import stat
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -45,6 +47,23 @@ ULTRA = ["--sdpa-serial-heads", "0", "--video-vae-gpu-post", "--video-vae-batch-
 BASE_M6 = ["--video-vae-one-pass-kernels", "--video-vae-gemm-tile",
            "qkv:256/64/8/2,out:128/64/8/4,w1:256/64/8/2,w2:128/64/4/2", "--video-vae-gpu-post"]
 PLAIN_CHIP = "Apple M4 Pro"  # a chip without flags of its own
+CHIP_ARGV = {PLAIN_CHIP: [], "Apple M6": BASE_M6, "Apple M5 Ultra": ULTRA}
+# clean-24gb's own flags, without the exact switches
+CLEAN = shlex.split("""
+--seed 43 --checkpoint models/MiniMax-H3/FL2VA --transformer models/MiniMax-H3-MLX-Argus-Calibrated-INT8
+--text-encoder models/MiniMax-H3-MLX-TextEncoder-4bit --w8a8-weights models/H3-W8A8-hadamard
+--turbo-lora models/pdmd_2NFE_lora/lora_model_0.safetensors --turbo-lora-scale 0.7 --turbo-lora-alpha 128
+--profile quality --steps 3 --sigma-shift-video 12 --sigma-shift-audio 6
+--draft-resolution 864x480 --draft-upsample dct --audio-extra-context none --resolution 864x480 --duration 5
+--low-memory --stream-blocks --stream-block-group-size 1 --no-block-cache --memory-limit-gb 16 --memory-pressure-guard
+--dense-dequant-profile off --fc2-split-k 4
+--video-vae-dtype bfloat16 --video-vae-cache-mb 256 --video-vae-fast-qk-norm --video-vae-rope-cache
+--video-vae-decode-overlap 32 --video-vae-tight-tiles --video-vae-w8a8 fused --video-vae-decoder-only
+--video-vae-param-cache cache/vae-params --text-encoder-fast-stream --adaln-disk-cache cache/adaln
+--lora-fused-qkv --sdpa-out-concat --lora-fused-swiglu --lora-fused-residual --adaln-affine-metal
+--w8a8-prefetch --dit-cache-mb 6144 --w8a8-tile 128/64/4/2 --w8a8-fc2-split-k 2 --audio-loudness-lufs -16
+--require-muxed-mp4 --draft-carry-noise --sound-lora models/MiniMax-H3-Turbo-v4-step600-EMA-MLX
+""")
 P = "A fox runs through a forest."
 PROJECT_VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
 NEW_KEYS = {"preset": None, "models_dir": None, "print_argv": False, "print_argv_json": False,
@@ -472,16 +491,187 @@ def test_settings_outside_the_preset_are_refused_with_a_fix():
         resolve(base + extra)  # inside what was measured, or an explicit choice: accepted
 
 
+# --- --preset clean-24gb -----------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("chip", list(CHIP_ARGV))
+def test_the_fast_preset_is_what_it_was_before_there_were_two(monkeypatch, chip):
+    monkeypatch.setattr(cli_presets, "host_chip", lambda: chip)
+    assert resolve([P, "--preset", "fast-24gb"])[1].argv == F_FLAGS + EXACT + CHIP_ARGV[chip] + [P]
+
+
+@pytest.mark.parametrize("chip", list(CHIP_ARGV))
+def test_the_clean_preset_expands_to_the_recipe_for_faces(monkeypatch, chip):
+    monkeypatch.setattr(cli_presets, "host_chip", lambda: chip)
+    args, resolved = resolve([P, "--preset", "clean-24gb"])
+    assert resolved.argv == CLEAN + EXACT + CHIP_ARGV[chip] + [P] and resolved.replaced == []
+    assert (args.turbo_lora_scale, args.draft_resolution, args.draft_upsample) == (0.7, (864, 480), "dct")
+    assert args.draft_carry_noise and args.sound_lora == "models/MiniMax-H3-Turbo-v4-step600-EMA-MLX"
+    assert args.sound_steps == 5 and args.audio_extra_steps == 0
+    # the switches off again: its own flags alone
+    args, resolved = resolve([P, "--preset", "clean-24gb", *shlex.split(cli_presets.arm_f_off(chip))])
+    got, own = namespace(args), namespace(g.parse_args([P] + CLEAN, env={}))
+    for key in ("preset", "models_dir"):
+        got.pop(key), own.pop(key)
+    assert got == own and resolved.chip_flags == []
+
+
+def test_your_flags_win_over_the_clean_preset():
+    yours = ["--turbo-lora-scale", "1.0", "--draft-resolution", "576x320", "--no-draft-carry-noise", "--sound-lora", "/x/sound",
+             "--seed", "7"]
+    args, resolved = resolve([P, "--preset", "clean-24gb", *yours, "--models-dir", "/m"])
+    assert (args.turbo_lora_scale, args.draft_resolution, args.draft_carry_noise) == (1.0, (576, 320), False)
+    assert (args.sound_lora, args.seed) == ("/x/sound", 7)
+    assert resolved.replaced == ["--seed", "--turbo-lora-scale", "--draft-resolution", "--audio-extra-context",
+                                 "--draft-carry-noise", "--sound-lora"]
+    assert resolved.argv[-len(yours) - 1:] == [P, *yours] and resolved.cell_evidence is None
+    assert args.draft_upsample == "dct" and args.turbo_lora == "/m/pdmd_2NFE_lora/lora_model_0.safetensors"
+    args, _ = resolve([P, "--preset", "clean-24gb"], {"MINIMAX_H3_TURBO_LORA": "/e/lora.safetensors"})
+    assert args.turbo_lora == "/e/lora.safetensors" and args.sound_lora.startswith("models/")
+
+
+def test_the_extra_audio_step_and_the_sound_lora_take_each_others_place():
+    args, resolved = resolve([P, "--preset", "fast-24gb", "--sound-lora", "/x/sound"])
+    assert (args.sound_lora, args.audio_extra_steps) == ("/x/sound", 0)
+    assert resolved.replaced == ["--audio-extra-steps", "--audio-extra-context"]
+    args, resolved = resolve([P, "--preset", "clean-24gb", "--audio-extra-steps", "1"])
+    assert (args.sound_lora, args.audio_extra_steps) == (None, 1) and resolved.replaced == ["--sound-lora"]
+    assert args.audio_extra_context == "none"  # no video next to the extra step, as in fast-24gb
+    for name in ("fast-24gb", "clean-24gb"):
+        both = [P, "--preset", name, "--audio-extra-steps", "1", "--sound-lora", "/x/sound"]
+        assert parse_error(both) == "--sound-lora cannot be combined with --audio-extra-steps"
+
+
+def test_the_way_out_for_another_size_keeps_the_first_step_on_the_full_canvas():
+    message = parse_error([P, "--preset", "clean-24gb", "--resolution", "480x864"])
+    assert "set --resolution and --draft-resolution both to it" in message
+    argv = ["480x864" if token == "864x480" else token for token in resolve([P, "--preset", "clean-24gb"])[1].argv]
+    args = g.parse_args(argv, env={})
+    assert args.draft_resolution == (args.width, args.height) == (480, 864)
+    assert "--draft-resolution" not in parse_error([P, "--preset", "fast-24gb", "--resolution", "480x864"])
+
+
+def test_what_the_clean_preset_refuses():
+    base = [P, "--preset", "clean-24gb"]
+    for extra, axis in ((["--resolution", "1280x704"], "canvas=1280x704"), (["--duration", "10"], "frames=243"),
+                        (KEYFRAMES["i2v"], "mode=i2v")):
+        assert parse_error(base + extra) == refusal(axis, "clean-24gb"), extra
+    for extra, expected in ((["--drive-audio", "v.wav"], "drop --drive-audio"), (["--block-cache"], "Drop --block-cache"),
+                            (["--audio-only", "-o", "x.wav"], "drop --audio-only"),
+                            (["--refine-sigma", "0.8"], "--sound-lora cannot be combined with --refine-sigma"),
+                            (["--no-low-memory", "--no-stream-blocks"], "--sound-lora needs --turbo-lora"),
+                            (["--aspect", "16", "9"], "--preset clean-24gb takes its canvas from --resolution")):
+        assert expected in parse_error(base + extra), extra
+
+
+@pytest.mark.parametrize("name", list(cli_presets.PRESETS))
+@pytest.mark.parametrize("extra", [["--ref-audio", "v.wav"], ["--context-video", "c.mp4"]])
+def test_the_way_out_for_references_names_every_flag_in_the_way(name, extra):
+    message = parse_error([P, "--preset", name, *extra])
+    assert f"--preset {name} takes no references or context clip ({extra[0]} given)" in message
+    remove = message.split("and remove ")[1].split(", ")
+    argv, parser = resolve([P, "--preset", name])[1].argv, g.build_parser()
+    assert set(remove) <= set(argv)
+    dests = frozenset(action.dest for action in parser._actions if set(action.option_strings) & set(remove))
+    g.parse_args(g._drop_options(parser, argv, dests) + extra, env={})  # and then it parses
+
+
+def test_the_clean_preset_prints_its_command_and_names_a_missing_sound_lora(tmp_path):
+    models = tmp_path / "m"
+    ffmpeg = _fake_install(models)
+    argv = [P, "--preset", "clean-24gb", "--models-dir", str(models), "--ffmpeg", str(ffmpeg)]
+    code, out, err = run_main(argv + ["--print-argv"], tmp_path)
+    program, *printed = shlex.split(out)
+    assert code == 0 and program == "minimax-h3-generate" and "missing" not in err
+    again, first = namespace(g.parse_args(printed, env={})), namespace(resolve(argv)[0])
+    for key in ("preset", "models_dir"):
+        again.pop(key), first.pop(key)
+    assert again == first
+
+    sound = models / "MiniMax-H3-Turbo-v4-step600-EMA-MLX"
+    fix = ("hf download water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX --revision 9771f9c606a50671bb94ee57191461602f02d1fc "
+           f'--exclude "turbo_lora.safetensors" --local-dir {sound}')
+
+    def refused(problem):
+        found = cli_presets.check_assets(resolve(argv)[0], {})
+        assert [(item.flag, item.path, item.problem, item.fix) for item in found] == \
+            [("--sound-lora", str(sound), problem, (fix,))]
+        code, out, err = run_main(argv, tmp_path)
+        assert code == 2 and out == "" and f"missing --sound-lora {sound}: {problem}\n  {fix}\n" in err
+        assert "nothing was generated" in err
+
+    (sound / "shards" / "adapter-block-001.safetensors").unlink()
+    refused("shards/adapter-block-001.safetensors")
+    sound.rename(tmp_path / "elsewhere")
+    refused("folder not found")
+    assert cli_presets.check_assets(resolve([*argv[:2], "fast-24gb", *argv[3:]])[0], {}) == []  # it does not need it
+    # the path of one adapter file: the download is a folder, so it does not go there
+    file = str(tmp_path / "x" / "adapter.safetensors")
+    (item,) = cli_presets.check_assets(resolve([*argv, "--sound-lora", file])[0], {})
+    assert (item.path, item.problem) == (file, "file not found")
+    assert item.fix == (fix.replace(str(sound), "DIR"), "then pass DIR as --sound-lora")
+
+
+def test_the_disk_estimate_counts_the_sound_lora_only_where_it_is_used(tmp_path):
+    def disk(name):
+        code, out, _ = run_main([P, "--preset", name, "--print-argv-json"], tmp_path)
+        assert code == 0
+        return json.loads(out)["disk"]
+
+    fast, clean = disk("fast-24gb"), disk("clean-24gb")
+    size = cli_presets.ASSET_BYTES["--sound-lora"]
+    for key in ("complete_install_bytes", "to_download_or_build_bytes"):
+        assert clean[key] - fast[key] == size > 0, key
+    assert fast["complete_install_bytes"] == 155_613_670_662  # as before there were two presets
+
+
+@pytest.mark.parametrize("lang", ["", ".zh-CN", ".zh-TW"])
+def test_the_quality_pages_show_the_recipe_the_clean_preset_runs(lang):
+    text = (ROOT / "docs" / f"quality{lang}.md").read_text()
+    blocks = [shlex.split(b.replace("\\\n", " ")) for kind, b in re.findall(r"^```(\w*)\n(.*?)^```$", text, flags=re.S | re.M) if not kind]
+    recipe = [b for b in blocks if "--sound-lora" in b] + [b for b in blocks if "dct" in b]
+    assert len(recipe) == 2
+    preset = namespace(resolve([P, "--preset", "clean-24gb"])[0])
+    for block in recipe:
+        shown = namespace(g.build_parser().parse_args([P, *block]))
+        for dest in g._explicit_dests(g.build_parser(), [P, *block]):
+            assert shown[dest] == preset[dest], dest
+
+
+@pytest.mark.parametrize("page", [f"{name}{lang}.md" for name in ("README", "docs/first-video", "docs/install", "docs/quality",
+                                                                  "docs/troubleshooting")
+                                  for lang in ("", ".zh-TW", ".zh-CN", ".ja") if (ROOT / f"{name}{lang}.md").exists()])
+def test_the_pages_that_help_you_choose_name_the_clean_preset(page):
+    assert "--preset clean-24gb" in (ROOT / page).read_text()
+
+
+@pytest.mark.parametrize("lang", ["", ".zh-TW", ".zh-CN", ".ja"])
+def test_the_first_video_pages_give_the_clean_presets_measured_time_and_memory(lang):
+    record = json.loads((ROOT / CLEAN_480P_5S.evidence[0]).read_text())
+    assert record["median_s"] == statistics.median(record["runs_s"])
+    text = (ROOT / "docs" / f"first-video{lang}.md").read_text().split("--preset clean-24gb", 1)[1]
+    peak = max(record["warmup_peak_footprint_bytes"], *record["peak_footprint_bytes"])
+    for number in (f"{record['median_s']:.0f}", f"{record['warmup_s']:.0f}", f"{peak / 1e9:.1f} GB"):
+        assert number in text, number
+
+
 # --- cells: only measured combinations expand ----------------------------------------------------------------------
 
 T2V_480P_5S = cli_presets.FastCell("t2v", (864, 480), (124, 124), (448, 256), evidence=("docs/data/m6-fast-path.json",))
+CLEAN_480P_5S = cli_presets.FastCell("t2v", (864, 480), (124, 124), (864, 480), evidence=("docs/data/m6-clean-preset.json",))
 KEYFRAMES = {"t2v": [], "i2v": ["--image", "a.png", "--anchor", "first"], "l2v": ["--image", "a.png", "--anchor", "last"],
              "fl2v": ["--image", "a.png", "--anchor", "first", "--image", "b.png", "--anchor", "last"]}
 
 
-def refusal(axis: str) -> str:
-    return (f"fast-24gb has no 24 GB measurement for {axis}; take the command from --preset fast-24gb "
-            "--print-argv without your size, length or images, then edit it")
+def refusal(axis: str, name: str = "fast-24gb") -> str:
+    if axis.startswith("mode="):
+        return (f"{name} has no 24 GB measurement for {axis}; its 2-step LoRA does not keep the person in a picture. For a clip "
+                "from a picture run without --preset, with the 4-step LoRA and the flags in docs/quality.md, "
+                '"Clips that start from a picture"')
+    return (f"{name} has no 24 GB measurement for {axis}; take the command from --preset {name} "
+            "--print-argv without your size, length or images, then edit it"
+            + ("; for another size set --resolution and --draft-resolution both to it, since a smaller draft can leave dots on faces"
+               if name == "clean-24gb" else ""))
 
 
 def request(mode: str, canvas: tuple[int, int], frames: int) -> list[str]:
@@ -494,15 +684,25 @@ def request(mode: str, canvas: tuple[int, int], frames: int) -> list[str]:
 def test_the_enabled_cells_are_exactly_the_measured_ones():
     """Turning a cell on is a reviewed change to this list, with its evidence (next test)."""
 
-    assert cli_presets.PRESET_CELLS == {"fast-24gb": (T2V_480P_5S,)}
+    assert cli_presets.PRESET_CELLS == {"fast-24gb": (T2V_480P_5S,), "clean-24gb": (CLEAN_480P_5S,)}
     assert (cli_presets.FAST_24GB_CANVAS, cli_presets.FAST_24GB_FRAMES) == ((864, 480), 124)
     assert cli_presets.preset_default("fast-24gb", "--resolution") == "864x480"
     assert cli_presets.preset_default("fast-24gb", "--draft-resolution") == "448x256"
     assert not hasattr(cli_presets, "PLANNED_CELLS")  # unmeasured cells live in the round's notes, not here
 
 
+def nulls(value, name: str = "") -> list[str]:
+    """The names of the values in a record that are still null: ``runs_s[0]``, ``gate.verdict``."""
+
+    if isinstance(value, dict):
+        return [hit for key, item in value.items() for hit in nulls(item, f"{name}.{key}" if name else key)]
+    if isinstance(value, list):
+        return [hit for i, item in enumerate(value) for hit in nulls(item, f"{name}[{i}]")]
+    return [name] if value is None else []
+
+
 def evidence_problems(cell: cli_presets.FastCell, root: Path = ROOT) -> list[str]:
-    """What the cell's records fail to show: a 24 GB machine, workloads at the cell's canvas and mode covering both
+    """What the cell's records fail to show: every value measured (no null), a 24 GB machine, workloads at the cell's canvas and mode covering both
     ends of its frame range and, for any cell but the text-to-video 864x480 5 s one (measured before the gate existed),
     a passed gate against stock 4-step (Turbo-v4) at the cell's canvas and mode."""
 
@@ -512,6 +712,8 @@ def evidence_problems(cell: cli_presets.FastCell, root: Path = ROOT) -> list[str
     canvas = "{}x{}".format(*cell.canvas)
     for path in cell.evidence:
         record = json.loads((root / path).read_text())
+        if missing := nulls(record):
+            problems.append(f"{path}: not measured yet (null): {', '.join(missing)}")
         if "24 GB" not in record["machine"]:
             problems.append(f"{path}: not a 24 GB machine")
         for workload in record.get("workloads") or [record["workload"]]:
@@ -529,11 +731,13 @@ def evidence_problems(cell: cli_presets.FastCell, root: Path = ROOT) -> list[str
     return problems
 
 
-def test_every_enabled_cell_cites_a_24gb_record_that_covers_it():
-    for name, cells in cli_presets.PRESET_CELLS.items():
-        assert cells, name
-        for cell in cells:
-            assert evidence_problems(cell) == [], cell
+@pytest.mark.parametrize("name", list(cli_presets.PRESET_CELLS))
+def test_every_enabled_cell_cites_a_24gb_record_that_covers_it(name):
+    """A preset does not ship before this passes: it names every value its record still lacks."""
+
+    assert cli_presets.PRESET_CELLS[name]
+    problems = [problem for cell in cli_presets.PRESET_CELLS[name] for problem in evidence_problems(cell)]
+    assert not problems, "\n".join(problems)
 
 
 def test_the_evidence_check_matches_gates_to_the_cells_canvas_and_mode(tmp_path):
@@ -546,6 +750,7 @@ def test_the_evidence_check_matches_gates_to_the_cells_canvas_and_mode(tmp_path)
         return evidence_problems(cell, tmp_path)
 
     assert problems(gate=gate) == [] and problems(gates=[gate]) == []
+    assert problems(gate=gate, runs_s=[1.5, None], notes={"mlx": None}) == ["r.json: not measured yet (null): runs_s[1], notes.mlx"]
     for wrong in ({"canvas": "864x480"}, {"mode": "fl2v"}, {"verdict": "fail"}, {"against": "pdmd-no-draft"}):
         assert problems(gate={**gate, **wrong}) == ["no passed stock-4step gate at 480x864 i2v"], wrong
     assert problems() == ["no passed stock-4step gate at 480x864 i2v"]
@@ -827,7 +1032,7 @@ def _write(path: Path, data: str = "x") -> None:
 
 
 def _fake_install(models: Path) -> Path:
-    """A complete fast-24gb layout of tiny files, and an ffmpeg stand-in; returns the ffmpeg path."""
+    """A complete layout of tiny files for both presets, and an ffmpeg stand-in; returns the ffmpeg path."""
 
     for name in cli_presets._CHECKPOINT_FILES:
         _write(models / "MiniMax-H3" / "FL2VA" / name)
@@ -844,6 +1049,12 @@ def _fake_install(models: Path) -> Path:
     for entry in blocks.values():
         _write(models / "H3-W8A8-hadamard" / str(entry["file"]))
     _write(models / "pdmd_2NFE_lora" / "lora_model_0.safetensors")
+    sound = models / "MiniMax-H3-Turbo-v4-step600-EMA-MLX"
+    names = [f"shards/adapter-block-{i:03d}.safetensors" for i in range(2)]
+    _write(sound / "conversion_manifest.json", "{}")
+    _write(sound / "adapter.safetensors.index.json", json.dumps({"weight_map": {f"w{i}": n for i, n in enumerate(names)}}))
+    for name in names:
+        _write(sound / name)
     ffmpeg = models.parent / "bin" / "ffmpeg"
     _write(ffmpeg, "#!/bin/sh\nexit 0\n")
     ffmpeg.chmod(ffmpeg.stat().st_mode | stat.S_IEXEC)
@@ -965,8 +1176,8 @@ raise SystemExit(generate_cli.main(sys.argv[2:]))
 """
 
 
-@pytest.mark.parametrize("chip", [PLAIN_CHIP, *cli_presets.CHIP_FLAGS])
-def test_an_existing_install_generates_without_a_record_a_terminal_or_a_network(chip, tmp_path):
+@pytest.mark.parametrize("name,chip", [*(("fast-24gb", chip) for chip in CHIP_ARGV), ("clean-24gb", "Apple M6")])
+def test_an_existing_install_generates_without_a_record_a_terminal_or_a_network(name, chip, tmp_path):
     """Only downloads and store builders check the licence; generating and printing never ask, fetch or record."""
 
     record = tmp_path / "config" / "license-accepted.json"
@@ -974,7 +1185,7 @@ def test_an_existing_install_generates_without_a_record_a_terminal_or_a_network(
     env |= {license_gate.RECORD_ENV_VAR: str(record), "PYTHONPATH": str(ROOT)}
     models = tmp_path / "m"
     ffmpeg = _fake_install(models)
-    argv = [P, "--preset", "fast-24gb", "--models-dir", str(models), "--ffmpeg", str(ffmpeg),
+    argv = [P, "--preset", name, "--models-dir", str(models), "--ffmpeg", str(ffmpeg),
             "-o", str(tmp_path / "fox.mp4")]
     # "LOADING": past every check, at the first weight
     for extra, shown in (([], "LOADING"), (["--print-argv"], "--checkpoint"), (["--print-argv-json"], "--checkpoint")):
@@ -1002,8 +1213,20 @@ def test_only_the_download_code_knows_the_licence_gate():
 def test_pinned_revisions_match_install_guides():
     for guide in ("install.md", "install.zh-TW.md", "install.zh-CN.md", "install.ja.md"):
         instructions = (ROOT / "docs" / guide).read_text()
-        for repo, revision in (cli_presets.CHECKPOINT_REPO, cli_presets.TRANSFORMER_REPO, cli_presets.LORA_REPO):
+        for repo, revision in (cli_presets.CHECKPOINT_REPO, cli_presets.TRANSFORMER_REPO, cli_presets.LORA_REPO,
+                               cli_presets.SOUND_LORA_REPO):
             assert repo in instructions and revision in instructions, (guide, repo)
+
+
+def test_every_download_of_the_4_step_adapter_leaves_out_the_copy_nothing_loads():
+    """The engine loads the shards; turbo_lora.safetensors holds the same weights again, half of the repository."""
+
+    command = f"hf download {cli_presets.SOUND_LORA_REPO[0]} "
+    pages = {page.name: page.read_text().split(command)[1:] for page in (ROOT / "docs").glob("*.md") if command in page.read_text()}
+    assert {"install.md", "install.zh-TW.md", "install.zh-CN.md", "install.ja.md"} <= set(pages)
+    for page, rest in pages.items():
+        for text in rest:
+            assert '--exclude "turbo_lora.safetensors"' in text.split("```")[0], page
 
 
 def main() -> int:

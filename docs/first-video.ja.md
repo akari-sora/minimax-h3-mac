@@ -22,6 +22,7 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --pre
 `--print-argv` は生成せずに完全なコマンドを表示します。プリセットが作るのはこの動画のキャンバスと長さ（864x480、5 秒、
 テキストから動画）だけです。モデルのフォルダーが足りないときは、何も読み込む前に止まり、それを直すコマンドを表示します。
 `pip install .` のあとは、`minimax-h3-generate` に `--models-dir /path/to/models` を付ければどのフォルダーからでも同じことができます。
+人が映る動画には、[もう 1 つのプリセット](#顔が映る動画)があります。
 
 <details>
 <summary>プリセットの完全なコマンド（キツネのプロンプト、seed 43）</summary>
@@ -85,6 +86,26 @@ python scripts/generate.py "$(cat examples/int8-turbo-768x448/prompt.txt)" --see
 - 時間は 864x480、5 秒のものです。自分の動画を作るときは、プロンプトと seed を変えてください。
 
 </details>
+
+## 顔が映る動画
+
+`fast-24gb` は速い方のプリセットです。顔に、ほくろのような小さな黒い点や暗い線が残ることがあり、音の底には低いうなりがあります。
+人が映る動画には `clean-24gb` を使います：
+
+```bash
+python scripts/generate.py "A woman behind the counter of a small shop looks into the camera and smiles, close-up, daylight" \
+  --preset clean-24gb --output out/shop.mp4
+```
+
+サイズと長さは同じ（864x480、5 秒、テキストから動画）で、時間は長くかかります。違いは、2 つのステップを両方ともフルサイズで計算すること、
+2 ステップ LoRA の強さを 0.7 にすること、4 ステップ LoRA で先に音を作ることです。ほかは `fast-24gb` と同じです。この 4 ステップ LoRA は
+追加のダウンロードで、約 0.8 GB です（[インストール](install.ja.md)）。
+
+24 GB の M6 では 1 本 131 秒です（3 回の中央値。最初の 1 本は、次回以降に使うキャッシュも作るので 139 秒）。メモリ使用量のピークは
+9.5 GB です。比べた動画と、黒い点の原因：[Quality](quality.md#dots-and-strokes-on-faces)（英語）。
+
+どちらのプリセットも、作るのはテキストからの動画だけです。画像から始める動画には 4 ステップ LoRA を使ってください。2 ステップ LoRA では
+別人になってしまいます：[Clips that start from a picture](quality.md#clips-that-start-from-a-picture)（英語）。
 
 ---
 
