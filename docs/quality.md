@@ -99,12 +99,12 @@ python scripts/generate.py \
 With settings of your own in place of the preset, add `--sound-lora models/MiniMax-H3-Turbo-v4-step600-EMA-MLX`: the sound has to come first.
 
 The main prompt then only makes the sound, with every word. The picture's steps see that finished sound, so the mouth moves with it, but
-never read the words. Same seeds, 5 s clips in which somebody speaks:
+never read the words. In 5 s clips in which somebody speaks:
 
 | Recipe | Subtitles before | with `--picture-prompt` |
 |---|---:|---:|
-| from text, two steps | 9 of 14 | 0 of 14 |
-| from a picture, three steps | 5 of 14 | 0 of 38 |
+| from text, two steps | 9 of 14 | 0 of the same 14 |
+| from a picture, three steps | 5 of 14 | 0 of 38, the same 14 among them |
 
 Every word was still there, and the lip sync hardly changed (SyncNet confidence 6.7 instead of 7.0 over twelve pairs). The time is the
 same where the sound comes first anyway. From a picture, three steps with the sound first are still quicker than four without it
@@ -195,7 +195,7 @@ a 3x3 mask on the brightness while the mp4 is written, which leaves the frames t
 +10, +2, -7 and +2 % against four steps, without halos along hair or more noise in dark places. In the fastest moment of a wave the
 fingers can merge for a frame or two, as with four steps.
 
-To make the LoRA:
+To make the LoRA (a download of 2.0 GB):
 
 ```bash
 hf download lightx2v/Minimax-h3-Turbo minimax_h3_fl2v_turbo_4step_v1.3_768p_comfyui_bf16.safetensors \
@@ -251,7 +251,7 @@ takes 18 s in place of 51 s on the M6 24 GB. What decides the picture is how the
 
 The M5 Ultra's times come from different rounds. The 53, 129, 157 and 40 s are from an earlier round, in which four steps with the small
 first one took 47 s (5 s) and 117 s (10 s) in place of 44 and 107 s. A clip in which somebody speaks was also made both ways in turn, while
-that Mac had other work: 43.5 s in three steps with the sound first, 47.3 s in four.
+that Mac had other work: 43.5 s in three steps with the sound first, 47.3 s in four. The M6's 174 s is the mean of two runs, 168 and 179 s.
 
 A latent is not a picture, so a kernel made for pictures does not fit it. `learned` reads a table
 (`minimax_h3_mlx/latent_enlarge.npz.b64`) fitted on footage encoded at both sizes: each cell of the full canvas is a linear function

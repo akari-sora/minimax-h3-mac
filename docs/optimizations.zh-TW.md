@@ -194,8 +194,8 @@ python scripts/generate.py "$PROMPT" "${BASE[@]}" "${PDMD[@]}" "${AUDIO[@]}" "${
 |---|---:|---:|
 | 22 格，M6 24 GB，快取 2,200 | 54.6 s（峰值 7.8 GB） | 10.5 s（峰值 5.9 GB） |
 | 124 格，M6 24 GB，快取 2,200 | 這一輪沒有量 | 53.1 s（峰值 6.4 GB） |
-| 22 格，M5 Ultra 256 GB | 9.8 s（峰值 7.8 GB） | 1.8 s（峰值 5.9 GB） |
-| 124 格，M5 Ultra 256 GB | 這一輪沒有量 | 8.1 s（峰值 6.4 GB） |
+| 22 格，M5 Ultra 256 GB，快取 16,384 | 9.8 s（峰值 7.8 GB） | 1.8 s（峰值 5.9 GB） |
+| 124 格，M5 Ultra 256 GB，快取 16,384 | 這一輪沒有量 | 8.1 s（峰值 6.4 GB） |
 
 **int8 解碼器，不用較緊的分塊。** 只開 `--video-vae-w8a8 fused`、不加 `--video-vae-decode-overlap 32 --video-vae-tight-tiles`，
 分塊就和原本的解碼相同：比 preset 的解碼慢，但更接近原本的結果。

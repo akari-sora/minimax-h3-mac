@@ -206,8 +206,8 @@ included, it adds none of them. The frames stay the same, byte for byte. Timings
 |---|---:|---:|
 | 22 frames, M6 24 GB, cache 2,200 | 54.6 s (peak 7.8 GB) | 10.5 s (peak 5.9 GB) |
 | 124 frames, M6 24 GB, cache 2,200 | not measured in this session | 53.1 s (peak 6.4 GB) |
-| 22 frames, M5 Ultra 256 GB | 9.8 s (peak 7.8 GB) | 1.8 s (peak 5.9 GB) |
-| 124 frames, M5 Ultra 256 GB | not measured in this session | 8.1 s (peak 6.4 GB) |
+| 22 frames, M5 Ultra 256 GB, cache 16,384 | 9.8 s (peak 7.8 GB) | 1.8 s (peak 5.9 GB) |
+| 124 frames, M5 Ultra 256 GB, cache 16,384 | not measured in this session | 8.1 s (peak 6.4 GB) |
 
 **The int8 decoder without the tighter tiles.** `--video-vae-w8a8 fused` on its own, without `--video-vae-decode-overlap 32
 --video-vae-tight-tiles`, keeps the tiles of the exact decode. It is slower than the preset's decode and closer to the exact one:
