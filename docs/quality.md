@@ -236,6 +236,7 @@ takes 18 s in place of 51 s on the M6 24 GB. What decides the picture is how the
 | Clip, engine time with every load | M6 24 GB | four steps, all on the full canvas | Peak | M5 Ultra 256 GB | four steps, all on the full canvas |
 |---|---:|---:|---:|---:|---:|
 | **864x480, 5 s, three steps** | **154 s** | 231 s | 9.9 GB | **35 s** | 53 s |
+| 864x480, 5 s, three steps, somebody speaks (the sound first) | 174 s | not measured | 10.3 GB | 41 s | not measured |
 | 864x480, 5 s, four steps | 203 s | 231 s | 10.6 GB | 44 s | 53 s |
 | 864x480, 10 s, four steps | 544 s | 654 s | 11.2 GB | 107 s | 129 s |
 | **1280x704, 5 s, three steps, draft 864x480** | not measured | 788 s | not measured | **101 s** | 157 s |
