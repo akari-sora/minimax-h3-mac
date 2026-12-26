@@ -143,9 +143,11 @@ face. Counted by eye on the same seeds, one close-up of a person in a shop:
 
 At 0.7 the seven other scenes we made (campfire, television, selfie, a host for 10 s, two clips from a picture, a café at
 1280x704) are clean too, and skin and fur look closer to the 4-step LoRA. The shop again at 960x704 had one or two small dots
-on the cheek; whether the 4-step LoRA draws them too was not compared. The sound is the same, because it is made first with
-its own LoRA. More steps with the 2-step LoRA (3) and other picture shifts (8 and 6 instead of 12) made the faces worse. The
-full canvas costs about 28 s of a 5 s clip on the M6 24 GB and 7 s on the M5 Ultra; the strength costs nothing.
+on the cheek; whether the 4-step LoRA draws them too was not compared. Of twelve `clean-24gb` clips made later (six scenes with people,
+two seeds, 5 s), one had a single small dot on a cheek; the stock command had none in the same twelve ([counts](data/m6-clean-preset.json)).
+The sound is the same, because it is made first with its own LoRA. More steps with the 2-step LoRA (3) and other picture shifts
+(8 and 6 instead of 12) made the faces worse. The full canvas costs about 28 s of a 5 s clip on the M6 24 GB and 7 s on the
+M5 Ultra; the strength costs nothing.
 
 **2. New noise after a smaller first canvas: dark strokes.** With a smaller `--draft-resolution`, scenes in dark, flickering
 light (a campfire, a candle, a television, a cinema) can come out with dark strokes, specks or scribbles on a face. The same
