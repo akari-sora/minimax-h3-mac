@@ -108,7 +108,32 @@
   "against": "stock-4step-turbo-v4",
   "canvas": "864x480",
   "mode": "t2v",
-  "how": "Six scenes with people (candle light, cinema, cafe, night train, office, a presenter at a desk), seeds 1 and 2, 864x480, 5 s, text to video, made on the M5 Ultra: twelve clean-24gb clips beside twelve clips of the stock four steps with the same prompts and seeds. Looked at by eye, as sheets of whole frames and as enlarged face crops.",
+  "how": "Six scenes with people (candle light, cinema, cafe, night train, office, a presenter at a desk), seeds 1 and 2, 864x480, 5 s, text to video, made on the M5 Ultra: twelve clean-24gb clips beside twelve clips of the stock command (arm S in m5-ultra-fox.json) with the same prompts and seeds. The clean-24gb clips were made with the code of b5cc3ae; the code of 22978e0 gave the same twelve files. The stock clips were made with the code of 22978e0 plus --sdpa-serial-heads 0, which does not change the output: with it, the stock command gave the published fox picture (7a8ba29dbccf3a7fc7d62929ab4ac89d). Looked at by eye: per clip one sheet of six whole frames over the clip and three enlarged face crops; the candle clips also by the mean brightness of every frame.",
+  "counts_of_12": {
+   "dark strokes on a face": {
+    "stock": 0,
+    "clean-24gb": 0
+   },
+   "broken face (eyes, mouth, teeth, outline)": {
+    "stock": 0,
+    "clean-24gb": 0
+   },
+   "small dark dots on a face": {
+    "stock": 0,
+    "clean-24gb": 1,
+    "note": "candle, seed 2: one tiny dot on the cheek, in the same place for most of the clip, like a mole"
+   },
+   "light that drops for single frames": {
+    "stock": 2,
+    "clean-24gb": 2,
+    "note": "the candle scene only, where the flame is blown on; mean brightness, stock 32 to 26 and 31 to 26, clean-24gb 36 to 31 and 41 to 32"
+   },
+   "made-up lettering on the window behind the person": {
+    "stock": 1,
+    "clean-24gb": 2,
+    "note": "the cafe scene; not part of the verdict"
+   }
+  },
   "verdict": "pass"
  }
 }

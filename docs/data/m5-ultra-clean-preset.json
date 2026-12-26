@@ -82,6 +82,7 @@
    "wav_sha256": "046a5eefcde0dfa26861a946fb5a1ac3346d989a5f81f9d121eda8d339340617"
   }
  },
+ "other_rounds": "Not used above: three more complete rounds with the same files while the processor was busier. Medians of three, clean-24gb and fast-24gb: 30.48 and 21.75 s on 2026-12-25; 27.82 and 19.05 s, then 28.42 and 19.23 s, on the morning of 2026-12-26.",
  "v030_in_turn": {
   "about": "--preset fast-24gb of v0.3.0 and of v0.4.0 on this Mac, a few minutes after the runs above: one warm-up each, then v0.3.0 and v0.4.0 in turn, three times. Wall clock of the whole run, profiler off.",
   "date": "2026-12-26",
@@ -113,7 +114,7 @@
     0.1
    ]
   },
-  "disk_note": "Page-ins of the whole Mac while the clip ran, 16 KiB each. In the runs with 4.9 GB and more, weights that had dropped out of memory were read from disk again.",
+  "disk_note": "Page-ins of the whole Mac while the clip ran, 16 KiB each. In the runs with 4.9 GB and more, weights that had dropped out of memory were probably read from disk again.",
   "other_work": "Not measured in these runs.",
   "note": "v0.3.0 took 18.19 s in its own session (m5-ultra-release.json). This Mac was slower on this day with either version; the cause is not known."
  }
