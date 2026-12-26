@@ -101,8 +101,11 @@ python scripts/generate.py "A woman behind the counter of a small shop looks int
 2 ステップ LoRA の強さを 0.7 にすること、4 ステップ LoRA で先に音を作ることです。ほかは `fast-24gb` と同じです。この 4 ステップ LoRA は
 追加のダウンロードで、約 0.8 GB です（[インストール](install.ja.md)）。
 
-24 GB の M6 では 1 本 131 秒です（3 回の中央値。最初の 1 本は、次回以降に使うキャッシュも作るので 139 秒）。メモリ使用量のピークは
-9.5 GB です。比べた動画と、黒い点の原因：[Quality](quality.md#dots-and-strokes-on-faces)（英語）。
+1 本の時間は 24 GB の M6 で 132 秒、256 GB の M5 Ultra で 27.7 秒です（3 回の中央値。交互に計測した `fast-24gb` は 84.5 秒と 19.1 秒）。
+最初の 1 本は、次回以降に使うキャッシュも作るので 140 秒と 31.7 秒です。メモリ使用量のピークは M6 で 9.6 GB、M5 Ultra で 9.4 GB です。
+この計測の日、M5 Ultra は上の 18.2 秒を計測したときより遅くなっていました。原因はわかっていません。同じ日に同じ Mac で v0.3.0 と v0.4.0 を
+交互に実行すると、時間はほぼ同じでした（18.9〜20.1 秒と 18.8〜19.9 秒）。
+比べた動画と、黒い点の原因：[Quality](quality.md#dots-and-strokes-on-faces)（英語）。
 
 どちらのプリセットも、作るのはテキストからの動画だけです。画像から始める動画には別の設定を使ってください。2 ステップ LoRA では
 別人になってしまいます：[Clips that start from a picture](quality.md#clips-that-start-from-a-picture)（英語）。

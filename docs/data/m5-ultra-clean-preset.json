@@ -1,0 +1,120 @@
+{
+ "schema_version": 1,
+ "date": "2026-12-26",
+ "machine": "Apple M5 Ultra, 256 GB unified memory",
+ "about": "v0.4.0's two presets on the 256 GB M5 Ultra, taken in turn, profiler off.",
+ "workload": {
+  "mode": "t2v",
+  "canvas": "864x480",
+  "frames": 124,
+  "duration_s": 5,
+  "seed": 43,
+  "prompt": "examples/int8-turbo-768x448/prompt.txt"
+ },
+ "timing": "Fresh process per clip, wall clock around scripts/generate.py, model loading through MP4 mux, profiler off. One warm-up per preset, which builds its AdaLN cache; the VAE parameter cache, the same for both, was built in clean-24gb's. Every run of a preset gave the mp4 and WAV listed.",
+ "order": [
+  "warm-up clean-24gb",
+  "warm-up fast-24gb",
+  "clean-24gb",
+  "fast-24gb",
+  "clean-24gb",
+  "fast-24gb",
+  "clean-24gb",
+  "fast-24gb"
+ ],
+ "other_work": "None worth naming: the Mac was reserved, and all other programs together used about 0.2 of its 30 processor cores while each clip ran.",
+ "engine_note": "source_digest is the digest of the code that ran: sha256 over every .py file under scripts/ and minimax_h3_mlx/, sorted by path, each as its path, a NUL byte and its content.",
+ "macos": "27.2.1",
+ "mlx": "0.32.0",
+ "engine": "22978e0f940d96919557cd3876f9e73ce536e919",
+ "source_digest": "a3e9fd912ed62abe0390d57e861222f28e7313d19fe030675e10c8c3d524c294",
+ "arms": {
+  "clean-24gb": {
+   "flags": [
+    "--preset",
+    "clean-24gb"
+   ],
+   "warmup_s": 31.73,
+   "warmup_peak_footprint_bytes": 9418148768,
+   "runs_s": [
+    27.71,
+    27.65,
+    27.74
+   ],
+   "median_s": 27.71,
+   "peak_footprint_bytes": [
+    9329085272,
+    9327676272,
+    9328905072
+   ],
+   "load_average_after": [
+    4.01,
+    3.43,
+    2.9
+   ],
+   "mp4_sha256": "a397e7d9f792e7ff3fcc57a7d974c3d3fe3e4c47e6a8d68eb4b308aaaf84a8b7",
+   "wav_sha256": "d55e9591f2b849b70ac439c3aa7346e55743cfeb0e0e2d32f650bfc883bc09a5"
+  },
+  "fast-24gb": {
+   "flags": [
+    "--preset",
+    "fast-24gb"
+   ],
+   "warmup_s": 20.43,
+   "warmup_peak_footprint_bytes": 9326676752,
+   "runs_s": [
+    19.07,
+    19.1,
+    19.17
+   ],
+   "median_s": 19.1,
+   "peak_footprint_bytes": [
+    9327135624,
+    9318042480,
+    9343634312
+   ],
+   "load_average_after": [
+    4.33,
+    3.64,
+    2.54
+   ],
+   "mp4_sha256": "06bc6393406cc5fb76780321ef571d6de874f29d90638f764819e19916fb582e",
+   "wav_sha256": "046a5eefcde0dfa26861a946fb5a1ac3346d989a5f81f9d121eda8d339340617"
+  }
+ },
+ "v030_in_turn": {
+  "about": "--preset fast-24gb of v0.3.0 and of v0.4.0 on this Mac, a few minutes after the runs above: one warm-up each, then v0.3.0 and v0.4.0 in turn, three times. Wall clock of the whole run, profiler off.",
+  "date": "2026-12-26",
+  "engines": {
+   "v0.3.0": "91fc9dfa06f480983784b933c201e2a90d9c57d0",
+   "v0.4.0": "22978e0f940d96919557cd3876f9e73ce536e919"
+  },
+  "runs_s": {
+   "v0.3.0": [
+    19.07,
+    20.09,
+    18.88
+   ],
+   "v0.4.0": [
+    19.93,
+    19.17,
+    18.84
+   ]
+  },
+  "disk_read_gb": {
+   "v0.3.0": [
+    0.2,
+    40.3,
+    0.1
+   ],
+   "v0.4.0": [
+    10.4,
+    4.9,
+    0.1
+   ]
+  },
+  "disk_note": "Page-ins of the whole Mac while the clip ran, 16 KiB each. In the runs with 4.9 GB and more, weights that had dropped out of memory were read from disk again.",
+  "other_work": "Not measured in these runs.",
+  "note": "v0.3.0 took 18.19 s in its own session (m5-ultra-release.json). This Mac was slower on this day with either version; the cause is not known."
+ }
+}

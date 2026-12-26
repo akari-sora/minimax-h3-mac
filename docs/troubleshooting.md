@@ -56,7 +56,7 @@ change, checks the diff and its claims. Single-run figures, such as the per-swit
   Run the `convert_int8_w8a8.py` command on [Install](install.md).
 - **ffmpeg is not found:** install it with `brew install ffmpeg`, or point the engine at one with
   `--ffmpeg /path/to/ffmpeg` or `MINIMAX_H3_FFMPEG`.
-- **The first run is slower:** the first run with a preset builds the AdaLN and VAE caches in `cache/`, 4 to 9 s more on
+- **The first run is slower:** the first run with a preset builds the AdaLN and VAE caches in `cache/`, 5 to 9 s more on
   the 24 GB M6.
 - **Slower than the times here:** close programs that keep the processor busy. The CPU and the GPU share the chip's power
   and memory, so a low priority (`nice`) does not help. On the 24 GB M6 a clip from a picture in which somebody speaks

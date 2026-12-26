@@ -45,7 +45,7 @@ macOS 虚拟机报告的芯片名称可能和宿主机不同，这时也只加�
 - **`w8a8_manifest.json not found; run scripts/convert_int8_w8a8.py first`**：还没构建 W8A8 权重。运行
   [安装](install.zh-CN.md)里的 `convert_int8_w8a8.py` 那条命令。
 - **找不到 ffmpeg**：用 `brew install ffmpeg` 安装，或用 `--ffmpeg /path/to/ffmpeg` 或 `MINIMAX_H3_FFMPEG` 指定。
-- **第一次运行比较慢**：用某个预设的第一次运行会在 `cache/` 建立 AdaLN 和 VAE 缓存，在 24GB 的 M6 上多花 4 到 9 秒。
+- **第一次运行比较慢**：用某个预设的第一次运行会在 `cache/` 建立 AdaLN 和 VAE 缓存，在 24GB 的 M6 上多花 5 到 9 秒。
 - **比这里写的时间慢**：先关掉一直占用处理器的程序。CPU 和 GPU 共用芯片的电力和内存，把那个程序的优先级调低（`nice`）也没用。
   在 24GB 的 M6 上，同一个从图片开始、有人说话的视频（[三步](quality.zh-CN.md#从一张图开始的视频)、480x864、5 秒），机器空闲时是 168 秒和 179 秒；另一个程序占用十二个核心里的八个时，是 188 秒和 207 秒（各运行两次）。
 - **内存紧张**：快速路径在 24GB 的 M6 上峰值约 10 GB；不加 `--dit-cache-mb 6144` 是 6.1 GB，约慢 4 秒

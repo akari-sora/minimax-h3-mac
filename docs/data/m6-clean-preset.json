@@ -2,7 +2,7 @@
  "schema_version": 1,
  "date": "2026-12-25",
  "machine": "Apple M6, 24 GB unified memory",
- "about": "--preset clean-24gb on the 24 GB M6. null is a value still to be filled in: a test fails until none is left.",
+ "about": "v0.4.0's two presets on the 24 GB M6, taken in turn, profiler off.",
  "workload": {
   "mode": "t2v",
   "canvas": "864x480",
@@ -11,41 +11,104 @@
   "seed": 43,
   "prompt": "examples/int8-turbo-768x448/prompt.txt"
  },
- "flags": [
-  "--preset",
-  "clean-24gb"
+ "timing": "Fresh process per clip, wall clock around scripts/generate.py, model loading through MP4 mux, profiler off. One warm-up per preset, which builds its AdaLN cache; the VAE parameter cache, the same for both, was built in clean-24gb's. Every run of a preset gave the mp4 and WAV listed.",
+ "order": [
+  "warm-up clean-24gb",
+  "warm-up fast-24gb",
+  "clean-24gb",
+  "fast-24gb",
+  "clean-24gb",
+  "fast-24gb",
+  "clean-24gb",
+  "fast-24gb"
  ],
- "timing": "Fresh process per clip, wall clock around scripts/generate.py, model loading through MP4 mux, profiler off. One warm-up first, which builds the VAE parameter and AdaLN caches.",
+ "other_work": "None: the Mac was reserved for this session.",
+ "engine_note": "source_digest is the digest of the code that ran: sha256 over every .py file under scripts/ and minimax_h3_mlx/, sorted by path, each as its path, a NUL byte and its content.",
  "macos": "27.3",
  "mlx": "0.32.0",
- "engine": "b5cc3ae896e76eab874c724996a258a35e646f19",
- "warmup_s": 139.11,
- "warmup_peak_footprint_bytes": 9521088864,
- "runs_s": [
-  133.09,
-  131.25,
-  130.73
- ],
- "median_s": 131.25,
- "peak_footprint_bytes": [
-  9277491888,
-  9339210200,
-  9346304448
- ],
- "mp4_sha256": "a397e7d9f792e7ff3fcc57a7d974c3d3fe3e4c47e6a8d68eb4b308aaaf84a8b7",
- "wav_sha256": "d55e9591f2b849b70ac439c3aa7346e55743cfeb0e0e2d32f650bfc883bc09a5",
- "output": "The warm-up, the three runs and the run in switches_off gave the same mp4 and WAV, byte for byte.",
- "switches_off": {
-  "about": "One run with every exact and chip switch off (cli_presets.arm_f_off).",
-  "run_s": 137.3,
-  "peak_footprint_bytes": 9280768784
+ "engine": "22978e0f940d96919557cd3876f9e73ce536e919",
+ "source_digest": "a3e9fd912ed62abe0390d57e861222f28e7313d19fe030675e10c8c3d524c294",
+ "arms": {
+  "clean-24gb": {
+   "flags": [
+    "--preset",
+    "clean-24gb"
+   ],
+   "warmup_s": 140.5,
+   "warmup_peak_footprint_bytes": 9641773480,
+   "runs_s": [
+    132.18,
+    130.78,
+    131.83
+   ],
+   "median_s": 131.83,
+   "peak_footprint_bytes": [
+    9320532512,
+    9276476128,
+    9335081432
+   ],
+   "load_average_after": [
+    1.74,
+    1.9,
+    1.64
+   ],
+   "mp4_sha256": "a397e7d9f792e7ff3fcc57a7d974c3d3fe3e4c47e6a8d68eb4b308aaaf84a8b7",
+   "wav_sha256": "d55e9591f2b849b70ac439c3aa7346e55743cfeb0e0e2d32f650bfc883bc09a5"
+  },
+  "fast-24gb": {
+   "flags": [
+    "--preset",
+    "fast-24gb"
+   ],
+   "warmup_s": 88.64,
+   "warmup_peak_footprint_bytes": 9322613040,
+   "runs_s": [
+    84.6,
+    84.34,
+    84.47
+   ],
+   "median_s": 84.47,
+   "peak_footprint_bytes": [
+    9324448168,
+    9325431040,
+    9324185904
+   ],
+   "load_average_after": [
+    1.58,
+    1.08,
+    1.64
+   ],
+   "mp4_sha256": "06bc6393406cc5fb76780321ef571d6de874f29d90638f764819e19916fb582e",
+   "wav_sha256": "046a5eefcde0dfa26861a946fb5a1ac3346d989a5f81f9d121eda8d339340617"
+  }
  },
- "flags_since": "The preset now also passes --audio-extra-context none, which that engine's did not. Nothing reads it without --audio-extra-steps, so the output is the same.",
+ "earlier_session": {
+  "about": "clean-24gb alone, before the picture options were merged. It gave the same mp4 and WAV as arms.clean-24gb, byte for byte, in the warm-up, the three runs and one run with every exact and chip switch off (cli_presets.arm_f_off).",
+  "engine": "b5cc3ae896e76eab874c724996a258a35e646f19",
+  "source_digest": "172ff0a9819265008cbdcf1b4a4f745ac0fb77b592f775876a96eca85ecb487b",
+  "warmup_s": 139.11,
+  "warmup_peak_footprint_bytes": 9521088864,
+  "runs_s": [
+   133.09,
+   131.25,
+   130.73
+  ],
+  "median_s": 131.25,
+  "peak_footprint_bytes": [
+   9277491888,
+   9339210200,
+   9346304448
+  ],
+  "switches_off": {
+   "run_s": 137.3,
+   "peak_footprint_bytes": 9280768784
+  }
+ },
  "gate": {
   "against": "stock-4step-turbo-v4",
   "canvas": "864x480",
   "mode": "t2v",
-  "how": null,
-  "verdict": null
+  "how": "Six scenes with people (candle light, cinema, cafe, night train, office, a presenter at a desk), seeds 1 and 2, 864x480, 5 s, text to video, made on the M5 Ultra: twelve clean-24gb clips beside twelve clips of the stock four steps with the same prompts and seeds. Looked at by eye, as sheets of whole frames and as enlarged face crops.",
+  "verdict": "pass"
  }
 }

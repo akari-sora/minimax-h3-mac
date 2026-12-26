@@ -646,13 +646,17 @@ def test_the_pages_that_help_you_choose_name_the_clean_preset(page):
 
 
 @pytest.mark.parametrize("lang", ["", ".zh-TW", ".zh-CN", ".ja"])
-def test_the_first_video_pages_give_the_clean_presets_measured_time_and_memory(lang):
-    record = json.loads((ROOT / CLEAN_480P_5S.evidence[0]).read_text())
-    assert record["median_s"] == statistics.median(record["runs_s"])
+def test_the_first_video_pages_give_the_presets_measured_times_and_memory(lang):
     text = (ROOT / "docs" / f"first-video{lang}.md").read_text().split("--preset clean-24gb", 1)[1]
-    peak = max(record["warmup_peak_footprint_bytes"], *record["peak_footprint_bytes"])
-    for number in (f"{record['median_s']:.0f}", f"{record['warmup_s']:.0f}", f"{peak / 1e9:.1f} GB"):
-        assert number in text, number
+    for path in (*CLEAN_480P_5S.evidence, "docs/data/m5-ultra-clean-preset.json"):
+        record = json.loads((ROOT / path).read_text())
+        clean, fast = record["arms"]["clean-24gb"], record["arms"]["fast-24gb"]
+        assert not nulls(record) and all(arm["median_s"] == statistics.median(arm["runs_s"]) for arm in (clean, fast)), path
+        for seconds in (clean["median_s"], clean["warmup_s"], fast["median_s"]):
+            assert (f"{seconds:.0f}" if seconds >= 100 else f"{seconds:.1f}") in text, (path, seconds)
+        assert f"{max(clean['warmup_peak_footprint_bytes'], *clean['peak_footprint_bytes']) / 1e9:.1f} GB" in text, path
+    for runs in record["v030_in_turn"]["runs_s"].values():
+        assert f"{min(runs):.1f}" in text and f"{max(runs):.1f}" in text, runs
 
 
 # --- cells: only measured combinations expand ----------------------------------------------------------------------

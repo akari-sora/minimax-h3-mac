@@ -101,8 +101,11 @@ It makes the same size and length (864x480, 5 s, text to video) and takes longer
 works at 0.7 of its strength, and the 4-step LoRA makes the sound first; everything else is as in `fast-24gb`. It needs that LoRA as
 one more download, about 0.8 GB ([Install](install.md)).
 
-On the 24 GB M6 a clip takes 131 s (median of three; the first one took 139 s, because it also builds caches that later clips
-read), and memory use peaks at 9.5 GB. What was compared, and where the dots come from:
+A clip takes 132 s on the 24 GB M6 and 27.7 s on the 256 GB M5 Ultra (medians of three; `fast-24gb`, taken in turn, 84.5 and 19.1 s).
+The first clip took 140 and 31.7 s, because it also builds caches that later clips read. Memory use peaks at 9.6 GB on the M6 and
+9.4 GB on the M5 Ultra. On the day of these runs the M5 Ultra was slower than in the session behind the 18.2 s above; the cause is
+not known. v0.3.0, run in turn with v0.4.0 on it that day, took about the same time: 18.9 to 20.1 s against 18.8 to 19.9 s.
+What was compared, and where the dots come from:
 [Quality](quality.md#dots-and-strokes-on-faces).
 
 Both presets make clips from text only. A clip that starts from a picture needs other flags, because the 2-step LoRA draws another
