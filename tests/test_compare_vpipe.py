@@ -21,6 +21,9 @@ spec.loader.exec_module(mc)
 
 
 def test_check_passes():
+    tag = json.loads(mc.RELEASE_DATA.read_text(encoding="utf-8"))["release"]
+    if not mc.tag_exists(tag):
+        pytest.skip(f"needs the tag {tag}, which a ZIP download or a shallow clone does not have (git fetch --unshallow --tags)")
     r = subprocess.run([sys.executable, str(SCRIPT), "--check"], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
 
