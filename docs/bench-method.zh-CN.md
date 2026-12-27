@@ -46,7 +46,7 @@
 |---|---|---|---|---|---|
 | [MacOS-H3-Speedrun](https://github.com/EvolvingLMMs-Lab/MacOS-H3-Speedrun)（EvolvingLMMs-Lab；ComfyUI、MLX、SolAttn） | 其 README | Apple M3 Ultra 测试机（512 GB）；其 README 注明 24 GB 工作流尚未在实体 24 GB Mac 上验证 | 864x480，约 5 秒 | Turbo4，4 步 | 239.27 秒（24 GB 工作流）、216.60 秒（32 GB，常驻）、208.98 秒（48/64 GB，BF16-pruned） |
 | [ComfyUI-MiniMax-H3-MLX-SolAttn](https://github.com/yshenaw/ComfyUI-MiniMax-H3-MLX-SolAttn)（yshenaw；ComfyUI、MLX、SolAttn） | 其 README | Apple M3 Ultra 测试机；其 README 注明 24 GB 预设尚未在实体 24 GB Mac 上运行过 | 864x480，124 帧 | Turbo4，4 步 | 239.27 秒（24 GB 预设；与上一行是同一个数字） |
-| 本 fork | 本仓库 | Apple M6 Mac mini，24 GB | 864x480，124 帧（5.17 秒） | pDMD 2 步（第一步在 448x256 草稿上）＋1 次只算声音 | 91.5 秒（快速路径）；同一会话中原版 4 步 Turbo 命令 441.3 秒 |
+| 本 fork | 本仓库 | Apple M6 Mac mini，24 GB | 864x480，124 帧（5.17 秒） | pDMD 2 步（第一步在 448x256 草稿上）＋1 次只算声音 | 91.5 秒（快速路径）；同一会话中原版 4 步 Turbo 命令 441.3 秒（v0.2.0；[当前的时间](fox-benchmark.md)，英文） |
 
 芯片和步数都不同，不能直接当作速度倍数比较。
 
@@ -59,7 +59,7 @@
 - **耗时：** 包住整个 `generate.py` 进程的 `/usr/bin/time -l` 的 `real`。包括模型加载、文本编码器、DiT、VAE 解码、
   音频解码和 MP4 封装。峰值是 macOS 的 peak memory footprint。
 - **剖析：** 每次运行（对照组与候选一样）都开启了 `--forward-profile-json`。它会在每个被剖析的调用前后同步 GPU，
-  所以两边的绝对时间都包含这部分开销。阶段图表来自这些剖析数据。
+  所以两边的绝对时间都包含这部分开销（v0.3.0 起[公布的时间](fox-benchmark.md)不开剖析，英文）。阶段图表来自这些剖析数据。
 - **对照：** 生产环境使用的命令（Turbo-v4 LoRA、4 NFE、INT8 DiT），与快速路径使用同一个引擎版本，新开关全部关闭。
 - **结论轮次：** 原版与快速路径在同一会话中交替运行，每个提示词各 3 次。比值为
   median(原版) / median(快速路径)。每组重复运行的输出 md5 都相同，所以各次之间的差异只来自计时。

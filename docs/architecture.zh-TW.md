@@ -150,10 +150,9 @@ DiT（diffusion transformer）是負責畫的模型，有 330 億個參數，就
 | 兩步畫面的第一步 | 448x256 | 完整的 864x480，加 `--draft-carry-noise` |
 | 2 步 LoRA 的強度 | 1.0 | 0.7 |
 | 聲音 | 多跑一步不含畫面的，`--audio-extra-steps 1` | 先用 4 步 LoRA 做好，`--sound-lora` |
-| M6，24 GB（2026-12-25） | 84.5 秒 | 132 秒 |
-| M5 Ultra，256 GB（2026-12-26） | 19.1 秒 | 27.7 秒 |
+| 一支影片的時間 | 比較快 | 約一倍半 |
 
-時間是 v0.4.0 的三次中位數，每台 Mac 在同一工作階段裡輪流跑兩個預設組合（[M6](data/m6-clean-preset.json)、[M5 Ultra](data/m5-ultra-clean-preset.json)）。
+兩台 Mac 的時間：[狐狸測速](fox-benchmark.md)（英文）。
 
 跟速度有關的開關分兩種。
 

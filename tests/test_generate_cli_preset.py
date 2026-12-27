@@ -645,18 +645,30 @@ def test_the_pages_that_help_you_choose_name_the_clean_preset(page):
     assert "--preset clean-24gb" in (ROOT / page).read_text()
 
 
-@pytest.mark.parametrize("lang", ["", ".zh-TW", ".zh-CN", ".ja"])
-def test_the_first_video_pages_give_the_presets_measured_times_and_memory(lang):
-    text = (ROOT / "docs" / f"first-video{lang}.md").read_text().split("--preset clean-24gb", 1)[1]
+def test_the_fox_benchmark_page_gives_the_presets_measured_times_and_memory():
+    text = (ROOT / "docs/fox-benchmark.md").read_text().split("## v0.4.0", 1)[1].split("\n## ", 1)[0]
     for path in (*CLEAN_480P_5S.evidence, "docs/data/m5-ultra-clean-preset.json"):
         record = json.loads((ROOT / path).read_text())
-        clean, fast = record["arms"]["clean-24gb"], record["arms"]["fast-24gb"]
-        assert not nulls(record) and all(arm["median_s"] == statistics.median(arm["runs_s"]) for arm in (clean, fast)), path
-        for seconds in (clean["median_s"], clean["warmup_s"], fast["median_s"]):
-            assert (f"{seconds:.0f}" if seconds >= 100 else f"{seconds:.1f}") in text, (path, seconds)
-        assert f"{max(clean['warmup_peak_footprint_bytes'], *clean['peak_footprint_bytes']) / 1e9:.1f} GB" in text, path
+        assert not nulls(record), path
+        for name in ("fast-24gb", "clean-24gb"):
+            arm = record["arms"][name]
+            assert arm["median_s"] == statistics.median(arm["runs_s"]), (path, name)
+            assert f"**{arm['median_s']:.2f} s**" in text, (path, name)
+            row = (f"| `{name}` | {arm['warmup_s']:.2f} s, {arm['warmup_peak_footprint_bytes'] / 1e9:.2f} GB "
+                   f"| {', '.join(f'{s:.2f}' for s in arm['runs_s'])} "
+                   f"| {', '.join(f'{b / 1e9:.2f}' for b in arm['peak_footprint_bytes'])} |")
+            assert row in text, (path, row)
     for runs in record["v030_in_turn"]["runs_s"].values():
-        assert f"{min(runs):.1f}" in text and f"{max(runs):.1f}" in text, runs
+        assert f"{min(runs):.2f} to {max(runs):.2f} s" in text, runs
+
+
+@pytest.mark.parametrize("lang", ["", ".zh-TW", ".zh-CN", ".ja"])
+def test_the_first_video_pages_link_the_times_and_give_the_clean_presets_memory(lang):
+    text = (ROOT / "docs" / f"first-video{lang}.md").read_text().split("--preset clean-24gb", 1)[1]
+    arms = [json.loads((ROOT / path).read_text())["arms"]["clean-24gb"]
+            for path in (*CLEAN_480P_5S.evidence, "docs/data/m5-ultra-clean-preset.json")]
+    peak = max(max(arm["warmup_peak_footprint_bytes"], *arm["peak_footprint_bytes"]) for arm in arms)
+    assert "(fox-benchmark.md)" in text and f"{peak / 1e9:.1f} GB" in text
 
 
 # --- cells: only measured combinations expand ----------------------------------------------------------------------

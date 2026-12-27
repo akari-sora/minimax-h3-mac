@@ -36,7 +36,7 @@ turned off with your own flag (`--no-…` for on/off switches, `--sdpa-serial-he
 `--no-w8a8-fused-residual` also drops the preset's `--w8a8-fused-swiglu-quant`, which needs the fused residual.
 
 **How is this developed and verified?** With AI coding agents, as upstream was built largely by the Argus agent. The
-checks are fixed: the 4.82x (24 GB M6) comes from a same-session control (stock and fast path interleaved, n=3 each);
+checks are fixed: each headline multiple comes from one session with stock and fast path interleaved, n=3 each ([times](fox-benchmark.md));
 every switch called bit-identical passes an md5 gate (the same mp4 and WAV with and without it); audio and lip sync are
 scored with DNSMOS, SyncNet and Whisper; and before each push a separate verifier agent, not the one that wrote the
 change, checks the diff and its claims. Single-run figures, such as the per-switch A/B, are labelled as such.

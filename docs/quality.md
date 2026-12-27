@@ -76,10 +76,8 @@ Whole clips, engine time with every load. Both picture steps run on the full can
 | 1280x704, 10 s | | | | 246 s | |
 
 The M6's 5 s are the first clip after an update: 6 s of it build a cache that later clips read.
-`--preset clean-24gb` was timed on its own, medians of three: 132 s on the M6 with a memory peak of 9.3 GB, and 140 s and 9.6 GB for the
-first clip ([data](data/m6-clean-preset.json)); 27.7 s and 9.3 GB on the M5 Ultra, and 31.7 s and 9.4 GB for the first clip
-([data](data/m5-ultra-clean-preset.json)). The preset keeps its 16 GB memory limit there; the recipe in
-the table had 64 GB.
+`--preset clean-24gb` was timed on its own ([times and memory](fox-benchmark.md)). On the M5 Ultra it keeps its 16 GB memory limit;
+the recipe in the table had 64 GB.
 
 Making the sound first costs about 8 s more than the extra step in a 5 s clip on the M6. Keep the 4-step LoRA for 15 s: in the
 clip we made with two steps, dark dots and strokes came back on the face and the speech fell apart (character error rate 1.27,

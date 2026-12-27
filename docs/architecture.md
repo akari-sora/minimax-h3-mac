@@ -167,11 +167,9 @@ Both presets run one measured case: text to video, 864x480, 5 s. The differences
 | First of the two picture steps | on 448x256 | on the full 864x480, `--draft-carry-noise` |
 | Strength of the 2-step LoRA | 1.0 | 0.7 |
 | Sound | one more step without the picture, `--audio-extra-steps 1` | made first by the 4-step LoRA, `--sound-lora` |
-| M6, 24 GB (2026-12-25) | 84.5 s | 132 s |
-| M5 Ultra, 256 GB (2026-12-26) | 19.1 s | 27.7 s |
+| Time for a clip | the quicker one | about one and a half times as long |
 
-Times: v0.4.0, medians of three, both presets in turn in one session per Mac ([M6](data/m6-clean-preset.json),
-[M5 Ultra](data/m5-ultra-clean-preset.json)).
+Times on both Macs: [the fox benchmark](fox-benchmark.md).
 
 A switch for speed is one of two kinds.
 

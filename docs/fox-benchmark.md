@@ -8,6 +8,28 @@ How long does one local text-to-video request take, including stereo audio? Both
 [fox prompt](../examples/int8-turbo-768x448/prompt.txt), seed 43 and 864×480 canvas. A 5 s request produces
 124 frames at 24 fps (5.17 s). The fox clip has ambience and music, with no dialogue.
 
+## v0.4.0, both presets, profiler off
+
+| Machine | `fast-24gb` | `clean-24gb` |
+|---|---:|---:|
+| Apple M6 Mac mini, 24 GB | **84.47 s** | **131.83 s** |
+| Apple M5 Ultra, 256 GB | **19.10 s** | **27.71 s** |
+
+Medians of three runs per preset, taken in turn in one session per Mac (M6 2026-12-25, M5 Ultra 2026-12-26) after one
+warm-up each. Fresh process per clip; the clock runs from model loading through MP4 mux. No stock run belongs to these
+sessions, so there is no multiple. Both presets are lossy relative to stock.
+
+| Machine | Preset | Warm-up | Runs (s) | Peak footprint (GB) |
+|---|---|---|---|---|
+| M6 ([data](data/m6-clean-preset.json)) | `fast-24gb` | 88.64 s, 9.32 GB | 84.60, 84.34, 84.47 | 9.32, 9.33, 9.32 |
+| M6 | `clean-24gb` | 140.50 s, 9.64 GB | 132.18, 130.78, 131.83 | 9.32, 9.28, 9.34 |
+| M5 Ultra ([data](data/m5-ultra-clean-preset.json)) | `fast-24gb` | 20.43 s, 9.33 GB | 19.07, 19.10, 19.17 | 9.33, 9.32, 9.34 |
+| M5 Ultra | `clean-24gb` | 31.73 s, 9.42 GB | 27.71, 27.65, 27.74 | 9.33, 9.33, 9.33 |
+
+- **Warm-up:** the first clip also builds caches that later clips read.
+- **The M5 Ultra was slower that day** than in the v0.3.0 session below; the cause is not known. `fast-24gb` of v0.3.0 and
+  v0.4.0, run in turn a few minutes later, took about the same: 18.88 to 20.09 s and 18.84 to 19.93 s.
+
 ## v0.3.0, profiler off
 
 | Machine | Stock Turbo-v4, 4 video evaluations | v0.2.0 preset | v0.3.0 preset | Stock / v0.3.0 |

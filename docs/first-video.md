@@ -7,8 +7,8 @@ Commands on this page run from the repository root.
 After [installation](install.md), run the command below to make the AI-generated fox clip with MiniMax H3.
 It writes 864×480 video with 5.17 s of stereo audio to `out/fox-fast.mp4` (seed 43). Keep the AI label when sharing.
 
-The [published benchmark](fox-benchmark.md) has medians, after a warm-up, of 85.2 s on the 24 GB M6 and 18.2 s on the 256 GB
-M5 Ultra (v0.3.0). Your first run takes longer: it builds two caches.
+It takes about a minute and a half on a 24 GB M6 and about 20 seconds on a 256 GB M5 Ultra ([all times](fox-benchmark.md)).
+Your first run takes longer: it builds two caches.
 
 [The example folder](../examples/m6-24gb-fox-fast/) holds this clip, the stock clip of the same seed and their checksums.
 
@@ -101,11 +101,8 @@ It makes the same size and length (864x480, 5 s, text to video) and takes longer
 works at 0.7 of its strength, and the 4-step LoRA makes the sound first; everything else is as in `fast-24gb`. It needs that LoRA as
 one more download, about 0.8 GB ([Install](install.md)).
 
-A clip takes 132 s on the 24 GB M6 and 27.7 s on the 256 GB M5 Ultra (medians of three; `fast-24gb`, taken in turn, 84.5 and 19.1 s).
-The first clip took 140 and 31.7 s, because it also builds caches that later clips read. Memory use peaks at 9.6 GB on the M6 and
-9.4 GB on the M5 Ultra. On the day of these runs the M5 Ultra was slower than in the session behind the 18.2 s above; the cause is
-not known. v0.3.0, run in turn with v0.4.0 on it that day, took about the same time: 18.9 to 20.1 s against 18.8 to 19.9 s.
-What was compared, and where the dots come from:
+A clip takes about one and a half times as long as with `fast-24gb`, and memory use peaks at 9.6 GB
+([times on both Macs](fox-benchmark.md)). What was compared, and where the dots come from:
 [Quality](quality.md#dots-and-strokes-on-faces).
 
 Both presets make clips from text only. A clip that starts from a picture needs other flags, because the 2-step LoRA draws another

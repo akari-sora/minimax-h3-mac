@@ -6,8 +6,8 @@ Commands on this page run from the repository root.
 
 ### Where the 4.82x comes from
 
-In the same-session control on the 24 GB M6, the stock command took 441.3 s, the fast path 94.3 s with default GEMM tiles and 91.5 s
-with `--w8a8-tile 128/64/4/2` (n=3 each, interleaved). Every item below is a command-line switch and off by default.
+In the [control session](bench-method.md#same-session-control-2026-12-21) of v0.2.0 on the 24 GB M6, the stock command took 441.3 s, the fast
+path 94.3 s with default GEMM tiles and 91.5 s with `--w8a8-tile 128/64/4/2`. [Current times](fox-benchmark.md). Every item below is a command-line switch and off by default.
 By what they do to the output, they fall into three groups:
 
 | Group | Switches | Output | Measured |

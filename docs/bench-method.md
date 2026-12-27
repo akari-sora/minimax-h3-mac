@@ -52,7 +52,7 @@ published figure, read from its README on 2026-12-21; we have not re-run them.
 |---|---|---|---|---|---|
 | [MacOS-H3-Speedrun](https://github.com/EvolvingLMMs-Lab/MacOS-H3-Speedrun) (EvolvingLMMs-Lab; ComfyUI, MLX, SolAttn) | its README | Apple M3 Ultra test machine (512 GB); its 24 GB workflow is not yet verified on a physical 24 GB Mac, as its README says | 864x480, about 5 s | Turbo4, 4 steps | 239.27 s (24 GB workflow), 216.60 s (32 GB, resident), 208.98 s (48/64 GB, BF16-pruned) |
 | [ComfyUI-MiniMax-H3-MLX-SolAttn](https://github.com/yshenaw/ComfyUI-MiniMax-H3-MLX-SolAttn) (yshenaw; ComfyUI, MLX, SolAttn) | its README | Apple M3 Ultra test host; its 24 GB preset "has not been run on a physical 24 GB Mac" | 864x480, 124 frames | Turbo4, 4 steps | 239.27 s (24 GB preset; the same figure as the row above) |
-| This fork | this repository | Apple M6 Mac mini, 24 GB | 864x480, 124 frames (5.17 s) | pDMD, 2 steps (the first on a 448x256 draft) + 1 audio-only step | 91.5 s (fast path); the stock 4-step Turbo command 441.3 s in the same session |
+| This fork | this repository | Apple M6 Mac mini, 24 GB | 864x480, 124 frames (5.17 s) | pDMD, 2 steps (the first on a 448x256 draft) + 1 audio-only step | 91.5 s (fast path); the stock 4-step Turbo command 441.3 s in the same session (v0.2.0; [current times](fox-benchmark.md)) |
 
 Different chips and step counts; not a like-for-like speed ratio.
 
@@ -66,7 +66,8 @@ Different chips and step counts; not a like-for-like speed ratio.
 - **Wall clock:** `real` from `/usr/bin/time -l` around the whole `generate.py` process. It includes model loading,
   the text encoder, the DiT, the VAE decode, the audio decode and the MP4 mux. Peak is macOS's peak memory
   footprint.
-- **Profiling:** every run, control and candidate alike, used `--forward-profile-json`. It synchronises the GPU
+- **Profiling:** every run, control and candidate alike, used `--forward-profile-json`. (Since v0.3.0 the
+  [published times](fox-benchmark.md) are without it.) It synchronises the GPU
   around each profiled call, so absolute times include that overhead on both sides. The stage charts come from
   these profiles.
 - **Control:** the production command line (Turbo-v4 LoRA, 4 NFE, INT8 DiT) on the same engine build as the fast
