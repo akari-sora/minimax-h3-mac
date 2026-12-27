@@ -27,6 +27,7 @@ Which one you need for which job: [Conversion tools](../docs/conversion.md).
 | `assets.py` | lists, downloads and verifies the files of the release manifest |
 | `preflight_assets.py` | checks local model folders by their file headers |
 | `convert_turbo_lora_to_mlx.py` | checks the Turbo LoRA and writes it in the engine's layout |
+| `convert_community_model.py` | downloads, checks and converts a video model or text encoder that others published for ComfyUI, such as Singularity V3 ([Community models](../docs/community-models.md)) |
 | `convert_comfy_lora_to_mlx.py` | the same for a LoRA in ComfyUI's format |
 | `convert_p_image_lora.py` | writes the P-Image LoRA in the layout the engine reads, merged with more LoRAs if you like |
 | `build_p_image_w8a8.py` | builds the int8 store for P-Image with its LoRA merged |

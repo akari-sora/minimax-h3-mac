@@ -79,6 +79,8 @@ next one loads.
 - **Without `--stream-mux`** the picture is decoded first, then the sound, and `media.py` writes the file at the end.
 - **Several clips:** each run of `generate.py` starts from nothing. `scripts/generate_worker.py` keeps parts loaded between clips
   ([Several clips in a row](clip-worker.md)).
+- **Another model:** `--transformer` with its `--w8a8-weights`, `--text-encoder` and, for pictures, `--p-image` take other folders of the
+  same layout. `scripts/convert_community_model.py` makes them from models that others published ([Community models](community-models.md)).
 - **Still pictures** (P-Image-OSS) go through the same DiT code from `image_pipeline.py`, with a text encoder and a decoder of
   their own.
 

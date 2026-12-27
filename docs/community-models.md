@@ -18,10 +18,8 @@ from their authors, and `scripts/convert_community_model.py` checks and converts
 
 The set `v3` is all three. Each file is pinned by commit, size and sha256 in the script; `--list` prints them.
 
-Singularity V3 is derived from MiniMax-H3, so the MiniMax H3 Community License, with its territories and its Acceptable
-Use Policy, applies to it as to the official model; its author says so too. The same licence covers P-Image-OSS and the
-official parts every set uses. The script asks for your acceptance like every other builder. See
-[Credits and licence](credits.md#license).
+Each model keeps its author's licence. V3, like P-Image-OSS and the official parts of a set, is under the MiniMax H3 Community
+License: [Credits and licence](credits.md#license).
 
 ## Convert
 
@@ -38,11 +36,11 @@ python scripts/convert_community_model.py v3
 | text encoder of clips (`text_encoder`) | 51.5 GB | 14.2 GB |
 | text encoder of pictures (`p-image`) | 8.9 GB, and 8.9 GB of Qwen3-VL-4B-Instruct to compare with | 2.2 GB (the dry run says at most 2.5), the rest are links to P-Image-OSS |
 
-Only the result is written; the downloads are not kept (`--keep-original DIR` keeps them, one folder per repository). A file whose sha256 is not the
-published one stops the run and changes nothing. A run that broke off goes on with the parts that are not there yet; a part
-that was not finished starts again from its first byte. On a slow line you can fetch a file with `hf download` first and give
-its path (only Qwen3-VL-4B-Instruct is always fetched by the script). It runs on the CPU. By calculation it holds
-about 6 GB in memory.
+The files in the list are checked against their published sha256, and only the result is written (`--keep-original DIR` keeps the downloads too,
+one folder per repository). If a run is stopped, start it again: it removes what the stopped run left on the disk and goes on
+with the parts that are not finished, each from its first byte. On a slow line you can fetch a file with `hf download` first and
+give its path (only Qwen3-VL-4B-Instruct is always fetched by the script). The conversion runs on the CPU; by calculation it
+holds about 6 GB in memory.
 
 Leave a part official, or take another file:
 
@@ -52,9 +50,8 @@ python scripts/convert_community_model.py mine --dit my_h3_bf16.safetensors
 python scripts/convert_community_model.py mine --dit hf:OWNER/NAME@COMMIT/FILE.safetensors
 ```
 
-The file has to be a whole H3 video model, a Qwen3-VL-32B text encoder or a Qwen3-VL-4B one, in BF16, FP16 or FP32.
-INT8, FP8 and GGUF files and pruned models are refused with the reason. For a file that is not in the list, read its page
-for the licence first: the script cannot know it.
+The file has to be a whole H3 video model, a Qwen3-VL-32B text encoder or a Qwen3-VL-4B one, in BF16, FP16 or FP32. INT8, FP8 and
+GGUF files and pruned models do not work; the script says so.
 
 The result is `models/community/<name>/`, with a `SOURCE.json` in every folder that names the file, its commit and its
 sha256, and a `set.json` that says which parts the set has.
@@ -74,13 +71,12 @@ python scripts/generate.py 'A red fox trots through fresh snow at dawn, its brea
   --resolution 864x480 --duration 5 --output out.mp4
 ```
 
-- V3 descends from the Ref2VA model, so the same two folders also run clips with references: put them into the commands of
+- **References:** V3 descends from the Ref2VA model, so the same two folders go into the commands of
   [References and extend](references.md), with the Ref2V adapter named there.
-- Always give `--transformer` and `--w8a8-weights` of the same model. The engine refuses two that do not belong together,
-  and a converted model without its store.
-- Pictures: `--p-image models/community/v3/p-image` with `python -m minimax_h3_mlx.image_cli`. The picture model itself stays P-Image-OSS.
-- The adapters were trained for the official models. With V3, Turbo v4 at 8 forwards (`--steps 9`) and the Ref2V
-  adapter at 4 (`--steps 5`) have been in use; the three-forward adapter for clips from a picture was compared on four pairs (below).
+- **From a picture:** three forwards with the FL2V adapter, as in [Clips that start from a picture](quality.md#clips-that-start-from-a-picture).
+- **Pictures:** `--p-image models/community/v3/p-image` with `python -m minimax_h3_mlx.image_cli`. The picture model itself stays
+  P-Image-OSS.
+- `--transformer` and `--w8a8-weights` belong together; the engine stops if they come from different models.
 
 ## What was measured
 
@@ -92,16 +88,15 @@ On an M5 Ultra with 256 GB, one run each, 2026-12-23 and 24, the agent skill's c
 | one reference picture, 704x1280, 124 frames, 4 forwards | 46.1 s (51.1 s without these three options), 236 s for the clip |
 | from text, 480x864, 124 frames, 8 forwards | 22.8 s (25.0 s without them) |
 
-- Clips from a picture, three forwards with the adapter made for them against four with Turbo v4, 864x480, 124 frames, two
-  pictures with two seeds each, 2026-12-25: likeness to the picture (SFace cosine, mean over the clip) .556 .555 .720 .767
-  against .538 .556 .699 .736, sharpness -2 to +15 %, 36 to 41 s against 43 to 44 s for the clip. These ran
-  with the first forward on 576x320, with `--memory-limit-gb 16` and no resident blocks, on two development builds from before
-  v0.4.0. No clip from a picture was compared between V3 and the official model.
-- The conversion: rows of four blocks and of both text encoders, computed by this script from the published files, are bit for
+- **From a picture, three forwards with the FL2V adapter against four with Turbo v4:** 864x480, 124 frames, two pictures with two
+  seeds each, one run each, 2026-12-25. Likeness to the face in the picture (SFace cosine, mean over the clip) .556 .555 .720 .767
+  against .538 .556 .699 .736; sharpness -2 to +15 %; 36 to 41 s against 43 to 44 s for the clip. First forward on 576x320,
+  `--memory-limit-gb 16`, no resident blocks, two development builds from before v0.4.0.
+- **The conversion:** rows of four blocks and of both text encoders, computed by this script from the published files, are bit for
   bit those of the weights these clips were made with (99 comparisons).
-- **Not measured: whether V3 looks better than the official model, and V3 on a 24 GB Mac.** V3's author compared six pairs of clips
-  against Ref2VA with a language model as the judge: 3.22 against 3.06 of 5 on average, better in motion, look and sound, worse
-  in staying true to the reference (3.00 against 3.42) and in stability (2.75 against 3.08). Those are the author's numbers.
+- **V3 against Ref2VA, by V3's author:** six pairs of clips with a language model as the judge, 3.22 against 3.06 of 5 on average;
+  better in motion, look and sound, lower in staying true to the reference (3.00 against 3.42) and in stability (2.75 against 3.08).
+- Not measured by us: V3 against the official model, and V3 on a 24 GB Mac.
 
 ---
 
