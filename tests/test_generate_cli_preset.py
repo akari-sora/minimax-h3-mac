@@ -646,20 +646,24 @@ def test_the_pages_that_help_you_choose_name_the_clean_preset(page):
 
 
 def test_the_fox_benchmark_page_gives_the_presets_measured_times_and_memory():
+    """Whole rows, so that a wrong number, Mac or column fails."""
     text = (ROOT / "docs/fox-benchmark.md").read_text().split("## v0.4.0", 1)[1].split("\n## ", 1)[0]
-    for path in (*CLEAN_480P_5S.evidence, "docs/data/m5-ultra-clean-preset.json"):
-        record = json.loads((ROOT / path).read_text())
+    names, rows = ("fast-24gb", "clean-24gb"), []
+    for mac, short, path in (("Apple M6 Mac mini, 24 GB", "M6", "data/m6-clean-preset.json"),
+                             ("Apple M5 Ultra, 256 GB", "M5 Ultra", "data/m5-ultra-clean-preset.json")):
+        record = json.loads((ROOT / "docs" / path).read_text())
         assert not nulls(record), path
-        for name in ("fast-24gb", "clean-24gb"):
-            arm = record["arms"][name]
-            assert arm["median_s"] == statistics.median(arm["runs_s"]), (path, name)
-            assert f"**{arm['median_s']:.2f} s**" in text, (path, name)
-            row = (f"| `{name}` | {arm['warmup_s']:.2f} s, {arm['warmup_peak_footprint_bytes'] / 1e9:.2f} GB "
-                   f"| {', '.join(f'{s:.2f}' for s in arm['runs_s'])} "
-                   f"| {', '.join(f'{b / 1e9:.2f}' for b in arm['peak_footprint_bytes'])} |")
-            assert row in text, (path, row)
-    for runs in record["v030_in_turn"]["runs_s"].values():
-        assert f"{min(runs):.2f} to {max(runs):.2f} s" in text, runs
+        arms = [record["arms"][name] for name in names]
+        assert all(arm["median_s"] == statistics.median(arm["runs_s"]) for arm in arms), path
+        rows.append(f"| {mac} | " + " | ".join(f"**{arm['median_s']:.2f} s**" for arm in arms) + " |")
+        for name, arm, label in zip(names, arms, (f"{short} ([data]({path}))", short)):
+            rows.append(f"| {label} | `{name}` | {arm['warmup_s']:.2f} s, {arm['warmup_peak_footprint_bytes'] / 1e9:.2f} GB "
+                        f"| {', '.join(f'{s:.2f}' for s in arm['runs_s'])} "
+                        f"| {', '.join(f'{b / 1e9:.2f}' for b in arm['peak_footprint_bytes'])} |")
+    shown = [line for line in text.splitlines() if re.match(r"\| (Apple )?M\d", line)]
+    assert sorted(shown) == sorted(rows)
+    old, new = (record["v030_in_turn"]["runs_s"][version] for version in ("v0.3.0", "v0.4.0"))
+    assert f"{min(old):.2f} to {max(old):.2f} s and {min(new):.2f} to {max(new):.2f} s" in " ".join(text.split())
 
 
 @pytest.mark.parametrize("lang", ["", ".zh-TW", ".zh-CN", ".ja"])
