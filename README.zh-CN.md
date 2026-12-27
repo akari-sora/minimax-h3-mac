@@ -14,19 +14,20 @@
 
 ## 速度
 
-| Mac | 原版 4 步命令 | 快速路径（需手动开启），v0.3.0 | 原版／快速 |
-|---|---:|---:|---:|
-| Apple M6 Mac mini，24 GB | 427.8 秒 | **85.2 秒** | 5.0× |
-| Apple M5 Ultra，256 GB | 118.9 秒 | **18.2 秒** | 6.5× |
+| Mac | 场次 | 原版 4 步命令 | `fast-24gb`：快 | `clean-24gb`：脸干净 |
+|---|---|---:|---:|---:|
+| M6，24 GB | 2026-12-22，v0.3.0 | 427.8 秒 | **85.2 秒** (5.0×) | – |
+| M6，24 GB | 2026-12-25，v0.4.0 | – | 84.5 秒 | **132 秒** |
+| M5 Ultra，256 GB | 2026-12-22，v0.3.0 | 118.9 秒 | **18.2 秒** (6.5×) | – |
+| M5 Ultra，256 GB | 2026-12-26，v0.4.0 | – | 19.1 秒 | **27.7 秒** |
 
-狐狸视频使用种子 43，864×480，含 5.17 秒立体声。每台 Mac 不开性能分析，每种设置先预热一次，再交替跑三次取中位数（2026-12-22）；M6 每次都从硬盘读权重。快速设置使用 INT8、W8A8 权重与两步 pDMD，相对原版是有损的：即使种子相同，两种设置也会生成不同的视频。M1–M4 芯片和内存不足 24 GB 的 Mac 暂无同条件实测。 [每次运行的原始时间、命令和哈希](docs/fox-benchmark.md)（英文）· [速度从哪里来](docs/optimizations.zh-CN.md) · [质量检查](docs/quality.zh-CN.md)
+每一行是一个场次，时间只能在同一行里比；5.0× 和 6.5× 是对同一行的原版命令。M5 Ultra 后来那天比较慢，v0.3.0 也是。时间都是先预热一次、轮流跑三次的中位数，不开性能分析，做的是狐狸视频：864×480，5.17 秒立体声，种子 43。快速路径的两个预设都是有损的：种子相同，也会做出和原版命令不同的视频。M1–M4 芯片和内存不足 24 GB 的 Mac 暂无同条件实测。[原始时间、命令和哈希](docs/fox-benchmark.md)（英文）· [速度从哪里来](docs/optimizations.zh-CN.md) · [质量检查](docs/quality.zh-CN.md)
 
 **与 [vpipe](https://github.com/tgo-app-dev/vpipe) 同机比较**：<!-- gen:compare-vpipe -->在一台 Apple M5 Ultra 上（256 GB；同一个提示词、同一场次，各跑 3 次取中位数），我们 v0.3.0 的快速路径（有损）18.19 秒；我们把 vpipe 的 pi-H3 图改成这个视频的设置，不开 int8 开关（D）29.21 秒，打开（D8，在 M5 上是更接近的比较对象，vpipe 文档列为有损）23.12 秒。两边的权重和采样器不同，画面也就不同：[方法、内存与限制](docs/compare-vpipe.zh-CN.md)。<!-- /gen:compare-vpipe -->
 
 ## 开始之前
 
-- **磁盘：** 快速路径要下载约 117 GB，预设 `clean-24gb` 再多 0.8 GB，另外还要在本地构建两个权重（[选择 Mac](docs/start.zh-CN.md)）。
-- **内存：** 在 24GB 上测量；快速路径的峰值约 10 GB（不用它的 6 GB 缓冲缓存时 6.1 GB）。
+- **磁盘与内存：** 要下载约 117 GB（`clean-24gb` 再多 0.8 GB），并在本地构建两个权重；在 24 GB 上测量，峰值约 10 GB（[选择 Mac](docs/start.zh-CN.md)）。
 - **模型许可：** 权重受 [MiniMax H3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE) 约束：它只在“Applicable Territory”（适用地区）内有效，适用地区不包括欧盟、英国、韩国和美国；公开分享的 AI 生成内容必须清楚标明。义务摘要见[许可证](docs/credits.zh-CN.md#许可证)。本仓库不包含任何权重。
 - **代码：** Apache-2.0（[LICENSE](LICENSE)、[NOTICE](NOTICE)、[相对上游的变更](MODIFICATIONS.md)，英文）。
 
@@ -57,37 +58,35 @@ python scripts/generate.py "A woman behind the counter of a small shop looks int
 
 `--print-argv` 会打印预设的完整命令；快的那个写在[第一个视频](docs/first-video.zh-CN.md)。从一张图开始的视频要用[另一组参数](docs/quality.zh-CN.md#从一张图开始的视频)。
 
+## 整体架构
+
+本仓库是引擎。另外两个项目会用到它，各自指定引擎版本：
+
+- **[ComfyUI 节点](https://github.com/akari-sora/minimax-h3-mac/blob/comfyui-mac/README.zh-CN.md)**（GPL-3.0）：六个工作流，经由 skill 执行
+- **[Agent skill](https://github.com/akari-sora/h3-colab-skill/tree/mac-mlx)**（h3-colab-skill，MIT）：装好引擎与权重，用命令行、本机网页或 AI agent 执行任务
+
+[架构](docs/architecture.zh-CN.md)：从提示词到视频的一张图、每个模块一行说明、预设开了什么。[脚本](scripts/README.md)（英文）：常用的几个，和其他全部。
+
 ## 任务
 
 | 我想要 | 页面 |
 |---|---|
-| 使用 ComfyUI | [六个工作流](https://github.com/akari-sora/minimax-h3-mac/blob/comfyui-mac/README.zh-CN.md) · GPL-3.0 · [引擎版本](https://github.com/akari-sora/minimax-h3-mac/blob/comfyui-mac/pin.json) |
 | 生成第一个视频 | [选择 Mac](docs/start.zh-CN.md) → [安装](docs/install.zh-CN.md) → [第一个视频](docs/first-video.zh-CN.md) |
 | 看数据 | [测速与方法](docs/bench-method.zh-CN.md) · [优化](docs/optimizations.zh-CN.md) · [质量](docs/quality.zh-CN.md) |
-| 用关键帧、参考素材 | [关键帧](docs/keyframes.zh-CN.md) · [参考素材与续写](docs/references.zh-CN.md) |
+| 用关键帧、参考素材 | [关键帧](docs/keyframes.zh-CN.md) · [参考素材与续写](docs/references.zh-CN.md)（已知问题：横向漂移） |
 | 做配音、对口型 | [配音](docs/voice.zh-CN.md) · [对口型](docs/lip-sync.zh-CN.md) |
 | 生成或编辑图片 | [图片](docs/image.zh-CN.md) · [图片编辑](docs/image-edit.zh-CN.md) |
 | 跑满精度、INT8、转换 | [满精度（BF16）](docs/bf16.zh-CN.md) · [INT8 路线](docs/int8.zh-CN.md) · [转换工具](docs/conversion.zh-CN.md) |
 | 解决问题、看致谢 | [排错](docs/troubleshooting.zh-CN.md) · [致谢与许可](docs/credits.zh-CN.md) |
 
-也可以交给 AI agent：[h3-colab-skill 的 mac-mlx 分支](https://github.com/akari-sora/h3-colab-skill/tree/mac-mlx)
-会装好引擎和权重，并在这个引擎上运行视频、配音、对口型和图片任务。
-
-**已知问题：** 参考模式视频（Ref2VA）用默认的 v0.1 Ref2V Turbo 适配器时，主体可能横向漂移；v1.0 768p 适配器可选用，
-但有它自己的局限。见[参考素材与续写](docs/references.zh-CN.md)。
-
 ## 反馈
 
-[提交你的耗时](https://github.com/akari-sora/minimax-h3-mac/issues/new?template=timing-report.yml) ·
-[报告错误](https://github.com/akari-sora/minimax-h3-mac/issues/new?template=bug-report.yml) ·
-[排错](docs/troubleshooting.zh-CN.md)
+[提交你的耗时](https://github.com/akari-sora/minimax-h3-mac/issues/new?template=timing-report.yml) · [报告错误](https://github.com/akari-sora/minimax-h3-mac/issues/new?template=bug-report.yml)
 
 ## 关于这个 fork
 
 这是 [Argus-AiTeam/minimax-h3-mac](https://github.com/Argus-AiTeam/minimax-h3-mac)（Apache-2.0）的 fork，用 AI 编程
-代理开发。它修复上游的关键帧模式，让它能在 24GB 上运行，并新增需手动开启的两步快速路径、参考素材（Ref2VA）、配音、
-对口型和 P-Image-OSS 图片；上游的满精度指南保留在[满精度（BF16）](docs/bf16.zh-CN.md)。旧版单页 README 的章节链接：
-[已搬移的章节](docs/moved.zh-CN.md)。
+代理开发。它修复上游的关键帧模式，让它在 24GB 上能跑，并新增快速路径与上面其他任务。上游的指南：[满精度（BF16）](docs/bf16.zh-CN.md)。旧版单页 README 的链接：[已搬移的章节](docs/moved.zh-CN.md)。
 
 **基于以下成果：** MiniMax 的 [MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) ·
 [Argus-AiTeam/minimax-h3-mac](https://github.com/Argus-AiTeam/minimax-h3-mac) 的 MLX 权重流式运行时 ·
