@@ -158,6 +158,8 @@ class File:
                 request = urllib.request.Request(self.url, headers={"Range": f"bytes={start}-{end - 1}",
                                                                     "User-Agent": "minimax-h3-mlx"})
                 with urllib.request.urlopen(request, timeout=60) as answer:
+                    if answer.status != 206:  # else the whole file would come, every time
+                        stop(f"{self.url}: this server does not send parts of a file. Download the file and give its path")
                     data = answer.read()
                 if len(data) == end - start:
                     return data
@@ -200,6 +202,9 @@ class Source:
             except ValueError:
                 stop(f"{f.name} is not a safetensors file (its header is not JSON)")
             head.pop("__metadata__", None)
+            end = 8 + length + max((v["data_offsets"][1] for v in head.values()), default=0)
+            if end != f.size:
+                stop(f"{f.path or f.name} is not whole: {f.size} bytes, {end} by its own header. Download or copy it again")
             self.heads.append((head, 8 + length))
         self.refuse_quantized()
         return self
@@ -294,7 +299,9 @@ def stream(source: Source, wanted: set[str], keep: Path | None = None):
         order = sorted((k for k in head if k in wanted), key=lambda k: head[k]["data_offsets"][0])
         digest, buf, at, got, begun, told = hashlib.sha256(), bytearray(), 0, 0, time.time(), time.time()
         starts = iter(range(0, f.size, CHUNK))
-        kept = (keep / Path(f.name).name) if keep and f.path is None else None
+        kept = keep / source.repo.replace("/", "--") / Path(f.name).name if keep and f.path is None else None
+        if kept:
+            kept.parent.mkdir(parents=True, exist_ok=True)
         copy = kept.with_name(kept.name + ".part").open("wb") if kept else contextlib.nullcontext()
         readers = CONNECTIONS if f.path is None else 2
         with ThreadPoolExecutor(readers) as pool, copy as out:
@@ -808,7 +815,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--models", type=Path, default=Path("models"), help="the models folder (default: models)")
     ap.add_argument("--keep-projections", action="store_true", help="keep the video model's four big projections in BF16 "
                     "too, about 40 GB more: for running without --w8a8-weights, or for build_stream_quant.py")
-    ap.add_argument("--keep-original", type=Path, metavar="DIR", help="also save the downloaded files in DIR")
+    ap.add_argument("--keep-original", type=Path, metavar="DIR", help="also save the downloaded files in DIR, "
+                    "one folder per repository")
     ap.add_argument("--dry-run", action="store_true", help="fetch the headers only, print the sizes and write nothing")
     ap.add_argument("--list", action=ListModels, nargs=0, help="the models this script knows, and exit")
     license_gate.add_argument(ap)
@@ -856,7 +864,7 @@ def main(argv: list[str] | None = None) -> int:
             index = p_image / "text_encoder" / "model.safetensors.index.json"
             if not index.is_file():
                 stop(f"{p_image} is not there: --image-encoder changes P-Image-OSS's own text encoder, so fetch that first "
-                     "(docs/image.md)")
+                     "(docs/image.md), or leave this part out with --image-encoder official")
             base = known_source(IMAGE_BASE).open()
             fetched += sum(f.size for f in base.files)
             notes.append(f"with {base.repo}, {gb(base.size)}, to find the changes")
@@ -867,18 +875,19 @@ def main(argv: list[str] | None = None) -> int:
         most = "at most " if part == "p-image" else ""  # how many weights were changed shows only when they are read
         print(f"{part:13} {source.title} ({source.licence}): download {gb(fetched)}, result {most}{gb(size)}"
               + "".join(f"\n{'':13} {n}" for n in notes))
-    free = shutil.disk_usage(next(p for p in (models, *models.resolve().parents) if p.exists())).free
-    print(f"needs {gb(need)} of disk, {gb(free)} free in {models}")
+    there = next(p for p in (models, *models.resolve().parents) if p.exists())
+    print(f"needs {gb(need)} of disk, {gb(shutil.disk_usage(there).free)} free in {models}")
     if args.dry_run:
         return 0
-    if need > free - 2e9:
-        stop(f"not enough disk: {gb(need)} needed, {gb(free)} free")
-    if args.keep_original:
-        args.keep_original.mkdir(parents=True, exist_ok=True)
 
     parts = {part: source.title if source else None for part, source in sources.items()}
     title = preset["title"] if preset and all(wanted[p] == preset[p] for p in PARTS) else " + ".join(filter(None, parts.values()))
     with one_at_a_time(root):
+        for part in (*PARTS, "w8a8"):  # what a run that was killed left behind
+            shutil.rmtree(root / f"{part}.partial", ignore_errors=True)
+        free = shutil.disk_usage(there).free
+        if need > free - 2e9:
+            stop(f"not enough disk: {gb(need)} needed, {gb(free)} free")
         (root / "set.json").write_text(json.dumps(  # before the work: a set with a part that is not there yet is not whole
             {"format": SET_FORMAT, "name": args.name, "title": title, "parts": parts}, indent=1, ensure_ascii=False) + "\n")
         for part in todo:

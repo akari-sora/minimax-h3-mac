@@ -225,6 +225,10 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as exc:
             raise SystemExit(str(exc)) from None
     merged = False
+    from .w8a8 import refuse_mixed_models
+
+    if refused := refuse_mixed_models(args.transformer, args.w8a8_weights):
+        raise SystemExit(refused)
     if args.w8a8_weights:
         from .w8a8 import W8A8Store, set_w8a8_prefetch, set_w8a8_weights
 

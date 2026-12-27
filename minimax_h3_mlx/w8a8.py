@@ -762,9 +762,10 @@ def refuse_mixed_models(transformer: str | Path, store: str | Path | None) -> st
     model's folder, which then cannot run without its store."""
     def read(path: Path) -> dict:
         try:
-            return json.loads(path.read_text())
+            data = json.loads(path.read_text())
         except (OSError, ValueError):
-            return {}
+            data = None
+        return data if isinstance(data, dict) else {}
 
     transformer = Path(transformer)
     note = read(transformer / "SOURCE.json")
@@ -774,7 +775,8 @@ def refuse_mixed_models(transformer: str | Path, store: str | Path | None) -> st
             return None
         return f"{transformer} keeps its four big projections in a W8A8 store: add --w8a8-weights {transformer.parent / 'w8a8'}"
     manifest = read(Path(store) / MANIFEST_NAME)
-    made = manifest.get("source") or {}
+    made = manifest.get("source")
+    made = made if isinstance(made, dict) else {}
     if not manifest or note.get("sha256") == made.get("sha256"):
         return None
     name = lambda d: d.get("title") or d.get("file") or "the official model"  # noqa: E731

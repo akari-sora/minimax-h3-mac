@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts"), str(ROOT / "tests")]
 MLX_DEFAULT_DEVICE = "cpu"
 
+import build_stream_quant  # noqa: E402
 import convert_community_model as ccm  # noqa: E402
 import convert_int8_w8a8  # noqa: E402
 import quantize_text_encoder  # noqa: E402
@@ -33,6 +34,7 @@ from test_streaming_block import config, inputs, write_checkpoint  # noqa: E402
 from minimax_h3_mlx.adaln import ModulationCache  # noqa: E402
 from minimax_h3_mlx.dit import MiniMaxH3DiT  # noqa: E402
 from minimax_h3_mlx.generate_cli import main as generate_main  # noqa: E402
+from minimax_h3_mlx.image_cli import main as image_main  # noqa: E402
 from minimax_h3_mlx.load import is_fp32_key  # noqa: E402
 from minimax_h3_mlx.streaming import load_streaming_dit  # noqa: E402
 from minimax_h3_mlx.text_encoder import MiniMaxH3TextEncoder  # noqa: E402
@@ -100,6 +102,10 @@ def same(a: mx.array, b: mx.array) -> bool:
     return a.dtype == b.dtype and a.shape == b.shape and mx.array_equal(a, b).item()
 
 
+class Answer(io.BytesIO):
+    status = 206
+
+
 class Hub:
     """Hugging Face without a network: files by their address, byte ranges, and the file list of a repository."""
 
@@ -116,7 +122,7 @@ class Hub:
         if url not in self.files:
             raise ccm.urllib.error.HTTPError(url, 404, "Not Found", {}, None)
         a, b = map(int, re.fullmatch(r"bytes=(\d+)-(\d+)", ask).groups())
-        return io.BytesIO(self.files[url].read_bytes()[a:b + 1])
+        return Answer(self.files[url].read_bytes()[a:b + 1])
 
     def entry(self, part, paths, repo="someone/model", title="Tiny", **changed):
         for p in paths:
@@ -189,6 +195,13 @@ def test_the_engine_refuses_a_store_of_another_model(world):
     assert "is made from the official model" in refuse_mixed_models(ours, theirs)
     assert "is made from tiny_bf16" in refuse_mixed_models(world.native, store)
     assert refuse_mixed_models(ours, world.tmp / "nothing") is None  # W8A8Store says that there is no store
+    small = world.tmp / "4bit"  # and so does the 4-bit model made from it
+    build_stream_quant.main(["--src", str(ours), "--out", str(small), "--bits", "4"])
+    assert refuse_mixed_models(small, store) is None and refuse_mixed_models(small, None) is None
+    assert "are from different models" in refuse_mixed_models(small, theirs)
+    for note in ("[1]", '{"source": 3}', '{"source": {}}'):  # a note nobody of us writes is no reason to stop
+        (theirs / ccm.MANIFEST_NAME).write_text(note)
+        assert refuse_mixed_models(world.native, theirs) is None
 
 
 def test_the_command_line_refuses_it_before_loading_anything(world, monkeypatch):
@@ -200,6 +213,11 @@ def test_the_command_line_refuses_it_before_loading_anything(world, monkeypatch)
                                      (world.native, world.out / "w8a8", "are from different models")):
         with pytest.raises(SystemExit) as e:
             generate_main([*base, "--transformer", str(transformer), *(["--w8a8-weights", str(store)] if store else [])])
+        assert says in str(e.value)
+        with pytest.raises(SystemExit) as e:  # pictures
+            image_main(["--prompt", "a cat", "--p-image", str(world.tmp), "--checkpoint", str(world.tmp), "--out",
+                        str(world.tmp / "a.png"), "--transformer", str(transformer),
+                        *(["--w8a8-weights", str(store)] if store else [])])
         assert says in str(e.value)
 
 
@@ -251,6 +269,17 @@ def test_not_a_model_file(world):
     assert "no such file, and not a name from --list" in error(world, "--dit", world.tmp / "nothing.safetensors")
 
 
+@pytest.mark.parametrize("change,size", [(lambda b: b[:-1], -1), (lambda b: b[:len(b) // 2], None), (lambda b: b + b"x", 1)])
+def test_a_file_that_was_cut_short_is_refused(world, change, size):
+    """A copy that broke off: its header is whole, the last tensors are not there."""
+    whole = world.file.read_bytes()
+    world.file.write_bytes(change(whole))
+    said = error(world, "--dit", world.file)
+    assert "is not whole" in said and f"{len(whole)} by its own header" in said and str(world.file) in said
+    assert size is None or f"{len(whole) + size} bytes" in said
+    assert not world.out.exists()
+
+
 def test_attention_rows_in_the_engines_order_are_refused(world, capsys):
     """The one mistake that converts without an error and gives noise: found by comparing with the official model."""
     official = world.models / "MiniMax-H3" / "Ref2VA" / "transformer"
@@ -277,7 +306,16 @@ def test_dry_run_writes_nothing_and_knows_the_size(world, capsys):
 def test_not_enough_disk(world, monkeypatch):
     monkeypatch.setattr(ccm.shutil, "disk_usage", lambda p: type("U", (), {"free": 1_000_000}))
     assert "not enough disk" in error(world, "--dit", world.file)
-    assert not world.out.exists()
+    assert not list(world.out.iterdir())
+
+
+def test_a_killed_run_does_not_take_the_space_of_the_next_one(world, monkeypatch):
+    left = world.out / "transformer.partial" / "block.safetensors"
+    left.parent.mkdir(parents=True)
+    left.write_bytes(b"x")
+    monkeypatch.setattr(ccm.shutil, "disk_usage", lambda p: type("U", (), {"free": 1 if left.exists() else 10 ** 12}))
+    assert run(world, "--dit", world.file, "--dry-run") == 0 and left.exists()
+    assert run(world, "--dit", world.file) == 0
 
 
 def test_the_licence_comes_first(world, monkeypatch, tmp_path):
@@ -295,7 +333,7 @@ def test_a_known_model_is_streamed_and_checked(world, hub, monkeypatch):
     assert run(world, "--dit", "tiny", "--keep-original", world.tmp / "kept") == 0
     note = json.loads((world.out / "transformer" / "SOURCE.json").read_text())
     assert (note["repo"], note["revision"], note["sha256"]) == ("someone/model", COMMIT, sha(world.file))
-    assert (world.tmp / "kept" / world.file.name).read_bytes() == world.file.read_bytes()
+    assert (world.tmp / "kept" / "someone--model" / world.file.name).read_bytes() == world.file.read_bytes()
     assert all(same(v, world.state[k]) for k, v in tensors(world.out / "transformer").items())
     hub.asked.clear()
     assert run(world, "--dit", "tiny") == 0 and not hub.asked  # there already: nothing is asked
@@ -307,7 +345,7 @@ def test_another_file_than_the_published_one_changes_nothing(world, hub, monkeyp
     monkeypatch.setitem(ccm.KNOWN, "tiny", hub.entry("transformer", [world.file], sha256="0" * 64))
     assert "not the published file; nothing was changed" in error(world, "--dit", "tiny", "--keep-original", world.tmp / "kept")
     assert {p: p.stat().st_ino for p in world.out.rglob("*") if p.is_file() and p.name != "set.json"} == before
-    assert not list((world.tmp / "kept").iterdir())
+    assert not [p for p in (world.tmp / "kept").rglob("*") if p.is_file()]
 
 
 def test_a_dead_line_is_an_error_not_a_gap(world, hub, monkeypatch):
@@ -317,11 +355,18 @@ def test_a_dead_line_is_an_error_not_a_gap(world, hub, monkeypatch):
     def short(request, timeout=None):
         answer = whole(request, timeout)
         a, b = map(int, re.findall(r"\d+", request.get_header("Range")))
-        return answer if b < 100_000 else io.BytesIO(answer.read()[:-1])
+        return answer if b < 100_000 else Answer(answer.read()[:-1])
 
     monkeypatch.setattr(ccm.urllib.request, "urlopen", short)
     assert "download of tiny_bf16.safetensors failed" in error(world, "--dit", "tiny")
     assert not (world.out / "transformer").exists() and not list(world.out.glob("*.partial"))
+
+
+def test_a_server_that_sends_whole_files_is_refused(world, hub, monkeypatch):
+    monkeypatch.setitem(ccm.KNOWN, "tiny", hub.entry("transformer", [world.file]))
+    monkeypatch.setattr(Answer, "status", 200)
+    assert "does not send parts of a file" in error(world, "--dit", "tiny")
+    assert len(hub.asked) == 1
 
 
 def test_a_local_copy_of_a_known_file_is_held_to_its_sha256(world, hub, monkeypatch):
@@ -444,7 +489,18 @@ def test_picture_encoder_errors(world, picture):
     mx.save_safetensors(str(picture.file), {k: v for k, v in picture.edited.items() if ".1.mlp" not in k})
     assert "does not fit P-Image's text encoder" in error(world, "--image-encoder", picture.file)
     picture.p_image.rename(world.models / "gone")
-    assert "is not there: --image-encoder changes P-Image-OSS's own" in error(world, "--image-encoder", picture.file)
+    said = error(world, "--image-encoder", picture.file)
+    assert "is not there: --image-encoder changes P-Image-OSS's own" in said and "--image-encoder official" in said
+
+
+def test_both_downloads_are_kept_when_their_files_have_the_same_name(world, picture, hub, monkeypatch):
+    twin = world.tmp / "twin" / "qwen.safetensors"
+    twin.parent.mkdir()
+    twin.write_bytes(picture.file.read_bytes())
+    monkeypatch.setitem(ccm.KNOWN, "edited", hub.entry("p-image", [twin], repo="edited/model"))
+    assert run(world, "--image-encoder", "edited", "--keep-original", world.tmp / "kept") == 0
+    assert (world.tmp / "kept" / "edited--model" / twin.name).read_bytes() == twin.read_bytes()
+    assert (world.tmp / "kept" / "base--model" / twin.name).read_bytes() == (world.tmp / "qwen.safetensors").read_bytes()
 
 
 def test_changes_in_other_weights_are_named(world, picture, capsys):

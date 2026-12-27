@@ -110,6 +110,8 @@ def main(argv=None) -> int:
         mx.clear_cache()
         print(f"  {n}/{len(shards)} {shard} -> {name}  {time.time() - started:.0f}s", flush=True)
     shutil.copy(src / "config.json", tmp / "config.json")
+    if (src / "SOURCE.json").is_file():  # a community model: the engine tells by it which W8A8 store belongs to it
+        shutil.copy(src / "SOURCE.json", tmp / "SOURCE.json")
     (tmp / "model.safetensors.index.json").write_text(json.dumps({"metadata": {"total_size": total},
                                                                   "weight_map": new_map}, indent=2))
     (tmp / "quant_config.json").write_text(json.dumps({
