@@ -269,17 +269,6 @@ def test_not_a_model_file(world):
     assert "no such file, and not a name from --list" in error(world, "--dit", world.tmp / "nothing.safetensors")
 
 
-@pytest.mark.parametrize("change,size", [(lambda b: b[:-1], -1), (lambda b: b[:len(b) // 2], None), (lambda b: b + b"x", 1)])
-def test_a_file_that_was_cut_short_is_refused(world, change, size):
-    """A copy that broke off: its header is whole, the last tensors are not there."""
-    whole = world.file.read_bytes()
-    world.file.write_bytes(change(whole))
-    said = error(world, "--dit", world.file)
-    assert "is not whole" in said and f"{len(whole)} by its own header" in said and str(world.file) in said
-    assert size is None or f"{len(whole) + size} bytes" in said
-    assert not world.out.exists()
-
-
 def test_attention_rows_in_the_engines_order_are_refused(world, capsys):
     """The one mistake that converts without an error and gives noise: found by comparing with the official model."""
     official = world.models / "MiniMax-H3" / "Ref2VA" / "transformer"
@@ -508,6 +497,25 @@ def test_changes_in_other_weights_are_named(world, picture, capsys):
     mx.save_safetensors(str(picture.file), {**picture.edited, other: picture.edited[other] * 2})
     assert run(world, "--image-encoder", picture.file) == 0
     assert f"1 other tensors differ too and are not carried over (e.g. {other})" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- files that are not whole
+@pytest.mark.parametrize("change,size", [(lambda b: b[:-1], -1), (lambda b: b[:-len(b) // 4], None), (lambda b: b + b"x", 1)])
+@pytest.mark.parametrize("part", ccm.PARTS)
+def test_a_file_that_was_cut_short_is_refused(world, picture, part, change, size):
+    """A copy that broke off, for each of the three parts: its header is whole, the last tensors are not there."""
+    official = world.models / "MiniMax-H3" / "FL2VA" / "text_encoder"
+    official.mkdir(parents=True)
+    write_official_encoder(official, Qwen3VLModel(text_config()))
+    flag, file = {"transformer": ("--dit", world.file), "p-image": ("--image-encoder", picture.file),
+                  "text_encoder": ("--text-encoder", encoder_file(world, Qwen3VLModel(text_config())))}[part]
+    whole = file.read_bytes()
+    assert run(world, flag, file, "--dry-run") == 0
+    file.write_bytes(change(whole))
+    said = error(world, flag, file)
+    assert "is not whole" in said and f"{len(whole)} by its own header" in said and str(file) in said
+    assert size is None or f"{len(whole) + size} bytes" in said
+    assert not world.out.exists()
 
 
 # ---------------------------------------------------------------- the command
