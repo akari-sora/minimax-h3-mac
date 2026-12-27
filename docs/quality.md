@@ -245,7 +245,7 @@ subtitle three times. A scene where nobody speaks and the prompt mentions no wor
 small step the same seeds had neither, and the scene with the spoken line had neither with all four on the full canvas.
 
 **Why not the 2-step LoRA.** In two of the clips looked at, made with [Singularity V3](community-models.md), the face came out longer
-and harder than in the picture, and the clips warmer. `--picture-match-tone` corrects the colours; nothing corrects the face.
+and harder than in the picture, and nothing corrects that.
 
 **Why the first may be small.** It settles where things are, the others draw them. On two thirds of each side a step
 takes 18 s in place of 51 s on the M6 24 GB. What decides the picture is how the estimate comes to the full canvas:
@@ -266,10 +266,10 @@ takes 18 s in place of 51 s on the M6 24 GB. What decides the picture is how the
 | 1280x704, 5 s, four steps, draft 864x480 | 690 s | 788 s | 12.4 GB | 131 s | 157 s |
 | 864x480, 5 s, four steps, `--draft-steps 2` | 174 s | 231 s | 10.4 GB | 40 s | 53 s |
 
-The M6's times are the official model's; on the M5 Ultra 5 s clips were timed with both models. The M5 Ultra's times come from different
-rounds. The 53, 129, 157 and 40 s are from an earlier round, in which four steps with the small first one took 47 s (5 s) and 117 s
-(10 s) in place of 44 and 107 s. A clip in which somebody speaks was also made both ways in turn, while that Mac had other work: 43.5 s in
-three steps with the sound first, 47.3 s in four. The M6's 174 s is the mean of two runs, 168 and 179 s.
+The M6's times are the official model's; on the M5 Ultra 5 s clips were timed with both models, and the 129 s is Singularity V3's. The M5
+Ultra's times come from different rounds. The 53, 129, 157 and 40 s are from an earlier round, in which four steps with the small first
+one took 47 s (5 s) and 117 s (10 s) in place of 44 and 107 s. A clip in which somebody speaks was also made both ways in turn, while that
+Mac had other work: 43.5 s in three steps with the sound first, 47.3 s in four. The M6's 174 s is the mean of two runs, 168 and 179 s.
 
 A latent is not a picture, so a kernel made for pictures does not fit it. `learned` reads a table
 (`minimax_h3_mlx/latent_enlarge.npz.b64`) fitted on footage encoded at both sizes: each cell of the full canvas is a linear function

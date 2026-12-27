@@ -39,8 +39,10 @@ python scripts/convert_community_model.py v3
 The files in the list are checked against their published sha256, and only the result is written (`--keep-original DIR` keeps the downloads too,
 one folder per repository). If a run is stopped, start it again: it removes what the stopped run left in the set's folder and goes on
 with the parts that are not finished, each from its first byte. On a slow line you can fetch a file with `hf download` first and
-give its path (only Qwen3-VL-4B-Instruct is always fetched by the script). The conversion runs on the CPU; by calculation it
-holds about 6 GB in memory.
+give its path (only Qwen3-VL-4B-Instruct is always fetched by the script).
+
+The conversion runs on the CPU while it downloads. The whole set took 36 minutes on an M5 Ultra with 256 GB, at 62 MB/s: there the
+download set the pace. The script used 13 GB of memory at its peak and mostly 3 to 7 GB (one run, 2026-12-27, written to a RAM disk).
 
 Leave a part official, or take another file:
 
@@ -91,8 +93,8 @@ All on an M5 Ultra with 256 GB, one run each:
   .538 .556 .699 .736; 36 to 41 s against 43 to 44 s for the clip. Only the three-forward clips had `--sharpen 0.15`; with it their
   sharpness was +15, +6, -2 and +7 % against four (variance of the Laplacian divided by that of the brightness). Both ran with the first
   forward on two thirds of each side, `--memory-limit-gb 16`, no resident blocks, and two development builds from before v0.4.0.
-- **The conversion:** rows of four blocks and of both text encoders, computed by this script from the published files, are bit for
-  bit those of the weights these clips were made with (99 comparisons).
+- **The conversion:** the whole set, made by this script from the published files, is bit for bit the weights these clips were made
+  with (all 2,051 tensors), 2026-12-27.
 - **V3 against Ref2VA, by V3's author:** six pairs of clips with a language model as the judge, 3.22 against 3.06 of 5 on average;
   better in motion, look and sound, lower in staying true to the reference (3.00 against 3.42) and in stability (2.75 against 3.08).
 - Not measured by us: V3 against the official model, and V3 on a 24 GB Mac.

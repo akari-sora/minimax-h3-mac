@@ -29,7 +29,7 @@ What happens to the weights:
 * text encoder for pictures: P-Image-OSS has its own, trained further from Qwen3-VL-4B. The folder keeps it, by links to
   P-Image-OSS, and adds what the community model changed in Qwen's: P-Image's + (changed - Qwen's), as BF16.
 
-Runs on the CPU and needs about 6 GB of memory.
+Runs on the CPU and needs up to 13 GB of memory.
 """
 
 from __future__ import annotations
