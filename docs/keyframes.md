@@ -25,7 +25,7 @@ the M4 Pro ([INT8 route](int8.md#4-measured-result-on-the-24-gb-m4-pro); 2.1x):
 
 ![Wall clock and peak memory of each mode on the M6](img/m6-24gb-modes.svg)
 
-Quicker since then: a 5 s clip from a first picture in three steps, and longer ones in four:
+Quicker since then: a 5 s clip from a first picture only in three steps, longer ones and clips with a last picture in four:
 [Clips that start from a picture](quality.md#clips-that-start-from-a-picture).
 
 Measurements, flags and what each fix was: [docs/apple-m6-24gb.md](apple-m6-24gb.md).

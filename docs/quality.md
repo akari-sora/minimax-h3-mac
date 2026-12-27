@@ -170,7 +170,8 @@ of 10 s.
 
 ## Clips that start from a picture
 
-Three steps with lightx2v's LoRA for first and last pictures, the first of them on two thirds of each side. The presets do not accept a
+Three steps with lightx2v's LoRA for first and last pictures, the first of them on two thirds of each side, for clips of about 5 s with a
+first picture only. Longer clips and clips that end on a picture take [four](#when-to-take-four-steps). The presets do not accept a
 picture. Print the full command with `--preset fast-24gb --print-argv`, take out what belongs to its two steps (`--turbo-lora` with
 `--turbo-lora-scale` and `--turbo-lora-alpha`, `--steps`, both `--sigma-shift-` flags, both `--draft-` flags, both `--audio-extra-`
 flags) and add these:
@@ -192,10 +193,11 @@ fits three. What the levels do, on the same seeds:
 | **1, 0.973, 0.75** | **the hands and colours of four steps** |
 
 The face keeps a little closer to the picture's than with the four steps of Turbo v4: 0.65 against 0.63 (SFace cosine, mean over four clips of
-two people, made with [Singularity V3](community-models.md); closer in three of them, level in one). Fine detail comes out 8 to 23 % lower (variance of the Laplacian), and `--sharpen 0.15` puts it back:
-a 3x3 mask on the brightness while the mp4 is written, which leaves the frames themselves as they are. With it the four clips were
-+10, +2, -7 and +2 % against four steps, without halos along hair or more noise in dark places. In the fastest moment of a wave the
-fingers can merge for a frame or two, as with four steps.
+two people, made with [Singularity V3](community-models.md); closer in three of them, level in one). Fine detail comes out 8 to 23 % lower
+(variance of the Laplacian), and `--sharpen 0.15` puts it back: a 3x3 mask on the brightness while the mp4 is written, which leaves the
+frames themselves as they are. With it the four clips were +15, +6, -2 and +7 % against four steps, which had no sharpening (variance of
+the Laplacian divided by that of the brightness), without halos along hair or more noise in dark places. In the fastest moment of a wave
+the fingers can merge for a frame or two, as with four steps.
 
 To make the LoRA (a download of 2.0 GB):
 
@@ -214,13 +216,21 @@ python scripts/convert_comfy_lora_to_mlx.py \
 three steps a subtitle can come out badly: one clip in six of a scene had three garbled lines across the mouth, and none in four steps.
 A clip without speech does not need it.
 
-Keep three steps to clips of about 5 s. Of four clips of 10 s one had a garbled subtitle and one a half transparent hand that came into the
-picture; the same seeds in the four steps of Turbo v4 had neither. Longer clips take those four steps, which need no second LoRA:
+### When to take four steps
+
+The four steps of Turbo v4 need no second LoRA. Take them for:
+
+- **Clips that end on a picture**, alone or with a first one. In three steps a raised, waving hand came out orange-red in 7 of 8 clips (480p,
+  5 s, M5 Ultra 256 GB); in four steps it did in none of the same clips. They cost about 6 to 9 s more per clip there.
+- **Clips longer than about 5 s.** Of four clips of 10 s one had a garbled subtitle and one a half transparent hand that came into the
+  picture; the same seeds in four steps had neither.
 
 ```
 --resolution 864x480 --draft-resolution 576x320 --draft-steps 1 --draft-upsample learned --draft-carry-noise \
 --steps 5 --turbo-lora models/MiniMax-H3-Turbo-v4-step600-EMA-MLX --image first.png --anchor first
 ```
+
+For a last picture add `--image last.png --anchor last`, or put it in place of the first one.
 
 **Why only the first step is small.** With the four steps, `--draft-steps 2` saves another 29 s of a 5 s clip on the M6 but can leave
 garbled letters: H3 draws its [subtitles](#spoken-words-that-come-up-as-subtitles) in the second step, and letters do not survive the

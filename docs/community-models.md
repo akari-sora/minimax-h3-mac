@@ -73,7 +73,8 @@ python scripts/generate.py 'A red fox trots through fresh snow at dawn, its brea
 
 - **References:** V3 descends from the Ref2VA model, so the same two folders go into the commands of
   [References and extend](references.md), with the Ref2V adapter named there.
-- **From a picture:** three forwards with the FL2V adapter, as in [Clips that start from a picture](quality.md#clips-that-start-from-a-picture).
+- **From a picture:** with a first picture only, three forwards with the FL2V adapter, as in
+  [Clips that start from a picture](quality.md#clips-that-start-from-a-picture); that page also says when to take four.
 - **Pictures:** `--p-image models/community/v3/p-image` with `python -m minimax_h3_mlx.image_cli`. The picture model itself stays
   P-Image-OSS.
 - `--transformer` and `--w8a8-weights` belong together: the engine stops if one of them is a converted model and the other was not made
@@ -87,9 +88,9 @@ All on an M5 Ultra with 256 GB, one run each:
   --sdpa-serial-heads 0`), 2026-12-23.
 - **From a picture, three forwards with the FL2V adapter against four with Turbo v4:** 864x480 and 480x864, 124 frames, two pictures with
   two seeds each, 2026-12-25. Likeness to the face in the picture (SFace cosine, mean over the clip) .556 .555 .720 .767 against
-  .538 .556 .699 .736; 36 to 41 s against 43 to 44 s for the clip. The three forwards are the recipe of the quality page, with
-  `--sharpen 0.15`; both ran with the first forward on two thirds of each side, `--memory-limit-gb 16`, no resident blocks, and two
-  development builds from before v0.4.0.
+  .538 .556 .699 .736; 36 to 41 s against 43 to 44 s for the clip. Only the three-forward clips had `--sharpen 0.15`; with it their
+  sharpness was +15, +6, -2 and +7 % against four (variance of the Laplacian divided by that of the brightness). Both ran with the first
+  forward on two thirds of each side, `--memory-limit-gb 16`, no resident blocks, and two development builds from before v0.4.0.
 - **The conversion:** rows of four blocks and of both text encoders, computed by this script from the published files, are bit for
   bit those of the weights these clips were made with (99 comparisons).
 - **V3 against Ref2VA, by V3's author:** six pairs of clips with a language model as the judge, 3.22 against 3.06 of 5 on average;

@@ -15,7 +15,7 @@
 - MiniMax-H3 官方权重：<https://huggingface.co/MiniMaxAI/MiniMax-H3>
 - Argus 校准 MLX INT8 DiT：<https://huggingface.co/water1234/MiniMax-H3-MLX-Argus-Calibrated-INT8>
 - Argus 原生 MLX BF16 Turbo：<https://huggingface.co/water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX>
-- LightX2V Turbo v1.0 768p，Ref2V Turbo 4-step v1.0 768p LoRA（参考模式视频可选用），以及 FL2V Turbo 4-step v1.3 768p LoRA（从首帧或尾帧图片生成时可选用）：<https://huggingface.co/lightx2v/Minimax-h3-Turbo>
+- LightX2V Turbo v1.0 768p，Ref2V Turbo 4-step v1.0 768p LoRA（参考模式视频可选用），以及 FL2V Turbo 4-step v1.3 768p LoRA（从首帧图片生成时可选用）：<https://huggingface.co/lightx2v/Minimax-h3-Turbo>
 - Larry Turbo LoRA 原始发布：<https://huggingface.co/larryvrh/MiniMax-H3-Turbo-Lora>
 - pDMD 2-NFE LoRA（快速路径）：<https://huggingface.co/pdmd2026/pdmd_2NFE_lora>
 - Comfy-Org Ref2V Turbo 4-step v0.1 LoRA（参考模式视频和配音的默认）：<https://huggingface.co/Comfy-Org/MiniMax-H3>

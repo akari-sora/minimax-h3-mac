@@ -16,7 +16,7 @@
 - Upstream MiniMax-H3: <https://huggingface.co/MiniMaxAI/MiniMax-H3>
 - Argus calibrated MLX INT8 DiT: <https://huggingface.co/water1234/MiniMax-H3-MLX-Argus-Calibrated-INT8>
 - Argus native MLX BF16 Turbo: <https://huggingface.co/water1234/MiniMax-H3-Turbo-v4-step600-EMA-MLX>
-- LightX2V Turbo v1.0 768p, the Ref2V Turbo 4-step v1.0 768p LoRA (optional for reference-mode video), and the FL2V Turbo 4-step v1.3 768p LoRA (optional for clips from a first or last picture): <https://huggingface.co/lightx2v/Minimax-h3-Turbo>
+- LightX2V Turbo v1.0 768p, the Ref2V Turbo 4-step v1.0 768p LoRA (optional for reference-mode video), and the FL2V Turbo 4-step v1.3 768p LoRA (optional for clips from a first picture): <https://huggingface.co/lightx2v/Minimax-h3-Turbo>
 - Original Larry Turbo LoRA release: <https://huggingface.co/larryvrh/MiniMax-H3-Turbo-Lora>
 - pDMD 2-NFE LoRA (fast path): <https://huggingface.co/pdmd2026/pdmd_2NFE_lora>
 - Comfy-Org Ref2V Turbo 4-step v0.1 LoRA (the default for reference-mode video and voice lines): <https://huggingface.co/Comfy-Org/MiniMax-H3>
@@ -65,7 +65,7 @@ This project builds on the work of the following projects and teams:
 - **PipeNetwork:** the early MiniMax-H3 MLX port and community foundation that provided an important basis for this Mac localization: <https://github.com/PipeNetwork/minimax-h3-mlx>
 - **Pruna AI:** P-Image-OSS, the image model the image path runs: <https://huggingface.co/PrunaAI/P-Image-OSS>
 - **Comfy-Org:** the Ref2V Turbo v0.1 LoRA, the default for reference-mode video and voice lines: <https://huggingface.co/Comfy-Org/MiniMax-H3>
-- **LightX2V:** the 768p Turbo, the Ref2V Turbo 4-step v1.0 768p LoRA, optional for reference-mode video, and the FL2V Turbo 4-step v1.3 768p LoRA, optional for clips from a picture: <https://huggingface.co/lightx2v/Minimax-h3-Turbo>
+- **LightX2V:** the 768p Turbo, the Ref2V Turbo 4-step v1.0 768p LoRA, optional for reference-mode video, and the FL2V Turbo 4-step v1.3 768p LoRA, optional for clips from a first picture: <https://huggingface.co/lightx2v/Minimax-h3-Turbo>
 - **Hugging Face diffusers** (the P-Image-OSS reference pipeline) and **mlx-vlm** (the Qwen3-VL text encoders in MLX).
 
 Powered by MiniMax H3.

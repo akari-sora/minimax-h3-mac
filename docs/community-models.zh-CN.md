@@ -67,7 +67,7 @@ python scripts/generate.py 'A red fox trots through fresh snow at dawn, its brea
 ```
 
 - **参考素材：** V3 来自 Ref2VA 模型，所以把同样两个文件夹放进[参考素材与续写](references.zh-CN.md)的命令就行，搭配那里写的 Ref2V 适配器。
-- **从图片开始：** 用 FL2V 适配器跑三次前向，做法见[从一张图开始的视频](quality.zh-CN.md#从一张图开始的视频)。
+- **从图片开始：** 只有首图时，用 FL2V 适配器跑三次前向，做法和什么时候要走四次见[从一张图开始的视频](quality.zh-CN.md#从一张图开始的视频)。
 - **图片：** `python -m minimax_h3_mlx.image_cli` 加上 `--p-image models/community/v3/p-image`。图片模型本身仍是 P-Image-OSS。
 - `--transformer` 和 `--w8a8-weights` 是一对：其中一个是转换来的模型，而另一个不是从同一个文件做的，引擎就会停下来。
 
@@ -78,7 +78,7 @@ python scripts/generate.py 'A red fox trots through fresh snow at dawn, its brea
 - **纯文本：** 480x864，124 帧，8 次前向，每步 22.8 秒（不加 `--memory-limit-gb 32 --dit-resident-gb 24 --sdpa-serial-heads 0` 为 25.0 秒），2026-12-23。
 - **从图片开始，FL2V 适配器三次前向对 Turbo v4 四次前向：** 864x480 与 480x864，124 帧，两张图片各两个种子，2026-12-25。
   和图片中人脸的相似度（SFace 余弦，整段平均）.556 .555 .720 .767 对 .538 .556 .699 .736；整段 36 到 41 秒对 43 到 44 秒。
-  三次前向用的是质量页的做法，含 `--sharpen 0.15`；两边的第一次前向都在长宽各三分之二的画布上，`--memory-limit-gb 16`，DiT 不留在内存，用的是 v0.4.0 之前的两个开发版本。
+  只有三次前向的视频加了 `--sharpen 0.15`；加了之后，清晰度和四次相比是 +15、+6、-2、+7 %（拉普拉斯方差除以亮度的方差）。两边的第一次前向都在长宽各三分之二的画布上，`--memory-limit-gb 16`，DiT 不留在内存，用的是 v0.4.0 之前的两个开发版本。
 - **转换：** 用这个脚本从公布的文件算出四个块和两个文本编码器的部分数据行，和生成上述视频所用的权重逐位相同（99 项比对）。
 - **V3 对 Ref2VA，V3 作者的数字：** 六组视频由语言模型评分，平均 3.22 对 3.06（满分 5）；动作、画面与声音较好，
   与参考图的一致性（3.00 对 3.42）和稳定度（2.75 对 3.08）较低。
