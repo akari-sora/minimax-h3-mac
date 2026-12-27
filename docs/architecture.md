@@ -215,6 +215,18 @@ holds. What the ones for speed do and save is in [the switches](optimizations.md
 4. **Each chip is measured.** What helps the M5 Ultra can slow the M6 down. A preset gives a chip a switch of its own only after a run on
    that chip showed the gain (`CHIP_FLAGS` in `cli_presets.py`). Today these are the M6 and the M5 Ultra.
 
+### Run the tests
+
+After the [installation](install.md), in the same environment:
+
+```bash
+pip install pytest
+python -m pytest tests
+```
+
+They need no weights and take about three minutes on a 24 GB M6. Comparisons with the PyTorch original are skipped unless torch and
+diffusers are installed.
+
 ---
 
 [Scripts](../scripts/README.md) · [Optimizations](optimizations.md) · [Quality](quality.md) · [Troubleshooting](troubleshooting.md)

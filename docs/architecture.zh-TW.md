@@ -182,6 +182,17 @@ DiT（diffusion transformer）是負責畫的模型，有 330 億個參數，就
 3. **有損的改動要看過。** 和同一個模型、同一個 seed、不走捷徑的結果比：銳利度、動態和閃爍有上下限，語音有評分，影片要有人看過（[如何評判品質](quality.zh-TW.md#如何評判品質)）。新的尺寸要通過這一關，並在 24 GB 的 Mac 上量過，才會進預設組合。
 4. **每種晶片都要量。** 對 M5 Ultra 有用的，可能讓 M6 變慢。要在那種晶片上實際跑過、確定變快，預設組合才會給它自己的開關（`cli_presets.py` 裡的 `CHIP_FLAGS`）。目前有 M6 和 M5 Ultra。
 
+### 執行測試
+
+完成[安裝](install.zh-TW.md)後，在同一個環境裡：
+
+```bash
+pip install pytest
+python -m pytest tests
+```
+
+不需要權重，在 24 GB 的 M6 上約三分鐘。沒有裝 torch 和 diffusers 時，和 PyTorch 原版比對的測試會略過。
+
 ---
 
 [腳本](../scripts/README.md)（英文）· [最佳化](optimizations.zh-TW.md) · [品質](quality.zh-TW.md) · [排錯](troubleshooting.zh-TW.md)
