@@ -18,7 +18,8 @@ the skill's command line. This pack pins [engine v0.4.0](https://github.com/akar
   of twelve later clips with people one had a single small dot. The low rumble under the sound is gone. A clip of 5 s at
   480P takes longer for it: 132 s on the 24 GB M6, 85 s before. The old recipe is still there as `recipe` = quick.
 - **Spoken lines no longer come up as subtitles** in preview clips of 5 s: 0 of 14 text clips, 9 of the same 14 before.
-- **Clips from a picture** take three steps up to 5 s instead of four, and the face stays closer to the picture.
+- **Clips from a first picture** take three steps up to 5 s instead of four, and the face stays closer to the picture. With
+  a last picture they take four.
 - **Lip-sync no longer slides sideways** when the camera is asked to stand still. In the lip-sync clip we compared the
   subject moved 1.8 pixels instead of 411.
 - **Coming from an earlier version, run the setup command again.** It updates the engine and downloads two more LoRAs
@@ -40,14 +41,15 @@ the skill's command line. This pack pins [engine v0.4.0](https://github.com/akar
 - **The info output.** It is the skill's result for the job as JSON: seed, time, size, any warning, and for video
   `path` (`fast`, `quick` or `standard`), the output file and `picture_prompt`, if the picture was made from another prompt.
 - **Fast path.** With the preview profile, text to video of 5 to 10 s takes the two-step fast path at 480P and 720P. Clips
-  that start or end on a picture take three steps up to 5 s and four above. Both are lossy: they make another clip than
-  the stock 4-step command. Setup prepares the weights. The skill picks the recipe on its own.
+  with only a first picture take three steps up to 5 s; longer ones, and clips with a last picture, take four. All are
+  lossy: they make another clip than the stock 4-step command. Setup prepares the weights. The skill picks the recipe on
+  its own.
 - **Quick.** `recipe` = quick makes text to video with the two-step recipe of the earlier version, for a first look at a
   scene in about a third less time: 5 s at 480P in 16:9 or 9:16 with the preview profile. Faces can have small dark dots,
   the sound a low rumble, and spoken lines can come up as subtitles.
 - **Spoken lines in a video.** Write them as `<d>[English] We open at nine.</d>`. H3 likes to write them into the
-  picture. So for a text clip of 5 s, or a clip from a picture of up to 5 s, the skill makes the sound from your whole
-  prompt and the picture from the prompt without the words. This is for the preview profile.
+  picture. So for a text clip of 5 s, or a clip of up to 5 s with only a first picture, the skill makes the sound from your
+  whole prompt and the picture from the prompt without the words. This is for the preview profile.
   Text that should be seen, such as a shop sign, stays in. If the prompt asks for subtitles, nothing is taken out. In
   other clips subtitles can still appear.
 - **Sizes.** Video is 480P or 720P. The Mac canvas limit is 768x1344 pixels, so 720P at 21:9 (or a keyframe that

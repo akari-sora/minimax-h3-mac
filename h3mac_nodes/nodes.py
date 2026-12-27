@@ -177,12 +177,12 @@ class H3KeyframesToVideo(io.ComfyNode):
             node_id="H3MacKeyframesToVideo", display_name="H3 Keyframes to Video (Mac)", category=CATEGORY,
             description="Video with sound that starts on the first frame and/or ends on the last frame (I2VA, "
                         "FL2VA, L2VA). aspect auto follows the first frame. With the preview profile a clip of up to "
-                        "5 s takes three steps, a longer one four. Write spoken lines as <d>[English] ...</d>: in "
-                        "a preview clip of up to 5 s the picture is made without them, so that they do not come up as "
-                        "subtitles.",
+                        "5 s with only a first frame takes three steps, a longer one or one with a last frame four. "
+                        "Write spoken lines as <d>[English] ...</d>: in the three-step clips the picture is made "
+                        "without them, so that they do not come up as subtitles.",
             inputs=[io.Image.Input("first_frame", optional=True), io.Image.Input("last_frame", optional=True),
                     io.String.Input("prompt", multiline=True, default="")]
-                   + _video_common("With the preview profile: up to 5 s three steps, longer four.",
+                   + _video_common("With the preview profile: up to 5 s three steps; longer, or with a last frame, four.",
                                    ["auto"] + ASPECTS, "auto"),
             outputs=[io.Video.Output(display_name="video"), io.Audio.Output(display_name="audio"),
                      io.String.Output(display_name="info")],
