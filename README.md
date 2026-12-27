@@ -21,7 +21,7 @@ Generate video with stereo sound locally on Apple Silicon. [v0.4.0 release](http
 | M5 Ultra, 256 GB | 2026-12-22, v0.3.0 | 118.9 s | **18.2 s** (6.5×) | – |
 | M5 Ultra, 256 GB | 2026-12-26, v0.4.0 | – | 19.1 s | **27.7 s** |
 
-Each row is one session: compare times only within a row; 5.0× and 6.5× are against that row's stock command. The later M5 Ultra session was slower with v0.3.0 too. All times are medians of three runs taken in turn after a warm-up, profiler off, for the fox clip: 864×480, 5.17 s of stereo audio, seed 43. Both presets of the fast path are lossy: from the same seed they make a different clip than stock. We have no comparable timings for M1–M4 chips or Macs with less than 24 GB. [Raw runs, commands and checksums](docs/fox-benchmark.md) · [where the speed comes from](docs/optimizations.md) · [quality checks](docs/quality.md)
+Each row is one session: compare times only within a row; 5.0× and 6.5× are against that row's stock command. All times are medians of three runs taken in turn after a warm-up, profiler off, for the fox clip: 864×480, 5.17 s of stereo audio, seed 43. Both presets of the fast path are lossy: from the same seed they make a different clip than stock. We have no comparable timings for M1–M4 chips or Macs with less than 24 GB. [Raw runs, commands and checksums](docs/fox-benchmark.md)
 
 **Same Mac as [vpipe](https://github.com/tgo-app-dev/vpipe):** <!-- gen:compare-vpipe -->on one Apple M5 Ultra (256 GB; this prompt, one session, median of 3 runs each), our v0.3.0 fast path (lossy) took 18.19 s; our adaptation of vpipe's pi-H3 graph took 29.21 s without its int8 switch (D) and 23.12 s with it (D8, the closer comparison on an M5; lossy per vpipe's docs). Weights and samplers differ, so the pictures do too: [method, memory and caveats](docs/compare-vpipe.md).<!-- /gen:compare-vpipe -->
 
@@ -71,11 +71,11 @@ This repository is the engine. Two other projects run it and name the engine ver
 
 | I want to | Pages |
 |---|---|
-| Make my first video | [Choose a Mac](docs/start.md) → [Install](docs/install.md) → [First video](docs/first-video.md) |
+| Make my first video | [Choose a Mac](docs/start.md) → [Install](docs/install.md) → [First video](docs/first-video.md) · [several in a row](docs/clip-worker.md) |
 | See the numbers | [Benchmarks and method](docs/bench-method.md) · [Optimizations](docs/optimizations.md) · [Quality](docs/quality.md) |
-| Animate keyframes, use references | [Keyframes](docs/keyframes.md) · [References and extend](docs/references.md) (known issue: sideways drift) |
-| Make voice lines, lip-sync | [Voice lines](docs/voice.md) · [Lip-sync](docs/lip-sync.md) |
-| Make or edit images | [Images](docs/image.md) · [Image edits](docs/image-edit.md) |
+| Animate keyframes, use references | [Keyframes](docs/keyframes.md) · [References and extend](docs/references.md) (known issue: sideways drift) · [every mode on 24 GB](docs/apple-m6-24gb.md) |
+| Make voice lines, lip-sync | [Voice lines](docs/voice.md) · [Lip-sync](docs/lip-sync.md) · [every switch](docs/audio-jobs.md) |
+| Make or edit images | [Images](docs/image.md) · [Image edits](docs/image-edit.md) · [every switch](docs/p-image.md) |
 | Run full precision, INT8, conversions | [Full precision (BF16)](docs/bf16.md) · [INT8 route](docs/int8.md) · [Conversion tools](docs/conversion.md) |
 | Fix a problem, see credits | [Troubleshooting](docs/troubleshooting.md) · [Credits and licence](docs/credits.md) |
 
@@ -86,7 +86,7 @@ This repository is the engine. Two other projects run it and name the engine ver
 ## About this fork
 
 A fork of [Argus-AiTeam/minimax-h3-mac](https://github.com/Argus-AiTeam/minimax-h3-mac) (Apache-2.0), developed with AI coding agents. It fixes the
-upstream keyframe modes for 24 GB and adds the fast path and the other jobs above. The upstream guide: [Full precision (BF16)](docs/bf16.md). Links into the old single-page README: [Moved sections](docs/moved.md).
+upstream keyframe modes for 24 GB and adds the fast path and the other jobs above. The upstream guide: [Full precision (BF16)](docs/bf16.md). Old README links: [Moved sections](docs/moved.md).
 
 **Built on:** [MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) by MiniMax ·
 the MLX weight-streaming runtime of [Argus-AiTeam/minimax-h3-mac](https://github.com/Argus-AiTeam/minimax-h3-mac) ·

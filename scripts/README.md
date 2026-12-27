@@ -13,7 +13,7 @@ else; [Install](../docs/install.md) has the commands in order.
 | `quantize_text_encoder.py` | builds the 4-bit text encoder |
 | `convert_int8_w8a8.py` | builds the int8 store of the fast path (`--w8a8-weights`) |
 | `generate.py` | makes a clip, or a voice line with `--audio-only` ([First video](../docs/first-video.md)) |
-| `generate_worker.py` | makes several clips in one process ([Clips in a kept worker](../docs/clip-worker.md)) |
+| `generate_worker.py` | makes several clips in one process ([Several clips in a row](../docs/clip-worker.md)) |
 | `fetch_p_image.py` | downloads and checks the weights for pictures ([Images](../docs/image.md)) |
 | `generate_image.py` | makes or edits a picture |
 | `doctor.py` | checks the installation without loading a model |

@@ -1,6 +1,8 @@
-[Home](../README.md) / [Video modes](../README.md#tasks) / Apple M6 24 GB: modes, measurements and fixes · English only
+[Home](../README.md) / [Video modes](../README.md#tasks) / Every mode on 24 GB · English only
 
-# Measured on Apple M6, 24 GB
+<a id="measured-on-apple-m6-24-gb"></a>
+
+# Every video mode on 24 GB: settings, memory and times
 
 Dates on this page are Taipei time (UTC+8).
 

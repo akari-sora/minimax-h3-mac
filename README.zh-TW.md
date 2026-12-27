@@ -21,7 +21,7 @@
 | M5 Ultra，256 GB | 2026-12-22，v0.3.0 | 118.9 秒 | **18.2 秒** (6.5×) | – |
 | M5 Ultra，256 GB | 2026-12-26，v0.4.0 | – | 19.1 秒 | **27.7 秒** |
 
-每一列是一個場次，時間只能在同一列裡比；5.0× 和 6.5× 是對同一列的原始指令。M5 Ultra 後來那天比較慢，v0.3.0 也是。時間都是先暖機一次、輪流跑三次的中位數，不開效能分析，做的是狐狸影片：864×480，5.17 秒立體聲，seed 43。快速路徑的兩個預設組合都是有損的：種子相同，也會做出和原始指令不同的影片。M1–M4 晶片和記憶體未滿 24 GB 的 Mac 尚無同條件實測。[原始時間、指令與雜湊](docs/fox-benchmark.md)（英文）· [速度從哪裡來](docs/optimizations.zh-TW.md) · [品質檢查](docs/quality.zh-TW.md)
+每列是一個場次，時間只能在同一列裡比；5.0× 和 6.5× 是對同一列的原始指令。時間是暖機一次後輪流跑三次的中位數，不開效能分析；狐狸影片：864×480，5.17 秒立體聲，seed 43。兩個預設組合都是有損的：種子相同，影片也和原始指令的不同。M1–M4 晶片和記憶體未滿 24 GB 的 Mac 尚無同條件實測。[原始時間、指令與雜湊](docs/fox-benchmark.md)（英文）
 
 **與 [vpipe](https://github.com/tgo-app-dev/vpipe) 同機比較**：<!-- gen:compare-vpipe -->在一台 Apple M5 Ultra 上（256 GB；同一個提示詞、同一場次，各跑 3 次取中位數），我們 v0.3.0 的快速路徑（有損）18.19 秒；我們把 vpipe 的 pi-H3 圖改成這支影片的設定，不開 int8 開關（D）29.21 秒，打開（D8，在 M5 上是較接近的比較對象，vpipe 文件列為有損）23.12 秒。兩邊的權重和取樣器不同，畫面也就不同：[方法、記憶體與限制](docs/compare-vpipe.zh-TW.md)。<!-- /gen:compare-vpipe -->
 
@@ -63,19 +63,19 @@ python scripts/generate.py "A woman behind the counter of a small shop looks int
 本儲存庫是引擎。另外兩個專案會用到它，各自指定引擎版本：
 
 - **[ComfyUI 節點](https://github.com/akari-sora/minimax-h3-mac/blob/comfyui-mac/README.zh-TW.md)**（GPL-3.0）：六個工作流，經由 skill 執行
-- **[Agent skill](https://github.com/akari-sora/h3-colab-skill/tree/mac-mlx)**（h3-colab-skill，MIT）：裝好引擎與權重，用命令列、本機網頁或 AI agent 執行工作
+- **[Agent skill](https://github.com/akari-sora/h3-colab-skill/tree/mac-mlx)**（h3-colab-skill，MIT）：裝引擎與權重，用命令列、本機網頁或 AI agent 執行工作
 
-[架構](docs/architecture.zh-TW.md)：從提示詞到影片的一張圖、每個模組一行說明、預設組合開了什麼。[腳本](scripts/README.md)（英文）：常用的幾支，和其他全部。
+[架構](docs/architecture.zh-TW.md)：從提示詞到影片的一張圖、每個模組一行說明、預設組合開了什麼。[腳本](scripts/README.md)（英文）。
 
 ## 任務
 
 | 我想要 | 頁面 |
 |---|---|
-| 做出第一支影片 | [選擇 Mac](docs/start.zh-TW.md) → [安裝](docs/install.zh-TW.md) → [第一支影片](docs/first-video.zh-TW.md) |
+| 做出第一支影片 | [選擇 Mac](docs/start.zh-TW.md) → [安裝](docs/install.zh-TW.md) → [第一支影片](docs/first-video.zh-TW.md) · [連做幾支](docs/clip-worker.md)（英文） |
 | 看數據 | [測速與方法](docs/bench-method.zh-TW.md) · [最佳化](docs/optimizations.zh-TW.md) · [品質](docs/quality.zh-TW.md) |
-| 用關鍵影格、參考素材 | [關鍵影格](docs/keyframes.zh-TW.md) · [參考素材與延伸](docs/references.zh-TW.md)（已知問題：橫向漂移） |
-| 做配音、對嘴 | [配音](docs/voice.zh-TW.md) · [對嘴到錄音](docs/lip-sync.zh-TW.md) |
-| 生成或編輯圖片 | [圖片](docs/image.zh-TW.md) · [圖片編輯](docs/image-edit.zh-TW.md) |
+| 用關鍵影格、參考素材 | [關鍵影格](docs/keyframes.zh-TW.md) · [參考素材與延伸](docs/references.zh-TW.md)（已知問題：橫向漂移） · [24 GB 全部模式](docs/apple-m6-24gb.md)（英文） |
+| 做配音、對嘴 | [配音](docs/voice.zh-TW.md) · [對嘴到錄音](docs/lip-sync.zh-TW.md) · [全部開關](docs/audio-jobs.md)（英文） |
+| 生成或編輯圖片 | [圖片](docs/image.zh-TW.md) · [圖片編輯](docs/image-edit.zh-TW.md) · [全部開關](docs/p-image.md)（英文） |
 | 跑滿精度、INT8、轉換 | [滿精度（BF16）](docs/bf16.zh-TW.md) · [INT8 路線](docs/int8.zh-TW.md) · [轉換工具](docs/conversion.zh-TW.md) |
 | 解決問題、看致謝 | [排錯](docs/troubleshooting.zh-TW.md) · [致謝與授權](docs/credits.zh-TW.md) |
 
@@ -86,7 +86,7 @@ python scripts/generate.py "A woman behind the counter of a small shop looks int
 ## 關於這個 fork
 
 這是 [Argus-AiTeam/minimax-h3-mac](https://github.com/Argus-AiTeam/minimax-h3-mac)（Apache-2.0）的 fork，用 AI 程式
-代理開發。它修正上游的關鍵影格模式，讓它在 24GB 上能跑，並新增快速路徑與上面其他任務。上游的指南：[滿精度（BF16）](docs/bf16.zh-TW.md)。舊版單頁 README 的連結：[已搬移的章節](docs/moved.zh-TW.md)。
+代理開發。它修正上游的關鍵影格模式，讓它在 24GB 上能跑，並新增快速路徑與上面其他任務。上游的指南：[滿精度（BF16）](docs/bf16.zh-TW.md)。舊連結：[已搬移的章節](docs/moved.zh-TW.md)。
 
 **建立在這些成果之上：** MiniMax 的 [MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) ·
 [Argus-AiTeam/minimax-h3-mac](https://github.com/Argus-AiTeam/minimax-h3-mac) 的 MLX 權重串流執行環境 ·

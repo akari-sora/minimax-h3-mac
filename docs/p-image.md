@@ -1,6 +1,8 @@
-[Home](../README.md) / [Images](../README.md#tasks) / P-Image-OSS: technical notes · English only
+[Home](../README.md) / [Images](../README.md#tasks) / Every switch · English only
 
-# P-Image-OSS on Apple Silicon: text-to-image and picture editing
+<a id="p-image-oss-on-apple-silicon-text-to-image-and-picture-editing"></a>
+
+# Pictures with P-Image-OSS: every switch and measurement
 
 Dates on this page are Taipei time (UTC+8).
 

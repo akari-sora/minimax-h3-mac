@@ -11,7 +11,7 @@ own gives it the voice of up to three reference recordings. With a 4-bit Ref2VA 
 DiT scores like BF16 over four voices (character error rate 0, mean DNSMOS SIG 3.26 against 3.27) but changes the
 voice slightly (speaker similarity 0.91 to the BF16 line at the same seed, one line). `scripts/generate_worker.py` runs several
 lines in one process: a batch of five took 14 % less on the M5 Ultra, every WAV identical to its single run. Video clips can share one too:
-[clips in a kept worker](clip-worker.md).
+[several clips in a row](clip-worker.md).
 
 Weights (official links only; this repository mirrors none):
 

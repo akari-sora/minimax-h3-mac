@@ -78,7 +78,7 @@ next one loads.
   encoder and both decoders loaded too; the DiT stays streamed unless you add `--no-stream-blocks` and use no LoRA.
 - **Without `--stream-mux`** the picture is decoded first, then the sound, and `media.py` writes the file at the end.
 - **Several clips:** each run of `generate.py` starts from nothing. `scripts/generate_worker.py` keeps parts loaded between clips
-  ([Clips in a kept worker](clip-worker.md)).
+  ([Several clips in a row](clip-worker.md)).
 - **Still pictures** (P-Image-OSS) go through the same DiT code from `image_pipeline.py`, with a text encoder and a decoder of
   their own.
 

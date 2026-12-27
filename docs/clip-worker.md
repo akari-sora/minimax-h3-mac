@@ -1,6 +1,8 @@
-[Home](../README.md) / [Architecture](architecture.md) / Clips in a kept worker · English only
+[Home](../README.md) / [Architecture](architecture.md) / Several clips in a row · English only
 
-# Clips in a kept worker
+<a id="clips-in-a-kept-worker"></a>
+
+# Several clips in a row: keep the model loaded
 
 `scripts/generate_worker.py` runs `scripts/generate.py`'s clips in one process, so what every clip loads again (the
 text encoder, the streamed DiT's statics and block provider, both VAEs, the Metal kernels and the Python imports) is

@@ -64,7 +64,7 @@ DiT（diffusion transformer）是負責畫的模型，有 330 億個參數，就
 
 - **記憶體比較大：** `--dit-resident-gb N` 讓用過的 block 留在記憶體，最多 N GB。`--no-low-memory` 讓文字編碼器和兩個解碼器也一直載著；DiT 還是逐個 block 載入，除非再加 `--no-stream-blocks` 而且不用 LoRA。
 - **沒有 `--stream-mux` 時**，先解碼畫面，再解碼聲音，最後由 `media.py` 寫檔。
-- **一次做好幾支：** `generate.py` 每次都從頭開始；`scripts/generate_worker.py` 會讓一些部分在兩支影片之間留在記憶體（[常駐的 worker](clip-worker.md)，英文）。
+- **一次做好幾支：** `generate.py` 每次都從頭開始；`scripts/generate_worker.py` 會讓一些部分在兩支影片之間留在記憶體（[連續做好幾支](clip-worker.md)，英文）。
 - **圖片**（P-Image-OSS）從 `image_pipeline.py` 走同一套 DiT 程式，文字編碼器和解碼器是它自己的。
 
 ## 模組

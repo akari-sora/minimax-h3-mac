@@ -1,6 +1,8 @@
-[Home](../README.md) / [Voice and lip-sync](../README.md#tasks) / Voice lines and lip-sync: technical notes · English only
+[Home](../README.md) / [Voice and lip-sync](../README.md#tasks) / Every switch · English only
 
-# Voice lines and recording-driven clips
+<a id="voice-lines-and-recording-driven-clips"></a>
+
+# Voice lines and lip-sync: every switch and measurement
 
 Two kinds of job that the stock command line cannot express, and what makes them fast:
 
