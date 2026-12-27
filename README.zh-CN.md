@@ -47,7 +47,7 @@
 - **对口型**：成品使用你的录音。引擎会对齐可用帧数，结尾可能多出一小段静音。ref 模式要在提示词里点名每张图（`<Picture 1>` 或
   `@圖片1`），没点名的图不会被使用。
 - **提示词**：按 skill 的提示词指南写（`skill/references/prompt-guide.md`，也可看
-  [GitHub 上锁定的 commit](https://github.com/akari-sora/h3-colab-skill/blob/cede9360f752bf18eb2efd7fe161334e452fa252/h3-multimodal-colab/references/prompt-guide.md)）。
+  [GitHub 上锁定的 commit](https://github.com/akari-sora/h3-colab-skill/blob/8f7ad612acff54774871a6aa81cb0e49b87dfab3/h3-multimodal-colab/references/prompt-guide.md)）。
   图片写成 `<Picture 1>` 或 `@圖片1`（同一段提示词只用一种），录音写成 `<Audio 1>`。生图节点修改的是提示词第一个点名的图。
 
 示例工作流（在 `example_workflows/`，ComfyUI 的模板浏览器里也会列在这个节点包下面）：

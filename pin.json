@@ -1,7 +1,7 @@
 {
  "skill": {
   "repo": "akari-sora/h3-colab-skill",
-  "commit": "cede9360f752bf18eb2efd7fe161334e452fa252",
+  "commit": "8f7ad612acff54774871a6aa81cb0e49b87dfab3",
   "subdir": "h3-multimodal-colab",
   "files": "skill-manifest.sha256"
  },
