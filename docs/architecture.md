@@ -31,11 +31,11 @@ flowchart TD
   and runs the jobs, from the command line, on a web page on your Mac, or for an AI agent over MCP. Its
   [`mac/engine.json`](https://github.com/akari-sora/h3-colab-skill/blob/mac-mlx/h3-multimodal-colab/mac/engine.json) names the engine
   commit; the setup builds that engine from the upstream commit and a list of patches.
-- **[ComfyUI nodes](https://github.com/akari-sora/minimax-h3-mac/tree/comfyui-mac):** six thin nodes. Each writes a job for the skill
-  and hands back its video, sound or picture. Their
+- **[ComfyUI nodes](https://github.com/akari-sora/minimax-h3-mac/tree/comfyui-mac):** six thin nodes. Five write a job for the skill
+  and hand back its video, sound or picture; the sixth checks the installation. Their
   [`pin.json`](https://github.com/akari-sora/minimax-h3-mac/blob/comfyui-mac/pin.json) names the skill commit and the engine commit.
 
-A new engine release reaches the other two only when these files change. On 2026-12-27 both named v0.3.0. None of the three contains
+A new engine release reaches the other two only when these files change. None of the three contains
 weights; those have [their own licence](credits.md#license).
 
 ## From prompt to clip
@@ -198,8 +198,8 @@ weights: an INT8 DiT, a 4-bit text encoder and a bfloat16 picture decoder. Both 
 The last switches of a preset, and those it adds on an M6 or an M5 Ultra, are of the first kind: they make the preset faster and
 leave its files as they were.
 
-Where a switch is explained: `python scripts/generate.py --help` has all of them, and says "same output" or "bit-identical" where that
-holds. What the ones for speed do and save is in [the switches](optimizations.md#the-switches), and what the lossy ones cost in
+Where a switch is explained: `python scripts/generate.py --help` has all of them; the lists above say which keep the
+output. What the ones for speed do and save is in [the switches](optimizations.md#the-switches), and what the lossy ones cost in
 [Quality](quality.md).
 
 ## How a change is proved

@@ -25,9 +25,9 @@ flowchart TD
 
 - **引擎**，也就是本儲存庫：在 [MLX](https://github.com/ml-explore/mlx) 上跑的 Python 與 Metal 程式，把權重和提示詞變成影片、配音或圖片。不裝另外兩個也能用。它是 [Argus-AiTeam/minimax-h3-mac](https://github.com/Argus-AiTeam/minimax-h3-mac) 的 fork。
 - **[Agent skill](https://github.com/akari-sora/h3-colab-skill/tree/mac-mlx)：** 安裝引擎和權重、挑選設定、執行工作。可以用命令列、用你 Mac 上的網頁，或讓 AI agent 透過 MCP 呼叫。用哪個引擎版本寫在它的 [`mac/engine.json`](https://github.com/akari-sora/h3-colab-skill/blob/mac-mlx/h3-multimodal-colab/mac/engine.json)；安裝時用上游的 commit 加上一串修補檔組出那個引擎。
-- **[ComfyUI 節點](https://github.com/akari-sora/minimax-h3-mac/blob/comfyui-mac/README.zh-TW.md)：** 六個很薄的節點，各自寫一份工作單給 skill，再把影片、聲音或圖片交回來。skill 和引擎的 commit 都寫在 [`pin.json`](https://github.com/akari-sora/minimax-h3-mac/blob/comfyui-mac/pin.json)。
+- **[ComfyUI 節點](https://github.com/akari-sora/minimax-h3-mac/blob/comfyui-mac/README.zh-TW.md)：** 六個很薄的節點：五個各自寫一份工作單給 skill，再把影片、聲音或圖片交回來；第六個檢查安裝。skill 和引擎的 commit 都寫在 [`pin.json`](https://github.com/akari-sora/minimax-h3-mac/blob/comfyui-mac/pin.json)。
 
-引擎出新版時，要等這兩個檔案改了，另外兩個專案才會用到。2026-12-27 時兩邊寫的都是 v0.3.0。三個專案都不含權重；權重有[自己的授權](credits.zh-TW.md#授權)。
+引擎出新版時，要等這兩個檔案改了，另外兩個專案才會用到。三個專案都不含權重；權重有[自己的授權](credits.zh-TW.md#授權)。
 
 ## 從提示詞到影片
 
@@ -173,7 +173,7 @@ DiT（diffusion transformer）是負責畫的模型，有 330 億個參數，就
 
 預設組合最後面那幾個開關，以及它在 M6 或 M5 Ultra 上多加的，都屬於第一種：跑得更快，檔案不變。
 
-開關的說明在哪裡：`python scripts/generate.py --help` 列出全部；輸出不變的會寫「same output」或「bit-identical」。跟速度有關的開關做什麼、省多少，在[開關](optimizations.zh-TW.md#開關)；有損的開關代價是什麼，在[品質](quality.zh-TW.md)。
+開關的說明在哪裡：`python scripts/generate.py --help` 列出全部；哪些輸出不變，看上面的清單。跟速度有關的開關做什麼、省多少，在[開關](optimizations.zh-TW.md#開關)；有損的開關代價是什麼，在[品質](quality.zh-TW.md)。
 
 ## 怎麼證明一項改動
 
