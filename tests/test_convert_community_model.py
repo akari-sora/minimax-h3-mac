@@ -266,6 +266,7 @@ def test_a_set_made_from_another_file_is_replaced_and_said_so(world, capsys):
     out = capsys.readouterr().out
     assert "replaces transformer: tiny_bf16" in out and "replaces w8a8: tiny_bf16" in out
     assert json.loads((world.out / "transformer" / "SOURCE.json").read_text())["title"] == "other_bf16"
+    assert sorted(p.name for p in world.out.iterdir()) == ["set.json", "transformer", "w8a8"]  # up to 47 GB would stay, unseen
 
 
 def test_folders_with_a_shorter_note_are_taken_over(world, hub, monkeypatch, capsys):
