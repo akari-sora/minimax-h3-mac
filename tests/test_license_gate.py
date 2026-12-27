@@ -41,6 +41,7 @@ GATED = {  # script: the purpose it names and the one flag that may skip the che
     "convert_comfy_lora_to_mlx.py": ("converting the LoRA", None),
     "convert_turbo_lora_to_mlx.py": ("converting the Turbo LoRA", None),
     "convert_p_image_lora.py": ("converting the P-Image-OSS LoRA", None),
+    "convert_community_model.py": ("converting a community model", "dry_run"),
     "build_quant.py": ("building the quantized DiT", None),
     "build_calibrated_int8.py": ("building the calibrated INT8 DiT", None),
     "build_unquantized.py": ("building the unquantized DiT", None),
