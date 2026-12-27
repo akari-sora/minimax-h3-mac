@@ -18,8 +18,8 @@ the skill's command line. This pack pins [engine v0.4.0](https://github.com/akar
   of twelve later clips with people one had a single small dot. The low rumble under the sound is gone. A clip of 5 s at
   480P takes longer for it: 132 s on the 24 GB M6, 85 s before. The old recipe is still there as `recipe` = quick.
 - **Spoken lines no longer come up as subtitles** in preview clips of 5 s: 0 of 14 text clips, 9 of the same 14 before.
-- **Clips from a first picture** take three steps up to 5 s instead of four, and the face stays closer to the picture. With
-  a last picture they take four.
+- **Clips from a first picture** take three steps up to 5 s instead of four, which is faster, and the face stays about as
+  close to the picture. Longer clips, and clips with a last picture, take four.
 - **Lip-sync no longer slides sideways** when the camera is asked to stand still. In the lip-sync clip we compared the
   subject moved 1.8 pixels instead of 411.
 - **Coming from an earlier version, run the setup command again.** It updates the engine and downloads two more LoRAs
