@@ -1,7 +1,7 @@
 {
  "skill": {
   "repo": "akari-sora/h3-colab-skill",
-  "commit": "0a87b130d7065b14c7d0eb20f480d40634d9b673",
+  "commit": "09ca7d0395d92ea7bce9dfe0766920d72b0e4e4b",
   "subdir": "h3-multimodal-colab",
   "files": "skill-manifest.sha256"
  },
@@ -13,7 +13,7 @@
   "fork": {
    "repo": "akari-sora/minimax-h3-mac",
    "branch": "mac-m6",
-   "commit": "91fc9dfa06f480983784b933c201e2a90d9c57d0"
+   "commit": "23eacf7b25c20360749e1070766f1c938228c7d5"
   }
  }
 }
