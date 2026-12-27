@@ -38,9 +38,10 @@ python scripts/convert_community_model.py v3
 | text encoder of clips (`text_encoder`) | 51.5 GB | 14.2 GB |
 | text encoder of pictures (`p-image`) | 8.9 GB, and 8.9 GB of Qwen3-VL-4B-Instruct to compare with | 2.2 GB (the dry run says at most 2.5), the rest are links to P-Image-OSS |
 
-Only the result is written; the downloads are not kept (`--keep-original DIR` keeps them). A file whose sha256 is not the
-published one stops the run and changes nothing. A run that broke off goes on with the parts that are not there yet, and
-on a slow line you can fetch a file with `hf download` first and give its path. It runs on the CPU. By calculation it holds
+Only the result is written; the downloads are not kept (`--keep-original DIR` keeps them, one folder per repository). A file whose sha256 is not the
+published one stops the run and changes nothing. A run that broke off goes on with the parts that are not there yet; a part
+that was not finished starts again from its first byte. On a slow line you can fetch a file with `hf download` first and give
+its path (only Qwen3-VL-4B-Instruct is always fetched by the script). It runs on the CPU. By calculation it holds
 about 6 GB in memory.
 
 Leave a part official, or take another file:
@@ -60,7 +61,8 @@ sha256, and a `set.json` that says which parts the set has.
 
 ## Use
 
-Four options change against the official model; everything else stays. A clip from text:
+Four options change against the official model; everything else stays. A clip from text, with the Turbo v4 adapter of the last
+command in [Install](install.md) (0.8 GB):
 
 ```bash
 python scripts/generate.py 'A red fox trots through fresh snow at dawn, its breath steaming.' \
@@ -78,7 +80,7 @@ python scripts/generate.py 'A red fox trots through fresh snow at dawn, its brea
   and a converted model without its store.
 - Pictures: `--p-image models/community/v3/p-image` with `python -m minimax_h3_mlx.image_cli`. The picture model itself stays P-Image-OSS.
 - The adapters were trained for the official models. With V3, Turbo v4 at 8 forwards (`--steps 9`) and the Ref2V
-  adapter at 4 (`--steps 5`) have been in use; the three-forward adapter for clips from a picture has not been compared on it.
+  adapter at 4 (`--steps 5`) have been in use; the three-forward adapter for clips from a picture was compared on four pairs (below).
 
 ## What was measured
 
@@ -90,6 +92,10 @@ On an M5 Ultra with 256 GB, one run each, 2026-12-23 and 24, the agent skill's c
 | one reference picture, 704x1280, 124 frames, 4 forwards | 46.1 s (51.1 s without these three options), 236 s for the clip |
 | from text, 480x864, 124 frames, 8 forwards | 22.8 s (25.0 s without them) |
 
+- Clips from a picture, three forwards with the adapter made for them against four with Turbo v4, 864x480, 124 frames, two
+  pictures with two seeds each, 2026-12-25: likeness to the picture (SFace cosine, mean over the clip) .556 .555 .720 .767
+  against .538 .556 .699 .736, sharpness -2 to +15 %, 36 to 41 s against 43 to 44 s for the clip. No clip from a picture was
+  compared between V3 and the official model.
 - The conversion: rows of four blocks and of both text encoders, computed by this script from the published files, are bit for
   bit those of the weights these clips were made with (99 comparisons).
 - **Not measured: whether V3 looks better than the official model, and V3 on a 24 GB Mac.** V3's author compared six pairs of clips
