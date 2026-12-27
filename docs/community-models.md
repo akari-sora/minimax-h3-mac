@@ -97,6 +97,9 @@ All on an M5 Ultra with 256 GB, one run each:
   another tool and used for these clips (all 2,051 tensors), 2026-12-27.
 - **V3 against Ref2VA, by V3's author:** six pairs of clips with a language model as the judge, 3.22 against 3.06 of 5 on average;
   better in motion, look and sound, lower in staying true to the reference (3.00 against 3.42) and in stability (2.75 against 3.08).
+- **Known issue, not V3's alone:** dense swarms of tiny lights, such as fireflies, can turn into a regular pattern of dots in clips from
+  text, with V3 and with the official model, in two and in four steps (864x480, 5 s, three seeds each), 2026-12-27. Another seed can
+  help. What we ruled out so far: [Troubleshooting](troubleshooting.md)
 - Not measured by us: V3 against the official model, and V3 on a 24 GB Mac.
 
 ---

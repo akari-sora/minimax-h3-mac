@@ -69,6 +69,12 @@ change, checks the diff and its claims. Single-run figures, such as the per-swit
 - **Small black dots or dark strokes on a face:** `--preset fast-24gb` can leave them. Use `--preset clean-24gb`, which also has less
   rumble in the sound; it takes longer and needs one more download ([First video](first-video.md#clips-with-faces)). Where they come
   from: [Quality](quality.md#dots-and-strokes-on-faces).
+- **Dense swarms of tiny lights, such as fireflies, turn into a regular pattern of dots:** a known issue. We saw it in 5 s clips from
+  text with the official model and with Singularity V3, in two and in four steps, at 480P and at 720P, and more faintly without a
+  few-step LoRA (720P and no LoRA: tried with the official model only). It is already in the latent that the transformer hands over:
+  MiniMax's own decoder draws the same dots from it. Turning off our quantized activations and fused kernels did not remove it. The
+  cause is not found yet. More steps or 720P did not reliably prevent it. Another seed can help: whether it shows depends mostly on
+  whether the clip draws such a swarm. Look at such a clip before you use it.
 - **A reference-mode subject drifts sideways:** a known issue of the default v0.1 adapter
   ([References and extend](references.md)).
 
