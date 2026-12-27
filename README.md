@@ -57,7 +57,7 @@ the skill's command line. This pack pins [engine v0.4.0](https://github.com/akar
 - **Lip-sync.** The clip uses your recording. The frame grid can extend the clip and add silence at the end. In ref mode, name each
   picture in the prompt (`<Picture 1>` or `@圖片1`); pictures the prompt does not name are not used.
 - **Prompts.** Write prompts the way the skill's prompt guide shows (`skill/references/prompt-guide.md`, also
-  [on GitHub at the pinned commit](https://github.com/akari-sora/h3-colab-skill/blob/8f7ad612acff54774871a6aa81cb0e49b87dfab3/h3-multimodal-colab/references/prompt-guide.md)).
+  [on GitHub at the pinned commit](https://github.com/akari-sora/h3-colab-skill/blob/46ed956becfe8c3554b0195aa668b2676fdb1f11/h3-multimodal-colab/references/prompt-guide.md)).
   Pictures are named `<Picture 1>` or `@圖片1` (one style per prompt), and the recording `<Audio 1>`. The image
   node edits the first picture the prompt names.
 
