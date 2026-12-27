@@ -13,11 +13,11 @@ the skill's command line. This pack pins [engine v0.3.0](https://github.com/akar
 
 ## What is new
 
-- **Cleaner faces and sound.** Text clips take a new two-step recipe with the preview profile. The old one left small dark
-  dots on faces, up to eight or so in a bright close-up; at 480P that scene has none now, and of twelve later clips with
-  people one had a single small dot. The low rumble under the sound is gone. A clip of 5 s at 480P takes longer for it:
-  132 s on the 24 GB M6, 85 s before. The old recipe is still there as `recipe` = quick.
-- **Spoken lines no longer come up as subtitles** in clips of up to 5 s: 0 of 14 text clips, 9 of the same 14 before.
+- **Cleaner faces and sound.** Text clips take a new two-step recipe with the preview profile. The old one can leave small
+  black dots, like moles, or dark strokes on a face. The bright close-up that showed the dots most has none at 480P now, and
+  of twelve later clips with people one had a single small dot. The low rumble under the sound is gone. A clip of 5 s at
+  480P takes longer for it: 132 s on the 24 GB M6, 85 s before. The old recipe is still there as `recipe` = quick.
+- **Spoken lines no longer come up as subtitles** in preview clips of 5 s: 0 of 14 text clips, 9 of the same 14 before.
 - **Clips from a picture** take three steps up to 5 s instead of four, and the face stays closer to the picture.
 - **Lip-sync no longer slides sideways** when the camera is asked to stand still. In the lip-sync clip we compared the
   subject moved 1.8 pixels instead of 411.
@@ -45,10 +45,11 @@ the skill's command line. This pack pins [engine v0.3.0](https://github.com/akar
 - **Quick.** `recipe` = quick makes text to video with the two-step recipe of the earlier version, for a first look at a
   scene in about a third less time: 5 s at 480P in 16:9 or 9:16 with the preview profile. Faces can have small dark dots,
   the sound a low rumble, and spoken lines can come up as subtitles.
-- **Spoken lines in a video.** Write them as `<d>[English] We open at nine.</d>`. Up to 5 s the skill makes the sound from
-  your whole prompt and the picture from the prompt without the words, because H3 likes to write them into the picture.
+- **Spoken lines in a video.** Write them as `<d>[English] We open at nine.</d>`. H3 likes to write them into the
+  picture. So for a text clip of 5 s, or a clip from a picture of up to 5 s, the skill makes the sound from your whole
+  prompt and the picture from the prompt without the words. This is for the preview profile.
   Text that should be seen, such as a shop sign, stays in. If the prompt asks for subtitles, nothing is taken out. In
-  longer clips subtitles can still appear.
+  other clips subtitles can still appear.
 - **Sizes.** Video is 480P or 720P. The Mac canvas limit is 768x1344 pixels, so 720P at 21:9 (or a keyframe that
   wide) is refused before anything runs.
 - **Voice lines.** The lines are spoken verbatim. The skill adds a short lead-in and cuts it off again, so the first

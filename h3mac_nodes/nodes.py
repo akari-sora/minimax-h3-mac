@@ -143,8 +143,8 @@ class H3TextToVideo(io.ComfyNode):
             node_id="H3MacTextToVideo", display_name="H3 Text to Video (Mac)", category=CATEGORY,
             description="Video with sound from a prompt, on this Mac (MLX). 5 to 10 s with the preview profile takes "
                         "the two-step fast path; the skill picks it on its own. Write spoken lines as "
-                        "<d>[English] ...</d>: up to 5 s the picture is made without them, so that they do not come "
-                        "up as subtitles.",
+                        "<d>[English] ...</d>: in a preview clip of 5 s the picture is made without them, so that "
+                        "they do not come up as subtitles.",
             inputs=[io.String.Input("prompt", multiline=True, default="")]
                    + _video_common("The two-step fast path makes 5 to 10 s with the preview profile.")
                    # last and optional: workflows saved before this input keep working
@@ -177,8 +177,9 @@ class H3KeyframesToVideo(io.ComfyNode):
             node_id="H3MacKeyframesToVideo", display_name="H3 Keyframes to Video (Mac)", category=CATEGORY,
             description="Video with sound that starts on the first frame and/or ends on the last frame (I2VA, "
                         "FL2VA, L2VA). aspect auto follows the first frame. With the preview profile a clip of up to "
-                        "5 s takes three steps, a longer one four. Write spoken lines as <d>[English] ...</d>: up to "
-                        "5 s the picture is made without them, so that they do not come up as subtitles.",
+                        "5 s takes three steps, a longer one four. Write spoken lines as <d>[English] ...</d>: in "
+                        "a preview clip of up to 5 s the picture is made without them, so that they do not come up as "
+                        "subtitles.",
             inputs=[io.Image.Input("first_frame", optional=True), io.Image.Input("last_frame", optional=True),
                     io.String.Input("prompt", multiline=True, default="")]
                    + _video_common("With the preview profile: up to 5 s three steps, longer four.",
