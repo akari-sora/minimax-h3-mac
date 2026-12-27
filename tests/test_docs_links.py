@@ -22,7 +22,7 @@ SOURCE_LANG_MARK = {"zh-TW": ("英文",), "zh-CN": ("英文",), "ja": ("英語",
 # The task pages in reading order; each has the header (Home / group / page + languages) and the footer
 # (Prev / Next / Troubleshooting; the Troubleshooting page itself needs no self link) in every language.
 TASK_ORDER = ["start", "install", "first-video", "bench-method", "optimizations", "quality", "keyframes", "references",
-              "voice", "lip-sync", "image", "image-edit", "bf16", "int8", "conversion", "troubleshooting", "credits"]
+              "voice", "lip-sync", "image", "image-edit", "bf16", "int8", "conversion", "community-models", "troubleshooting", "credits"]
 MAX_DEPTH = 2
 
 

@@ -62,4 +62,4 @@ macOS 虚拟机报告的芯片名称可能和宿主机不同，这时也只加�
 
 ---
 
-← 上一步：[转换工具](conversion.zh-CN.md) · 下一步：[致谢与许可](credits.zh-CN.md) →
+← 上一步：[社区模型](community-models.zh-CN.md) · 下一步：[致谢与许可](credits.zh-CN.md) →

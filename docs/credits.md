@@ -26,7 +26,7 @@
 ## Licences of the linked models
 
 Every Hugging Face repository this project links to, what it is used for and the licence it declares. "HF tag" is
-the `license` field Hugging Face reported on 2026-12-22, copied as is (with `license_name` when the tag is `other`);
+the `license` field Hugging Face reported on 2026-12-22 (the four community models: 2026-12-27), copied as is (with `license_name` when the tag is `other`);
 "none" means no tag or no file. "MiniMax text" is a LICENSE file identical to the MiniMax-H3 one (sha256
 `59b99642b95ea21630e311198ddbfffbfe05aadba0c2f5d884cbdf4efcc90f44`), the text `scripts/accept_license.py` shows.
 Nothing is mirrored here; every row links to its source.
@@ -42,10 +42,14 @@ Nothing is mirrored here; every row links to its source.
 | [Comfy-Org/MiniMax-H3](https://huggingface.co/Comfy-Org/MiniMax-H3) | Ref2V Turbo 4-step v0.1 LoRA | `4b53a351` | `other` (minimax-h3-community-license-agreement; links the MiniMax-H3 LICENSE) | none |
 | [PrunaAI/P-Image-OSS](https://huggingface.co/PrunaAI/P-Image-OSS) | P-Image-OSS image model | `e6030847` | `other` (minimax-h3-community-license-agreement) | LICENSE (MiniMax text), LICENSE-APACHE, NOTICE |
 | [PrunaAI/P-Image-OSS-Comfy](https://huggingface.co/PrunaAI/P-Image-OSS-Comfy) | P-Image-OSS LoRA | `177745a6` | `other` (minimax-h3-community-license-agreement) | LICENSE (MiniMax text), LICENSE-APACHE, NOTICE |
-| [Qwen/Qwen3-VL-4B-Instruct](https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct) | base of the P-Image-OSS text encoder; linked, not downloaded | – | `apache-2.0` | none |
+| [Qwen/Qwen3-VL-4B-Instruct](https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct) | base of the P-Image-OSS text encoder; downloaded only to convert a community text encoder for pictures | `ebb281ec` | `apache-2.0` | none |
+| [DataifyResearch/Minimax-h3_Singularity_V3](https://huggingface.co/DataifyResearch/Minimax-h3_Singularity_V3) | Singularity V3, a video model you can choose and convert | `6a071b1c` | none | LICENSE (MiniMax text), NOTICE |
+| [ethanfel/Qwen3-VL-32B-Ultra-Heretic-H3-ComfyUI-INT8-ConvRot](https://huggingface.co/ethanfel/Qwen3-VL-32B-Ultra-Heretic-H3-ComfyUI-INT8-ConvRot) | text encoder of clips that you can choose and convert | `e8967f6a` | `apache-2.0` | none |
+| [llmfan46/Qwen3-VL-32B-Instruct-ultra-uncensored-heretic](https://huggingface.co/llmfan46/Qwen3-VL-32B-Instruct-ultra-uncensored-heretic) | the model that text encoder is made from; linked, not downloaded | – | `apache-2.0` | none |
+| [DreamFast/Qwen3-VL-4b-Heretic](https://huggingface.co/DreamFast/Qwen3-VL-4b-Heretic) | text encoder of pictures that you can choose and convert | `d8af0c92` | `apache-2.0` | none |
 | [pipenetwork/MiniMax-H3-MLX-4bit](https://huggingface.co/pipenetwork/MiniMax-H3-MLX-4bit), [-6bit](https://huggingface.co/pipenetwork/MiniMax-H3-MLX-6bit), [-8bit](https://huggingface.co/pipenetwork/MiniMax-H3-MLX-8bit), [-bf16](https://huggingface.co/pipenetwork/MiniMax-H3-MLX-bf16), [-f32](https://huggingface.co/pipenetwork/MiniMax-H3-MLX-f32) | upstream MLX DiT stores (asset catalogue, upstream upload scripts) | 4bit `ca27876d`; others not pinned | `other` (minimax-h3-community-license) | LICENSE (MiniMax text) |
 
-The tags are what each publisher declares. Apart from MiniMax-H3 itself and Qwen3-VL-4B, every repository above
+The tags are what each publisher declares. Apart from MiniMax-H3 itself and the Qwen3-VL models, every repository above
 holds weights derived from MiniMax-H3: we treat these as Model Derivatives (section I.11 of the licence) and use them
 under the MiniMax licence as well as their own tag; see [License](#license).
 

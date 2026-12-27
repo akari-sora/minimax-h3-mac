@@ -62,4 +62,4 @@ macOS 虛擬機回報的晶片名稱可能和主機不同，這時也只加共�
 
 ---
 
-← 上一步：[轉換工具](conversion.zh-TW.md) · 下一步：[致謝與授權](credits.zh-TW.md) →
+← 上一步：[社群模型](community-models.zh-TW.md) · 下一步：[致謝與授權](credits.zh-TW.md) →

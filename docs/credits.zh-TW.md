@@ -24,7 +24,7 @@
 
 ## 連結模型的授權
 
-本專案連到的每個 Hugging Face 儲存庫、用途與它宣告的授權。「HF 標籤」是 Hugging Face 在 2026-12-22 回報的
+本專案連到的每個 Hugging Face 儲存庫、用途與它宣告的授權。「HF 標籤」是 Hugging Face 在 2026-12-22（四個社群模型為 2026-12-27）回報的
 `license` 欄位，原樣照抄（標籤是 `other` 時附上 `license_name`）；「無」表示沒有標籤或沒有檔案。「MiniMax 原文」是和
 MiniMax-H3 一模一樣的 LICENSE 檔（sha256 `59b99642b95ea21630e311198ddbfffbfe05aadba0c2f5d884cbdf4efcc90f44`），也就是 `scripts/accept_license.py` 顯示的那份。這裡不鏡像任何檔案，
 每一列都連到出處。
@@ -40,10 +40,14 @@ MiniMax-H3 一模一樣的 LICENSE 檔（sha256 `59b99642b95ea21630e311198ddbfff
 | [Comfy-Org/MiniMax-H3](https://huggingface.co/Comfy-Org/MiniMax-H3) | Ref2V Turbo 4-step v0.1 LoRA | `4b53a351` | `other`（minimax-h3-community-license-agreement；連到 MiniMax-H3 的 LICENSE） | 無 |
 | [PrunaAI/P-Image-OSS](https://huggingface.co/PrunaAI/P-Image-OSS) | P-Image-OSS 圖片模型 | `e6030847` | `other` (minimax-h3-community-license-agreement) | LICENSE（MiniMax 原文）, LICENSE-APACHE, NOTICE |
 | [PrunaAI/P-Image-OSS-Comfy](https://huggingface.co/PrunaAI/P-Image-OSS-Comfy) | P-Image-OSS LoRA | `177745a6` | `other` (minimax-h3-community-license-agreement) | LICENSE（MiniMax 原文）, LICENSE-APACHE, NOTICE |
-| [Qwen/Qwen3-VL-4B-Instruct](https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct) | P-Image-OSS 文字編碼器的基礎；只連結，不下載 | – | `apache-2.0` | 無 |
+| [Qwen/Qwen3-VL-4B-Instruct](https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct) | P-Image-OSS 文字編碼器的基礎；只有轉換社群的圖片文字編碼器時才下載 | `ebb281ec` | `apache-2.0` | 無 |
+| [DataifyResearch/Minimax-h3_Singularity_V3](https://huggingface.co/DataifyResearch/Minimax-h3_Singularity_V3) | Singularity V3，可以自己選用並轉換的影片模型 | `6a071b1c` | 無 | LICENSE（MiniMax 原文）, NOTICE |
+| [ethanfel/Qwen3-VL-32B-Ultra-Heretic-H3-ComfyUI-INT8-ConvRot](https://huggingface.co/ethanfel/Qwen3-VL-32B-Ultra-Heretic-H3-ComfyUI-INT8-ConvRot) | 可以自己選用並轉換的影片文字編碼器 | `e8967f6a` | `apache-2.0` | 無 |
+| [llmfan46/Qwen3-VL-32B-Instruct-ultra-uncensored-heretic](https://huggingface.co/llmfan46/Qwen3-VL-32B-Instruct-ultra-uncensored-heretic) | 上面那個文字編碼器的來源模型；只連結，不下載 | – | `apache-2.0` | 無 |
+| [DreamFast/Qwen3-VL-4b-Heretic](https://huggingface.co/DreamFast/Qwen3-VL-4b-Heretic) | 可以自己選用並轉換的圖片文字編碼器 | `d8af0c92` | `apache-2.0` | 無 |
 | [pipenetwork/MiniMax-H3-MLX-4bit](https://huggingface.co/pipenetwork/MiniMax-H3-MLX-4bit), [-6bit](https://huggingface.co/pipenetwork/MiniMax-H3-MLX-6bit), [-8bit](https://huggingface.co/pipenetwork/MiniMax-H3-MLX-8bit), [-bf16](https://huggingface.co/pipenetwork/MiniMax-H3-MLX-bf16), [-f32](https://huggingface.co/pipenetwork/MiniMax-H3-MLX-f32) | 上游的 MLX DiT 權重（資產目錄、上游上傳腳本） | 4bit `ca27876d`；其他未固定 | `other` (minimax-h3-community-license) | LICENSE（MiniMax 原文） |
 
-標籤是各發布者自己宣告的。除了 MiniMax-H3 本身和 Qwen3-VL-4B，上表每個儲存庫的權重都衍生自 MiniMax-H3：我們把它們
+標籤是各發布者自己宣告的。除了 MiniMax-H3 本身和各個 Qwen3-VL 模型，上表每個儲存庫的權重都衍生自 MiniMax-H3：我們把它們
 當成 Model Derivatives（授權第 I.11 條），除了它們自己的標籤，也依 MiniMax 授權使用；見下方[授權](#授權)。
 
 ---

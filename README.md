@@ -76,7 +76,7 @@ This repository is the engine. Two other projects run it and name the engine ver
 | Animate keyframes, use references | [Keyframes](docs/keyframes.md) · [References and extend](docs/references.md) (known issue: sideways drift) · [video modes on 24 GB](docs/apple-m6-24gb.md) |
 | Make voice lines, lip-sync | [Voice lines](docs/voice.md) · [Lip-sync](docs/lip-sync.md) · [switches](docs/audio-jobs.md) |
 | Make or edit images | [Images](docs/image.md) · [Image edits](docs/image-edit.md) · [switches](docs/p-image.md) |
-| Run full precision, INT8, conversions | [Full precision (BF16)](docs/bf16.md) · [INT8 route](docs/int8.md) · [Conversion tools](docs/conversion.md) |
+| Run full precision, INT8, conversions | [Full precision (BF16)](docs/bf16.md) · [INT8 route](docs/int8.md) · [Conversion tools](docs/conversion.md) · [Community models](docs/community-models.md) |
 | Fix a problem, see credits | [Troubleshooting](docs/troubleshooting.md) · [Credits and licence](docs/credits.md) |
 
 ## Report

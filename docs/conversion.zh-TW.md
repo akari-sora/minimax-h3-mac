@@ -13,6 +13,7 @@
 | `scripts/convert_comfy_lora_to_mlx.py` | 轉成引擎格式的 Ref2V Turbo 轉接器 | [參考素材與延伸](references.zh-TW.md) |
 | `scripts/build_stream_quant.py` | 配音用的 4-bit Ref2VA DiT | [配音](voice.zh-TW.md) |
 | `scripts/fetch_p_image.py`、`scripts/build_p_image_w8a8.py` | P-Image-OSS 權重與合併的 W8A8 權重檔 | [圖片](image.zh-TW.md) |
+| `scripts/convert_community_model.py` | 別人為 ComfyUI 發布的影片模型或文字編碼器，例如 Singularity V3 | [社群模型](community-models.zh-TW.md) |
 | `scripts/convert_turbo_lora_to_mlx.py` | 從原始版本轉出的原生 MLX Turbo-v4 轉接器 | 見下方 |
 
 ## 5. 可重現的 Turbo 轉換工具
@@ -32,4 +33,4 @@ python scripts/convert_turbo_lora_to_mlx.py \
 
 ---
 
-← 上一步：[INT8 路線](int8.zh-TW.md) · 下一步：[排錯](troubleshooting.zh-TW.md) →
+← 上一步：[INT8 路線](int8.zh-TW.md) · 下一步：[社群模型](community-models.zh-TW.md) → · [排錯](troubleshooting.zh-TW.md)

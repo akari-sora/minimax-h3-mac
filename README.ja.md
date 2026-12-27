@@ -78,7 +78,7 @@ python scripts/generate.py "A woman behind the counter of a small shop looks int
 | キーフレーム、参照素材（英語） | [キーフレーム](docs/keyframes.md) · [参照と延長](docs/references.md)（既知の問題：横に流れる） · [24 GB の動画モード](docs/apple-m6-24gb.md) |
 | セリフ音声、リップシンク（英語） | [セリフ音声](docs/voice.md) · [リップシンク](docs/lip-sync.md) · [スイッチ](docs/audio-jobs.md) |
 | 画像の生成と編集（英語） | [画像](docs/image.md) · [画像編集](docs/image-edit.md) · [スイッチ](docs/p-image.md) |
-| フル精度、INT8、変換（英語） | [フル精度（BF16）](docs/bf16.md) · [INT8 ルート](docs/int8.md) · [変換ツール](docs/conversion.md) |
+| フル精度、INT8、変換（英語） | [フル精度（BF16）](docs/bf16.md) · [INT8 ルート](docs/int8.md) · [変換ツール](docs/conversion.md) · [コミュニティモデル](docs/community-models.md) |
 | 問題の解決、クレジット（英語） | [トラブルシューティング](docs/troubleshooting.md) · [クレジットとライセンス](docs/credits.md) |
 
 ## 報告
