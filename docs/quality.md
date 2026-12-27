@@ -245,7 +245,7 @@ subtitle three times. A scene where nobody speaks and the prompt mentions no wor
 small step the same seeds had neither, and the scene with the spoken line had neither with all four on the full canvas.
 
 **Why not the 2-step LoRA.** In two of the clips looked at, made with [Singularity V3](community-models.md), the face came out longer
-and harder than in the picture, and nothing corrects that.
+and harder than in the picture. `--picture-match-tone` corrects a clip's colours; nothing corrects the face.
 
 **Why the first may be small.** It settles where things are, the others draw them. On two thirds of each side a step
 takes 18 s in place of 51 s on the M6 24 GB. What decides the picture is how the estimate comes to the full canvas:
