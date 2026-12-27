@@ -56,7 +56,7 @@ Apple Silicon の Mac で、ComfyUI から MiniMax-H3 を使います。この�
 - **リップシンク。** 動画はあなたの録音を使います。フレームの区切りによって動画が少し長くなり、最後に無音が入ることがあります。ref モードでは、
   プロンプトで各画像を名指ししてください（`<Picture 1>` または `@圖片1`）。プロンプトが名指ししない画像は使いません。
 - **プロンプト。** スキルのプロンプトガイド（`skill/references/prompt-guide.md`、
-  [固定したコミットの GitHub 上](https://github.com/akari-sora/h3-colab-skill/blob/09ca7d0395d92ea7bce9dfe0766920d72b0e4e4b/h3-multimodal-colab/references/prompt-guide.md)にもあります）
+  [固定したコミットの GitHub 上](https://github.com/akari-sora/h3-colab-skill/blob/cede9360f752bf18eb2efd7fe161334e452fa252/h3-multimodal-colab/references/prompt-guide.md)にもあります）
   のとおりに書いてください。画像は `<Picture 1>` または `@圖片1`（1 つのプロンプトではどちらか一方の書き方）、録音は
   `<Audio 1>` と呼びます。画像ノードは、プロンプトが最初に名指しした画像を編集します。
 
