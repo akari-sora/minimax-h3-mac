@@ -154,7 +154,9 @@ All of `minimax_h3_mlx/`. To read the code, start with `generate_cli.main`, then
 | `macsol_reference.py`, `macsol_metal.py` | a sparse attention that did not become a switch |
 | `block_local_reshard.py` | another file layout for the blocks |
 
-The scripts that build weights, measure and check: [scripts/README.md](../scripts/README.md).
+The scripts that build weights, measure and check: [scripts/README.md](../scripts/README.md). Finished clips with their prompts:
+[examples/README.md](../examples/README.md). `reference/` has the diffusers files of MiniMax H3 that some tests compare with, and
+`research/` old working notes of the upstream project.
 
 ## Presets and switches
 

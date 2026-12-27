@@ -138,7 +138,7 @@ DiT（diffusion transformer）是負責畫的模型，有 330 億個參數，就
 | `macsol_reference.py`、`macsol_metal.py` | 一種稀疏注意力，後來沒有做成開關 |
 | `block_local_reshard.py` | block 的另一種檔案排法 |
 
-建構權重、量測和檢查用的腳本：[scripts/README.md](../scripts/README.md)（英文）。
+建構權重、量測和檢查用的腳本：[scripts/README.md](../scripts/README.md)（英文）。做好的影片和提示詞：[examples/README.md](../examples/README.md)（英文）。`reference/` 是 diffusers 的 MiniMax H3 原始檔，有些測試拿它來比對；`research/` 是上游專案的舊工作筆記。
 
 ## 預設組合與開關
 
