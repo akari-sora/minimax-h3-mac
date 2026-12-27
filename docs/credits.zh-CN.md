@@ -62,7 +62,7 @@ MiniMax-H3 完全相同的 LICENSE 文件（sha256 `59b99642b95ea21630e311198ddb
 - **PipeNetwork**：MiniMax-H3 的早期 MLX 移植与社区基础实现，为本仓库的 Mac 本地化工作提供了重要基础：<https://github.com/PipeNetwork/minimax-h3-mlx>
 - **Pruna AI**：图片路径运行的图片模型 P-Image-OSS：<https://huggingface.co/PrunaAI/P-Image-OSS>
 - **Comfy-Org**：Ref2V Turbo v0.1 LoRA，参考模式视频和配音的默认：<https://huggingface.co/Comfy-Org/MiniMax-H3>
-- **LightX2V**：768p Turbo，参考模式视频可选用的 Ref2V Turbo 4-step v1.0 768p LoRA，以及从图片生成时可选用的 FL2V Turbo 4-step v1.3 768p LoRA：<https://huggingface.co/lightx2v/Minimax-h3-Turbo>
+- **LightX2V**：768p Turbo，参考模式视频可选用的 Ref2V Turbo 4-step v1.0 768p LoRA，以及从首帧图片生成时可选用的 FL2V Turbo 4-step v1.3 768p LoRA：<https://huggingface.co/lightx2v/Minimax-h3-Turbo>
 - **Hugging Face diffusers**（P-Image-OSS 参考管线）与 **mlx-vlm**（MLX 上的 Qwen3-VL 文本编码器）。
 
 Powered by MiniMax H3.

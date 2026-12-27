@@ -60,7 +60,7 @@ This repository does not contain or redistribute any model weights. The document
 - Calibrated INT8 DiT and MLX Turbo-v4 LoRA: https://huggingface.co/water1234
 - Turbo LoRA (original release): https://huggingface.co/larryvrh/MiniMax-H3-Turbo-Lora
 - LightX2V Turbo, the Ref2V Turbo 4-step v1.0 768p LoRA (optional for reference-mode video), and the FL2V Turbo 4-step v1.3 768p LoRA
-  (optional for clips from a first or last picture): https://huggingface.co/lightx2v/Minimax-h3-Turbo
+  (optional for clips from a first picture): https://huggingface.co/lightx2v/Minimax-h3-Turbo
 - pDMD 2-NFE LoRA: https://huggingface.co/pdmd2026/pdmd_2NFE_lora
 - Ref2V Turbo 4-step v0.1 LoRA (Comfy-Org; the default for reference-mode video and voice lines): https://huggingface.co/Comfy-Org/MiniMax-H3
 - P-Image-OSS by Pruna AI: https://huggingface.co/PrunaAI/P-Image-OSS and
