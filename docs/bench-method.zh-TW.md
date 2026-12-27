@@ -20,7 +20,7 @@
 
 原始指令與完整快速設定的快速路徑，在搭載 Apple M6、24GB 記憶體的 Mac mini 上同一工作階段交錯執行，各 3 次：狐狸提示詞、seed 43、
 864x480、5 秒、帶立體聲，以 `/usr/bin/time`（real）計時引擎指令，兩邊都開著剖析器。每一組的重複執行，mp4 與 WAV 都相同（md5）。
-這是隨 v0.2.0 公布的時間。
+這是隨 v0.1.0 公布的時間。
 
 | 組別 | 各次 | 中位數 | 對比原始指令 |
 |---|---|---:|---:|
@@ -46,7 +46,7 @@
 |---|---|---|---|---|---|
 | [MacOS-H3-Speedrun](https://github.com/EvolvingLMMs-Lab/MacOS-H3-Speedrun)（EvolvingLMMs-Lab；ComfyUI、MLX、SolAttn） | 其 README | Apple M3 Ultra 測試機（512 GB）；其 README 註明 24 GB 工作流尚未在實體 24 GB Mac 上驗證 | 864x480，約 5 秒 | Turbo4，4 步 | 239.27 秒（24 GB 工作流）、216.60 秒（32 GB，常駐）、208.98 秒（48/64 GB，BF16-pruned） |
 | [ComfyUI-MiniMax-H3-MLX-SolAttn](https://github.com/yshenaw/ComfyUI-MiniMax-H3-MLX-SolAttn)（yshenaw；ComfyUI、MLX、SolAttn） | 其 README | Apple M3 Ultra 測試機；其 README 註明 24 GB 預設尚未在實體 24 GB Mac 上跑過 | 864x480，124 格 | Turbo4，4 步 | 239.27 秒（24 GB 預設；與上一列同一個數字） |
-| 本 fork | 本儲存庫 | Apple M6 Mac mini，24 GB | 864x480，124 格（5.17 秒） | pDMD 2 步（第一步在 448x256 草稿上）＋1 次只算聲音 | 91.5 秒（快速路徑）；同一工作階段的原始 4 步 Turbo 指令 441.3 秒（v0.2.0；[目前的時間](fox-benchmark.md)，英文） |
+| 本 fork | 本儲存庫 | Apple M6 Mac mini，24 GB | 864x480，124 格（5.17 秒） | pDMD 2 步（第一步在 448x256 草稿上）＋1 次只算聲音 | 91.5 秒（快速路徑）；同一工作階段的原始 4 步 Turbo 指令 441.3 秒（v0.1.0；[目前的時間](fox-benchmark.md)，英文） |
 
 晶片與步數都不同，不能直接當成速度倍數比較。
 
@@ -79,7 +79,7 @@
 
 ## 配音、錄音驅動的影片與圖片
 
-這三種工作類型是在快速路徑之後加入的。完整說明，包括每個開關、品質檢查與原始表格，見
+這三種工作類型是在快速路徑之後加入的。完整說明，包括開關、品質檢查與原始表格，見
 [docs/audio-jobs.md](audio-jobs.md) 與 [docs/p-image.md](p-image.md)（英文）；本節整理兩台 Mac 上的速度：
 
 - 一台 24 GB 的 Apple M6 Mac mini，DiT block 從 SSD 串流讀取；

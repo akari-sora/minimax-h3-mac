@@ -75,9 +75,9 @@ python scripts/generate.py "A woman behind the counter of a small shop looks int
 |---|---|
 | 最初の動画を作る | [Mac を選ぶ](docs/start.ja.md) → [インストール](docs/install.ja.md) → [最初の動画](docs/first-video.ja.md) · [続けて何本も](docs/clip-worker.md)（英語） |
 | 数値を見る（英語） | [ベンチマークと方法](docs/bench-method.md) · [最適化](docs/optimizations.md) · [品質](docs/quality.md) |
-| キーフレーム、参照素材（英語） | [キーフレーム](docs/keyframes.md) · [参照と延長](docs/references.md)（既知の問題：横に流れる） · [24 GB での全モード](docs/apple-m6-24gb.md) |
-| セリフ音声、リップシンク（英語） | [セリフ音声](docs/voice.md) · [リップシンク](docs/lip-sync.md) · [全スイッチ](docs/audio-jobs.md) |
-| 画像の生成と編集（英語） | [画像](docs/image.md) · [画像編集](docs/image-edit.md) · [全スイッチ](docs/p-image.md) |
+| キーフレーム、参照素材（英語） | [キーフレーム](docs/keyframes.md) · [参照と延長](docs/references.md)（既知の問題：横に流れる） · [24 GB の動画モード](docs/apple-m6-24gb.md) |
+| セリフ音声、リップシンク（英語） | [セリフ音声](docs/voice.md) · [リップシンク](docs/lip-sync.md) · [スイッチ](docs/audio-jobs.md) |
+| 画像の生成と編集（英語） | [画像](docs/image.md) · [画像編集](docs/image-edit.md) · [スイッチ](docs/p-image.md) |
 | フル精度、INT8、変換（英語） | [フル精度（BF16）](docs/bf16.md) · [INT8 ルート](docs/int8.md) · [変換ツール](docs/conversion.md) |
 | 問題の解決、クレジット（英語） | [トラブルシューティング](docs/troubleshooting.md) · [クレジットとライセンス](docs/credits.md) |
 

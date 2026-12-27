@@ -73,9 +73,9 @@ python scripts/generate.py "A woman behind the counter of a small shop looks int
 |---|---|
 | 生成第一个视频 | [选择 Mac](docs/start.zh-CN.md) → [安装](docs/install.zh-CN.md) → [第一个视频](docs/first-video.zh-CN.md) · [连做几个](docs/clip-worker.md)（英文） |
 | 看数据 | [测速与方法](docs/bench-method.zh-CN.md) · [优化](docs/optimizations.zh-CN.md) · [质量](docs/quality.zh-CN.md) |
-| 用关键帧、参考素材 | [关键帧](docs/keyframes.zh-CN.md) · [参考素材与续写](docs/references.zh-CN.md)（已知问题：横向漂移） · [24 GB 全部模式](docs/apple-m6-24gb.md)（英文） |
-| 做配音、对口型 | [配音](docs/voice.zh-CN.md) · [对口型](docs/lip-sync.zh-CN.md) · [全部开关](docs/audio-jobs.md)（英文） |
-| 生成或编辑图片 | [图片](docs/image.zh-CN.md) · [图片编辑](docs/image-edit.zh-CN.md) · [全部开关](docs/p-image.md)（英文） |
+| 用关键帧、参考素材 | [关键帧](docs/keyframes.zh-CN.md) · [参考素材与续写](docs/references.zh-CN.md)（已知问题：横向漂移） · [24 GB 视频模式](docs/apple-m6-24gb.md)（英文） |
+| 做配音、对口型 | [配音](docs/voice.zh-CN.md) · [对口型](docs/lip-sync.zh-CN.md) · [开关](docs/audio-jobs.md)（英文） |
+| 生成或编辑图片 | [图片](docs/image.zh-CN.md) · [图片编辑](docs/image-edit.zh-CN.md) · [开关](docs/p-image.md)（英文） |
 | 跑满精度、INT8、转换 | [满精度（BF16）](docs/bf16.zh-CN.md) · [INT8 路线](docs/int8.zh-CN.md) · [转换工具](docs/conversion.zh-CN.md) |
 | 解决问题、看致谢 | [排错](docs/troubleshooting.zh-CN.md) · [致谢与许可](docs/credits.zh-CN.md) |
 

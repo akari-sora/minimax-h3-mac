@@ -22,7 +22,7 @@ right. The runs were made one after the other on the same machine; each timer re
 The stock command and the fast path with the full fast settings, interleaved in one session, n=3 each, on a Mac mini with
 an Apple M6 and 24 GB: fox prompt, seed 43, 864x480, 5 s with stereo audio, the engine command timed with `/usr/bin/time`
 (real), the profiler on in both arms. Every repeat of an arm gave the same mp4 and WAV (md5). These are the times published
-with v0.2.0.
+with v0.1.0.
 
 | Arm | Runs | Median | vs stock |
 |---|---|---:|---:|
@@ -52,7 +52,7 @@ published figure, read from its README on 2026-12-21; we have not re-run them.
 |---|---|---|---|---|---|
 | [MacOS-H3-Speedrun](https://github.com/EvolvingLMMs-Lab/MacOS-H3-Speedrun) (EvolvingLMMs-Lab; ComfyUI, MLX, SolAttn) | its README | Apple M3 Ultra test machine (512 GB); its 24 GB workflow is not yet verified on a physical 24 GB Mac, as its README says | 864x480, about 5 s | Turbo4, 4 steps | 239.27 s (24 GB workflow), 216.60 s (32 GB, resident), 208.98 s (48/64 GB, BF16-pruned) |
 | [ComfyUI-MiniMax-H3-MLX-SolAttn](https://github.com/yshenaw/ComfyUI-MiniMax-H3-MLX-SolAttn) (yshenaw; ComfyUI, MLX, SolAttn) | its README | Apple M3 Ultra test host; its 24 GB preset "has not been run on a physical 24 GB Mac" | 864x480, 124 frames | Turbo4, 4 steps | 239.27 s (24 GB preset; the same figure as the row above) |
-| This fork | this repository | Apple M6 Mac mini, 24 GB | 864x480, 124 frames (5.17 s) | pDMD, 2 steps (the first on a 448x256 draft) + 1 audio-only step | 91.5 s (fast path); the stock 4-step Turbo command 441.3 s in the same session (v0.2.0; [current times](fox-benchmark.md)) |
+| This fork | this repository | Apple M6 Mac mini, 24 GB | 864x480, 124 frames (5.17 s) | pDMD, 2 steps (the first on a 448x256 draft) + 1 audio-only step | 91.5 s (fast path); the stock 4-step Turbo command 441.3 s in the same session (v0.1.0; [current times](fox-benchmark.md)) |
 
 Different chips and step counts; not a like-for-like speed ratio.
 
@@ -99,7 +99,7 @@ Different chips and step counts; not a like-for-like speed ratio.
 
 ## Voice lines, recording-driven clips and images
 
-These three job types came after the fast path. Their full write-ups, with every switch, the quality gates and the
+These three job types came after the fast path. Their full write-ups, with the switches, the quality gates and the
 raw tables, are [docs/audio-jobs.md](audio-jobs.md) and [docs/p-image.md](p-image.md); this section collects the
 speed on two Macs:
 

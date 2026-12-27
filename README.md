@@ -73,9 +73,9 @@ This repository is the engine. Two other projects run it and name the engine ver
 |---|---|
 | Make my first video | [Choose a Mac](docs/start.md) → [Install](docs/install.md) → [First video](docs/first-video.md) · [several in a row](docs/clip-worker.md) |
 | See the numbers | [Benchmarks and method](docs/bench-method.md) · [Optimizations](docs/optimizations.md) · [Quality](docs/quality.md) |
-| Animate keyframes, use references | [Keyframes](docs/keyframes.md) · [References and extend](docs/references.md) (known issue: sideways drift) · [every mode on 24 GB](docs/apple-m6-24gb.md) |
-| Make voice lines, lip-sync | [Voice lines](docs/voice.md) · [Lip-sync](docs/lip-sync.md) · [every switch](docs/audio-jobs.md) |
-| Make or edit images | [Images](docs/image.md) · [Image edits](docs/image-edit.md) · [every switch](docs/p-image.md) |
+| Animate keyframes, use references | [Keyframes](docs/keyframes.md) · [References and extend](docs/references.md) (known issue: sideways drift) · [video modes on 24 GB](docs/apple-m6-24gb.md) |
+| Make voice lines, lip-sync | [Voice lines](docs/voice.md) · [Lip-sync](docs/lip-sync.md) · [switches](docs/audio-jobs.md) |
+| Make or edit images | [Images](docs/image.md) · [Image edits](docs/image-edit.md) · [switches](docs/p-image.md) |
 | Run full precision, INT8, conversions | [Full precision (BF16)](docs/bf16.md) · [INT8 route](docs/int8.md) · [Conversion tools](docs/conversion.md) |
 | Fix a problem, see credits | [Troubleshooting](docs/troubleshooting.md) · [Credits and licence](docs/credits.md) |
 
