@@ -176,7 +176,7 @@ def test_everything_but_the_projections_stays_as_it_is(world):
     assert json.loads((world.out / "set.json").read_text()) == {
         "format": ccm.SET_FORMAT, "name": "mine", "title": "tiny_bf16",
         "parts": {"transformer": "tiny_bf16", "text_encoder": None, "p-image": None}}
-    assert not list(world.out.glob("*.partial")) and not list(world.out.glob("*.old"))
+    assert sorted(p.name for p in world.out.iterdir()) == ["set.json", "transformer", "w8a8"]
 
 
 def test_the_engine_refuses_a_store_of_another_model(world):
@@ -242,6 +242,19 @@ def test_a_folder_somebody_put_there_is_not_touched(world, part):
     said = error(world, "--dit", world.file)
     assert str(own.parent) in said and "was not made by this script" in said
     assert own.read_bytes() == b"mine" and [p.name for p in world.out.iterdir()] == [part]
+
+
+def test_a_folder_that_was_moved_away_on_the_same_level_stays(world):
+    """What "Move it away" leads to: the next names one thinks of, beside the set's own folders."""
+    own = [world.out / f"{part}.{end}" / "my.safetensors" for part in ("transformer", "w8a8") for end in ("old", "partial", "bak")]
+    for file in own:
+        file.parent.mkdir(parents=True)
+        file.write_bytes(b"mine")
+    other = world.tmp / "other_bf16.safetensors"
+    mx.save_safetensors(str(other), {k: v + 1 if k.endswith("k_norm.weight") else v for k, v in world.comfy.items()})
+    for file in (world.file, world.file, other):  # made, there already, replaced
+        assert run(world, "--dit", file) == 0
+        assert all(f.read_bytes() == b"mine" for f in own)
 
 
 def test_a_set_made_from_another_file_is_replaced_and_said_so(world, capsys):
@@ -335,13 +348,13 @@ def test_downloads_that_go_to_another_disk_do_not_count(world, hub, monkeypatch)
 
 
 def test_a_killed_run_does_not_take_the_space_of_the_next_one(world, monkeypatch):
-    left = world.out / "transformer.partial" / "block.safetensors"
+    left = ccm.beside(world.out / "transformer", "new") / "block.safetensors"
     left.parent.mkdir(parents=True)
     left.write_bytes(b"x")
     monkeypatch.setattr(ccm.shutil, "disk_usage", lambda p: type("U", (), {"free": 1 if left.exists() else 10 ** 12}))
     assert run(world, "--dit", world.file, "--dry-run") == 0 and left.exists()
     assert run(world, "--dit", world.file) == 0
-    old = world.out / "w8a8.old"  # killed after the new folder took its place, before the old one was gone
+    old = ccm.beside(world.out / "w8a8", "old")  # killed after the new folder took its place, before the old one was gone
     old.mkdir()
     assert run(world, "--dit", world.file) == 0 and not old.exists()
 
@@ -387,7 +400,7 @@ def test_a_dead_line_is_an_error_not_a_gap(world, hub, monkeypatch):
 
     monkeypatch.setattr(ccm.urllib.request, "urlopen", short)
     assert "download of tiny_bf16.safetensors failed" in error(world, "--dit", "tiny")
-    assert not (world.out / "transformer").exists() and not list(world.out.glob("*.partial"))
+    assert [p.name for p in world.out.iterdir()] == ["set.json"]
 
 
 def test_a_server_that_sends_whole_files_is_refused(world, hub, monkeypatch):

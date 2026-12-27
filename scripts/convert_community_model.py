@@ -752,17 +752,23 @@ def made_by_us(folder: Path) -> str | None:
     return (note.get("title") or note.get("file") or "unknown") if isinstance(note, dict) and note else None
 
 
+def beside(folder: Path, what: str) -> Path:
+    """Our own folder for the time of the work, "new" or "old". Nobody types this name, so the next run may delete what a
+    killed one left; a ``transformer.old`` that somebody keeps there stays."""
+    return folder.with_name(f".{folder.name}.convert-community-model-{what}")
+
+
 @contextlib.contextmanager
 def building(*folders: Path):
-    """Work in ``<folder>.partial``; all of them take their places together at the end, none after an error."""
-    partial = [f.with_name(f.name + ".partial") for f in folders]
+    """Work beside the folders; all of them take their places together at the end, none after an error."""
+    partial = [beside(f, "new") for f in folders]
     for p in partial:
         shutil.rmtree(p, ignore_errors=True)
         p.mkdir(parents=True)
     try:
         yield partial
         for p, folder in zip(partial, folders):
-            old = folder.with_name(folder.name + ".old")
+            old = beside(folder, "old")
             shutil.rmtree(old, ignore_errors=True)
             if folder.is_symlink():
                 folder.unlink()
@@ -910,9 +916,9 @@ def main(argv: list[str] | None = None) -> int:
     title = preset["title"] if preset and all(wanted[p] == preset[p] for p in PARTS) else " + ".join(filter(None, parts.values()))
     with one_at_a_time(root):
         for part in (*PARTS, "w8a8"):  # what a run that was killed left behind
-            shutil.rmtree(root / f"{part}.partial", ignore_errors=True)
+            shutil.rmtree(beside(root / part, "new"), ignore_errors=True)
             if (root / part).exists():
-                shutil.rmtree(root / f"{part}.old", ignore_errors=True)
+                shutil.rmtree(beside(root / part, "old"), ignore_errors=True)
         free = shutil.disk_usage(there).free
         if need > free - 2e9:
             stop(f"not enough disk: {gb(need)} needed, {gb(free)} free")
