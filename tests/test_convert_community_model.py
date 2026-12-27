@@ -32,9 +32,11 @@ from test_streaming_block import config, inputs, write_checkpoint  # noqa: E402
 
 from minimax_h3_mlx.adaln import ModulationCache  # noqa: E402
 from minimax_h3_mlx.dit import MiniMaxH3DiT  # noqa: E402
+from minimax_h3_mlx.generate_cli import main as generate_main  # noqa: E402
 from minimax_h3_mlx.load import is_fp32_key  # noqa: E402
 from minimax_h3_mlx.streaming import load_streaming_dit  # noqa: E402
 from minimax_h3_mlx.text_encoder import MiniMaxH3TextEncoder  # noqa: E402
+from minimax_h3_mlx.w8a8 import refuse_mixed_models  # noqa: E402
 
 PREFIX = "model.diffusion_model."
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
@@ -169,6 +171,33 @@ def test_everything_but_the_projections_stays_as_it_is(world):
         "format": ccm.SET_FORMAT, "name": "mine", "title": "tiny_bf16",
         "parts": {"transformer": "tiny_bf16", "text_encoder": None, "p-image": None}}
     assert not list(world.out.glob("*.partial")) and not list(world.out.glob("*.old"))
+
+
+def test_the_engine_refuses_a_store_of_another_model(world):
+    run(world, "--dit", world.file)
+    theirs = world.tmp / "official-store"
+    convert_int8_w8a8.main(["--transformer", str(world.native), "--out", str(theirs)])
+    ours, store = world.out / "transformer", world.out / "w8a8"
+    assert refuse_mixed_models(ours, store) is None and refuse_mixed_models(world.native, theirs) is None
+    assert refuse_mixed_models(world.native, None) is None  # the official model runs without a store, this one does not
+    assert f"add --w8a8-weights {store}" in refuse_mixed_models(ours, None)
+    run(world, "--dit", world.file, "--keep-projections")
+    assert refuse_mixed_models(ours, None) is None
+    assert "is made from the official model" in refuse_mixed_models(ours, theirs)
+    assert "is made from tiny_bf16" in refuse_mixed_models(world.native, store)
+    assert refuse_mixed_models(ours, world.tmp / "nothing") is None  # W8A8Store says that there is no store
+
+
+def test_the_command_line_refuses_it_before_loading_anything(world, monkeypatch):
+    run(world, "--dit", world.file)
+    monkeypatch.setattr("minimax_h3_mlx.pipeline.MiniMaxH3Pipeline.from_pretrained", lambda *a, **k: pytest.fail("loaded"))
+    base = ["a cat", "--checkpoint", str(world.tmp), "--low-memory", "--duration", "1", "--steps", "2", "--height", "256",
+            "--width", "256", "--output", str(world.tmp / "a.mp4")]
+    for transformer, store, says in ((world.out / "transformer", None, "add --w8a8-weights"),
+                                     (world.native, world.out / "w8a8", "are from different models")):
+        with pytest.raises(SystemExit) as e:
+            generate_main([*base, "--transformer", str(transformer), *(["--w8a8-weights", str(store)] if store else [])])
+        assert says in str(e.value)
 
 
 def test_a_finished_set_is_left_alone(world, capsys):

@@ -1554,6 +1554,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     set_dit_buffer_cache_mb(args.dit_cache_mb)
     set_dit_resident_gb(args.dit_resident_gb)
+    from minimax_h3_mlx.w8a8 import refuse_mixed_models
+
+    if refused := refuse_mixed_models(args.transformer or Path(args.checkpoint) / "transformer", args.w8a8_weights):
+        raise SystemExit(refused)
     if args.w8a8_weights:
         if not (args.stream_blocks or args.low_memory):
             raise SystemExit("--w8a8-weights needs --stream-blocks or --low-memory")

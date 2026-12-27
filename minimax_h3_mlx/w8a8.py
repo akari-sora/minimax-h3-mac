@@ -753,6 +753,35 @@ class W8A8Store:
         return out
 
 
+def refuse_mixed_models(transformer: str | Path, store: str | Path | None) -> str | None:
+    """Why this video model cannot run with this store (None: without one), or None when it can.
+
+    A store takes the place of the model's four big projections without a word, so one made from another model gives a
+    mix of the two. Folders made by scripts/convert_community_model.py name the file they are from, in ``SOURCE.json``
+    and in the store's manifest; the official ones name none. That script also leaves the four projections out of the
+    model's folder, which then cannot run without its store."""
+    def read(path: Path) -> dict:
+        try:
+            return json.loads(path.read_text())
+        except (OSError, ValueError):
+            return {}
+
+    transformer = Path(transformer)
+    note = read(transformer / "SOURCE.json")
+    if store is None:
+        keys = read(transformer / "model.safetensors.index.json").get("weight_map", {})
+        if not note.get("sha256") or any(k.startswith("blocks.0.attn.qkv_proj.") for k in keys):
+            return None
+        return f"{transformer} keeps its four big projections in a W8A8 store: add --w8a8-weights {transformer.parent / 'w8a8'}"
+    manifest = read(Path(store) / MANIFEST_NAME)
+    made = manifest.get("source") or {}
+    if not manifest or note.get("sha256") == made.get("sha256"):
+        return None
+    name = lambda d: d.get("title") or d.get("file") or "the official model"  # noqa: E731
+    return (f"--transformer and --w8a8-weights are from different models: {transformer} is {name(note)}, {store} is made "
+            f"from {name(made)}. Use the two folders of one model")
+
+
 _W8A8_DIR: str | None = None
 
 
