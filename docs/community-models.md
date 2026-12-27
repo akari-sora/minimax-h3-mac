@@ -36,7 +36,7 @@ python scripts/convert_community_model.py v3
 |---|---|---|
 | video model (`transformer`, `w8a8`) | 66.3 GB | 47.0 GB |
 | text encoder of clips (`text_encoder`) | 51.5 GB | 14.2 GB |
-| text encoder of pictures (`p-image`) | 8.9 GB, and 8.9 GB of Qwen3-VL-4B-Instruct to compare with | 2.2 GB, the rest are links to P-Image-OSS |
+| text encoder of pictures (`p-image`) | 8.9 GB, and 8.9 GB of Qwen3-VL-4B-Instruct to compare with | 2.2 GB (the dry run says at most 2.5), the rest are links to P-Image-OSS |
 
 Only the result is written; the downloads are not kept (`--keep-original DIR` keeps them). A file whose sha256 is not the
 published one stops the run and changes nothing. A run that broke off goes on with the parts that are not there yet, and

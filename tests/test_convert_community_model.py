@@ -183,6 +183,9 @@ def test_the_engine_refuses_a_store_of_another_model(world):
     assert f"add --w8a8-weights {store}" in refuse_mixed_models(ours, None)
     run(world, "--dit", world.file, "--keep-projections")
     assert refuse_mixed_models(ours, None) is None
+    again = world.tmp / "again"  # the engine's other builder on that folder: the store says where it is from as well
+    convert_int8_w8a8.main(["--transformer", str(ours), "--out", str(again)])
+    assert refuse_mixed_models(ours, again) is None and "is made from tiny_bf16" in refuse_mixed_models(world.native, again)
     assert "is made from the official model" in refuse_mixed_models(ours, theirs)
     assert "is made from tiny_bf16" in refuse_mixed_models(world.native, store)
     assert refuse_mixed_models(ours, world.tmp / "nothing") is None  # W8A8Store says that there is no store
@@ -211,6 +214,20 @@ def test_a_finished_set_is_left_alone(world, capsys):
     os.truncate(world.out / "w8a8" / "block_001.safetensors", 100)  # a damaged store is made again
     run(world, "--dit", world.file)
     assert ccm.store_fits(world.out / "transformer", world.out / "w8a8")
+
+
+def test_folders_with_a_shorter_note_are_taken_over(world, hub, monkeypatch, capsys):
+    """Folders put there by hand or by an earlier tool: repository, commit and sha256 are enough, nothing is fetched."""
+    monkeypatch.setitem(ccm.KNOWN, "tiny", hub.entry("transformer", [world.file]))
+    run(world, "--dit", "tiny")
+    note = {"repo": "an/older-name", "revision": COMMIT, "sha256": sha(world.file)}
+    (world.out / "transformer" / "SOURCE.json").write_text(json.dumps(note))
+    manifest = json.loads((world.out / "w8a8" / ccm.MANIFEST_NAME).read_text())
+    (world.out / "w8a8" / ccm.MANIFEST_NAME).write_text(json.dumps({**manifest, "source": note}))
+    (world.out / "set.json").unlink()
+    hub.asked.clear()
+    assert run(world, "--dit", "tiny") == 0 and not hub.asked
+    assert "there already" in capsys.readouterr().out and (world.out / "set.json").is_file()
 
 
 @pytest.mark.parametrize("change,says", [

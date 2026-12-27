@@ -33,7 +33,7 @@ python scripts/convert_community_model.py v3
 |---|---|---|
 | 影片模型（`transformer`、`w8a8`） | 66.3 GB | 47.0 GB |
 | 影片的文字編碼器（`text_encoder`） | 51.5 GB | 14.2 GB |
-| 圖片的文字編碼器（`p-image`） | 8.9 GB，另外 8.9 GB 的 Qwen3-VL-4B-Instruct 用來比對 | 2.2 GB，其餘是指向 P-Image-OSS 的連結 |
+| 圖片的文字編碼器（`p-image`） | 8.9 GB，另外 8.9 GB 的 Qwen3-VL-4B-Instruct 用來比對 | 2.2 GB（試算顯示最多 2.5 GB），其餘是指向 P-Image-OSS 的連結 |
 
 磁碟上只寫入結果，下載的檔案不保留（加上 `--keep-original DIR` 才保留）。sha256 和公布的不同時，整個執行會停下，什麼都不改。
 中斷過的話，再執行一次就會接著做還沒有的部分；網路慢時，可以先用 `hf download` 下載檔案，再把路徑交給它。

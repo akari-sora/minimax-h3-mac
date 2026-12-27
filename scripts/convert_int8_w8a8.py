@@ -68,6 +68,15 @@ def git_version() -> str:
         return "unknown"
 
 
+def made_from(src: Path) -> dict:
+    """Which file a DiT made by convert_community_model.py is from, so the engine knows that this store belongs to it."""
+    try:
+        note = json.loads((src / "SOURCE.json").read_text())
+        return {k: note[k] for k in ("title", "repo", "revision", "file", "sha256") if k in note}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--transformer", required=True, help="DiT directory (config.json, model.safetensors.index.json, "
@@ -120,7 +129,7 @@ def main(argv: list[str] | None = None) -> int:
         "recipe": {"rotation": "block-diagonal orthonormal Hadamard along K", "max_hadamard_block": args.hadamard_block,
                    "weights": "symmetric int8 per output channel, scale = absmax / 127",
                    "activations": "symmetric int8 per token after the same rotation (at run time)"},
-        "source": {"config_sha256": sha256_file(src / "config.json"),
+        "source": {**made_from(src), "config_sha256": sha256_file(src / "config.json"),
                    "quant_config": quant, "num_layers": num_layers},
         "tool": {"script": "scripts/convert_int8_w8a8.py", "git": git_version(), "mlx": mx.__version__},
     })

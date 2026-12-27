@@ -809,12 +809,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--keep-projections", action="store_true", help="keep the video model's four big projections in BF16 "
                     "too, about 40 GB more: for running without --w8a8-weights, or for build_stream_quant.py")
     ap.add_argument("--keep-original", type=Path, metavar="DIR", help="also save the downloaded files in DIR")
-    ap.add_argument("--dry-run", action="store_true", help="read the headers and print the sizes; write nothing")
+    ap.add_argument("--dry-run", action="store_true", help="fetch the headers only, print the sizes and write nothing")
     ap.add_argument("--list", action=ListModels, nargs=0, help="the models this script knows, and exit")
     license_gate.add_argument(ap)
     args = ap.parse_args(argv)
-    if not args.dry_run:
-        license_gate.gate(args, "converting a community model", args.models.expanduser())
+    license_gate.gate(args, "converting a community model", args.models.expanduser())
     if not args.name or not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,40}", args.name) or args.name == OFFICIAL:
         ap.error(f"give a set: {', '.join(SETS)}, or a name of your own (small letters, digits, . _ -)")
     preset = SETS.get(args.name, {})
@@ -865,7 +864,8 @@ def main(argv: list[str] | None = None) -> int:
         size = result_size(part, source, names[part], args.keep_projections)
         need += size + (fetched if args.keep_original else 0)
         todo.append(part)
-        print(f"{part:13} {source.title} ({source.licence}): download {gb(fetched)}, result {gb(size)}"
+        most = "at most " if part == "p-image" else ""  # how many weights were changed shows only when they are read
+        print(f"{part:13} {source.title} ({source.licence}): download {gb(fetched)}, result {most}{gb(size)}"
               + "".join(f"\n{'':13} {n}" for n in notes))
     free = shutil.disk_usage(next(p for p in (models, *models.resolve().parents) if p.exists())).free
     print(f"needs {gb(need)} of disk, {gb(free)} free in {models}")
