@@ -94,8 +94,9 @@ On an M5 Ultra with 256 GB, one run each, 2026-12-23 and 24, the agent skill's c
 
 - Clips from a picture, three forwards with the adapter made for them against four with Turbo v4, 864x480, 124 frames, two
   pictures with two seeds each, 2026-12-25: likeness to the picture (SFace cosine, mean over the clip) .556 .555 .720 .767
-  against .538 .556 .699 .736, sharpness -2 to +15 %, 36 to 41 s against 43 to 44 s for the clip. No clip from a picture was
-  compared between V3 and the official model.
+  against .538 .556 .699 .736, sharpness -2 to +15 %, 36 to 41 s against 43 to 44 s for the clip. These ran
+  with the first forward on 576x320, with `--memory-limit-gb 16` and no resident blocks, on two development builds from before
+  v0.4.0. No clip from a picture was compared between V3 and the official model.
 - The conversion: rows of four blocks and of both text encoders, computed by this script from the published files, are bit for
   bit those of the weights these clips were made with (99 comparisons).
 - **Not measured: whether V3 looks better than the official model, and V3 on a 24 GB Mac.** V3's author compared six pairs of clips
