@@ -43,9 +43,13 @@ This pack contains none of the following. They are fetched at install or setup t
       HF tag: apache-2.0; base model MiniMaxAI/MiniMax-H3
       licence files: none
   https://huggingface.co/Comfy-Org/MiniMax-H3
-      used for: Ref2V Turbo 4-step v0.1 LoRA; revision 4b53a351
+      used for: Ref2V Turbo 4-step v0.1 LoRA (voice lines); revision 4b53a351
       HF tag: other (minimax-h3-community-license-agreement; links the MiniMax-H3 LICENSE)
       licence files: none
+  https://huggingface.co/lightx2v/Minimax-h3-Turbo
+      used for: Ref2V Turbo 4-step v1.0 768p LoRA (lip-sync), FL2V Turbo 4-step v1.3 768p LoRA (keyframes); revision ff0edf44
+      HF tag: other (minimax-h3-community-license-agreement)
+      licence files: LICENSE (MiniMax text), NOTICE
   https://huggingface.co/PrunaAI/P-Image-OSS
       used for: P-Image-OSS image model; revision e6030847
       HF tag: other (minimax-h3-community-license-agreement)

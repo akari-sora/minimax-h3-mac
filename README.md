@@ -10,7 +10,19 @@ The nodes are thin. Each one writes a job for the [h3-colab-skill](https://githu
 Mac runner (`h3mac.sh`) and returns its output as a ComfyUI VIDEO, AUDIO or IMAGE. The skill does all the planning.
 That covers task choice, sizes, the two-step fast path and every engine switch, so the nodes get the same speed as
 the skill's command line. This pack pins [engine v0.3.0](https://github.com/akari-sora/minimax-h3-mac/tree/v0.3.0) through the skill.
-It includes the fix for the final video frame when the recording ends a fraction of a sample early.
+
+## What is new
+
+- **Cleaner faces and sound.** Text clips take a new two-step recipe with the preview profile. The old one left small dark
+  dots on faces, up to eight or so in a bright close-up; at 480P that scene has none now, and of twelve later clips with
+  people one had a single small dot. The low rumble under the sound is gone. A clip of 5 s at 480P takes longer for it:
+  132 s on the 24 GB M6, 85 s before.
+- **Spoken lines no longer come up as subtitles** in clips of up to 5 s: 0 of 14 text clips, 9 of the same 14 before.
+- **Clips from a picture** take three steps up to 5 s instead of four, and the face stays closer to the picture.
+- **Lip-sync no longer slides sideways** when the camera is asked to stand still. In the lip-sync clip we compared the
+  subject moved 1.8 pixels instead of 411.
+- **Coming from an earlier version, run the setup command again.** It updates the engine and downloads two more LoRAs
+  (3.9 GB). Until then H3 Mac Check shows every job type as not ready.
 
 ## Nodes
 
@@ -26,10 +38,14 @@ It includes the fix for the final video frame when the recording ends a fraction
 - **Previews.** Every generation node previews its result in the graph and saves it under
   `output/h3mac/<kind>-<time>-<random>/out/`, next to the job's inputs and `manifest.json`.
 - **The info output.** It is the skill's result for the job as JSON: seed, time, size, any warning, and for video
-  `path` (`fast` or `standard`) and the output file.
-- **Fast path.** A clip takes the two-step fast path when it is text to video, 480P, 16:9 or 9:16, 5 s, with the
-  preview profile. It is lossy: the two-step recipe makes another clip than the 4-step preview. Setup prepares its
-  two weights. The skill picks it on its own.
+  `path` (`fast` or `standard`), the output file and `picture_prompt`, if the picture was made from another prompt.
+- **Fast path.** With the preview profile, text to video of 5 to 10 s takes the two-step fast path at 480P and 720P. Clips
+  that start or end on a picture take three steps up to 5 s and four above. Both are lossy: they make another clip than
+  the stock 4-step command. Setup prepares the weights. The skill picks the recipe on its own.
+- **Spoken lines in a video.** Write them as `<d>[English] We open at nine.</d>`. Up to 5 s the skill makes the sound from
+  your whole prompt and the picture from the prompt without the words, because H3 likes to write them into the picture.
+  Text that should be seen, such as a shop sign, stays in. If the prompt asks for subtitles, nothing is taken out. In
+  longer clips subtitles can still appear.
 - **Sizes.** Video is 480P or 720P. The Mac canvas limit is 768x1344 pixels, so 720P at 21:9 (or a keyframe that
   wide) is refused before anything runs.
 - **Voice lines.** The lines are spoken verbatim. The skill adds a short lead-in and cuts it off again, so the first
@@ -46,7 +62,7 @@ Example workflows (in `example_workflows/`, also listed in ComfyUI's template br
 | File | What it does |
 |---|---|
 | `h3_mac_check.json` | Runs H3 Mac Check |
-| `h3_text_to_video.json` | Text to video on the fast path: upstream's fox prompt with seed 43, the clip the engine README times |
+| `h3_text_to_video.json` | Text to video on the fast path: upstream's fox prompt with seed 43, the clip the engine's guide times |
 | `h3_keyframes_to_video.json` | Makes a picture, then a clip that starts on it |
 | `h3_voice_line.json` | A two-speaker voice line |
 | `h3_lip_sync.json` | Makes a voice line, then a clip lip-synced to it |
@@ -58,7 +74,7 @@ The example seeds are fixed, so queueing a workflow again reruns nothing.
 
 - An Apple Silicon Mac with 24 GB of memory or more. The engine and skill are measured on an M6 with 24 GB and on an
   M5 Ultra.
-- About 290 GB of free disk for the engine and every job type: about 200 GB of downloads (118 GB for video, 68 GB for the
+- About 290 GB of free disk for the engine and every job type: about 205 GB of downloads (120 GB for video, 70 GB for the
   reference path that voice lines and lip-sync use, 15 GB for pictures), and the weights that setup converts on this Mac.
 - A ComfyUI recent enough to have the V3 node API (`comfy_api.latest`). Tested on ComfyUI 0.49.0.
 
@@ -127,29 +143,40 @@ node inputs ──► output/h3mac/<kind>-<time>-<random>/
 | `H3_SKILL_DIR` | `<pack>/skill` | Use a skill folder you already have, as it is (no pin check) |
 | `H3MAC_COMFY_KEEP_MODELS` | unset | `1` keeps ComfyUI's models loaded while H3 runs |
 
+The skill's own switches also work from ComfyUI's launch environment: `H3MAC_FAST_PATH=0` for the four steps of before,
+`H3MAC_REF_TURBO=v0.1` for the earlier lip-sync adapter.
+
 Use a separate `H3MAC_HOME` for each engine version. The setup command printed by the node includes this variable
 when it is set.
 
 ## Speed
 
-Engine time per job. The first row is engine v0.3.0 with the profiler off; the others are from the engine's and the
-skill's own guides. A node run adds the skill's own work and the weight loading of a cold start.
+Engine time per job. The first row is engine v0.4.0 with the profiler off, from loading the model to the finished MP4: the
+median of three runs after a warm-up. The others are from the engine's and the skill's own guides, most of the video ones
+from a single run. A node run adds the skill's own work.
 
 | Job | Apple M6, 24 GB | Apple M5 Ultra, 256 GB |
 |---|---|---|
-| Text to video, 864x480, 5.17 s, fast path | 85.2 s (the stock 4-step command: 427.8 s) | 18.2 s (stock 118.9 s) |
-| Keyframes (I2VA / FL2VA), 768x448, 5.17 s, 4 NFE | 392 s / 415 s | — |
-| Keyframes, 864x480, 5.17 s, 4 NFE, with the fast path's weights (one run each) | first frame 244 s / first and last 266 s | — |
+| Text to video, 864x480, 5.17 s, fast path | 131.8 s (the stock 4-step command: 427.8 s) | 27.7 s (stock 118.9 s) |
+| Text to video, 864x480, 10 s, fast path | 346 s | 70 s |
+| Text to video, 1280x704, 5.17 s, fast path | 427 s | 85 s |
+| First frame, 864x480, 5.17 s, three steps | 154 s (174 s when someone speaks) | 35 s (41 s) |
+| First frame, 864x480, 10 s, four steps | 544 s | 107 s |
 | Voice line, 5.1 s (4-bit reference DiT, blocks resident) | 15.45 s | 6.1 s |
-| Lip-sync, 480x864, 5 s (W8A8 reference DiT) | 276.8 s | 53.7-56.7 s |
+| Lip-sync, 480x864, 5 s (W8A8 reference DiT, v0.1 adapter) | 276.8 s | 53.7-56.7 s |
 | Image, 1024x1024 | 27.4 s | 6.1 s |
 | Image, 2048x2048 | 79.8 s | 17.4 s |
 
-The [fox timings](https://github.com/akari-sora/minimax-h3-mac/blob/mac-m6/docs/fox-benchmark.md) are medians of three runs per command, after one warm-up each; the 24 GB M6 reads the weights from disk in every run. The two-step recipe produces a different clip. A dash: no figure for that Mac here.
+The first row is the fox clip: [the fast path](https://github.com/akari-sora/minimax-h3-mac/blob/mac-m6/docs/first-video.md#clips-with-faces), and
+[the stock command](https://github.com/akari-sora/minimax-h3-mac/blob/mac-m6/docs/fox-benchmark.md), timed earlier with engine v0.3.0. The
+v1.0 lip-sync adapter runs the same number of steps; on the M5 Ultra a reference clip took 56.1 s with it and 56.8 s with v0.1.
 
-## Known issue
+## Known limits
 
-The default Ref2VA v0.1 adapter can move the subject sideways in lip-sync clips. Text to video, keyframes and images use other paths. Voice lines keep only the audio.
+- Lip-sync: with the v1.0 adapter faces are a little softer in dim scenes. Prompts that ask for camera moves and clips of
+  15 s have not been compared.
+- 720P clips of 10 s have not been looked at again with the final settings. Text clips above 10 s and clips of less than
+  5 s do not take the fast path.
 
 ## Pins
 
