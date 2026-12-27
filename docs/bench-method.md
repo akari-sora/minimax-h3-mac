@@ -6,59 +6,41 @@ Dates on this page are Taipei time (UTC+8).
 
 Commands on this page run from the repository root.
 
-**Apple M5 Ultra · 256 GB** ran the same fox prompt in **25.10 s** with the fast path and 148.88 s with stock Turbo-v4 (5.93×; v0.2.0, profiler on).
-[Both Macs, commands and raw times, and v0.3.0 with the profiler off](fox-benchmark.md) · Warm caches, three runs per arm. The two recipes produce different clips.
-
-## New: 4.8x faster on a 24 GB Apple M6 (fast path, opt-in)
-
-![Fox, same prompt and seed: stock 4-step vs fast path, same session](img/m6-fox-same-session.webp)
-
-<sub>AI-generated with MiniMax H3. Same prompt and seed (43), runs of the same-session control (2026-12-21): the stock
-4-step command on the left, the fast path on the right. The runs were made one after the other on the same machine,
-not at the same time; each timer replays that run's measured wall clock at 40x speed. With sound:
-[stock mp4](../examples/m6-24gb-fox-fast/fox-864x480-stock.mp4), [fast-path mp4](../examples/m6-24gb-fox-fast/fox-864x480-fast.mp4).</sub>
-
-On a Mac mini with an Apple M6 and 24 GB, an 864x480, 5-second clip with stereo audio takes **91.5 s instead of
-441.3 s** for the fox prompt: **4.82x**. That is a same-session control (2026-12-21): the stock command and the fast
-path interleaved, n=3 each, the engine command timed with `/usr/bin/time` (real), the profiler on in both arms as the
-production tooling runs, and every repeat of an arm giving the same output (md5). The fast path here uses the full
-fast settings: the two-step [preset](optimizations.md#preset) plus `--dit-cache-mb 6144`, `--video-vae-w8a8 fused` and
-`--w8a8-tile 128/64/4/2`, on an engine with the prefetch-overlap fix (94.3 s, 4.68x, without the tile). The [agent skill](https://github.com/akari-sora/h3-colab-skill/tree/mac-mlx) (h3-colab-skill, branch mac-mlx: it picks the settings and runs the jobs on this engine) has since added
-`--w8a8-fc2-split-k 2`: same output, timing within run-to-run variation. Its 6 GB buffer cache raises peak memory to about 10 GB (6.1 GB without it; stock 7.9-8.5
-GB).
-
-The first claim (2026-12-20), before the three flags above and the prefetch-overlap fix, was 113.2 s against 443.1 s for the fox prompt (3.91x) and
-113.0 s against 443.9 s for a speech prompt (3.93x), n=3 interleaved; there a cold first run took about 118 s and an
-unprofiled check gave 3.75x.
-
-![Wall clock: stock vs earlier fast path vs fast path](img/perf-walltime.svg)
+Current times of both presets on two Macs, with every run: [the fox benchmark](fox-benchmark.md). This page has one earlier
+session in detail, the method and its limits, and the speed of voice lines, recording-driven clips and images.
 
 ## Same-session control (2026-12-21)
 
-The stock command and the fast path with the full fast settings, interleaved in one session, n=3 each: fox prompt, seed
-43, 864x480, 5 s, the engine command timed with `/usr/bin/time` (real), the profiler on in both arms as the
-production tooling runs. Every repeat of an arm gave the same mp4 and WAV (md5).
+<a id="new-48x-faster-on-a-24-gb-apple-m6-fast-path-opt-in"></a>
+![Fox, same prompt and seed: stock 4-step vs fast path, same session](img/m6-fox-same-session.webp)
+
+<sub>AI-generated with MiniMax H3. Same prompt and seed (43): the stock 4-step command on the left, the fast path on the
+right. The runs were made one after the other on the same machine; each timer replays that run's measured wall clock at
+40x speed. With sound: [stock mp4](../examples/m6-24gb-fox-fast/fox-864x480-stock.mp4),
+[fast-path mp4](../examples/m6-24gb-fox-fast/fox-864x480-fast.mp4).</sub>
+
+The stock command and the fast path with the full fast settings, interleaved in one session, n=3 each, on a Mac mini with
+an Apple M6 and 24 GB: fox prompt, seed 43, 864x480, 5 s with stereo audio, the engine command timed with `/usr/bin/time`
+(real), the profiler on in both arms. Every repeat of an arm gave the same mp4 and WAV (md5). These are the times published
+with v0.2.0.
 
 | Arm | Runs | Median | vs stock |
 |---|---|---:|---:|
-| Stock: Turbo-v4 LoRA, 4 NFE (same output as the first claim's control) | 441.29, 441.37, 440.22 s | 441.3 s | 1.00x |
+| Stock: Turbo-v4 LoRA, 4 NFE | 441.29, 441.37, 440.22 s | 441.3 s | 1.00x |
 | Fast path, default GEMM tiles: the [preset](optimizations.md#preset) + `--dit-cache-mb 6144` + `--video-vae-w8a8 fused` | 94.13, 95.06, 94.34 s | 94.3 s | 4.68x |
 | Fast path, full fast settings: the same + `--w8a8-tile 128/64/4/2` | 91.38, 91.46, 91.65 s | **91.5 s** | **4.82x** |
 
-The added flags are in the switch table: `--dit-cache-mb 6144` (md5-identical, peak about 9.8 GB instead of
-6.1 GB), the fused int8 video decoder (PSNR 51.9 dB against bf16) and the GEMM tile (md5-identical; both fast-path
-arms gave the same mp4 and WAV). The prefetch-overlap fix
-of `--w8a8-prefetch`, which landed with the image path, took this command from 102.2 s to 95.8 s before this round
-(medians of 3 and 4, same output). Since this round the skill also passes `--w8a8-fc2-split-k 2`: the same mp4 and
-WAV (md5), and a timing change within run-to-run variation, so it adds no claim and the figures above stand.
-
 ![Wall clock: stock vs earlier fast path vs fast path](img/perf-walltime.svg)
 
-![Fox, stock vs fast path, run one after the other](img/m6-fox-stock-vs-fast.webp)
-
-<sub>AI-generated with MiniMax H3. The two runs were made one after the other on the same machine, not at the same
-time. Each timer replays that run's measured wall clock at 40x speed (runs of the first claim). Only the fox prompt
-is shown.</sub>
+- **The added flags** are in the [switch table](optimizations.md#the-switches): `--dit-cache-mb 6144` (md5-identical; peak
+  about 9.8 GB instead of 6.1 GB, stock 7.9-8.5 GB), the fused int8 video decoder (PSNR 51.9 dB against bf16) and the GEMM
+  tile (md5-identical).
+- **Prefetch fix:** the overlap fix of `--w8a8-prefetch` took this command from 102.2 s to 95.8 s before this round (medians
+  of 3 and 4, same output).
+- **Later flag:** `--w8a8-fc2-split-k 2`, now in the preset, gives the same mp4 and WAV in the same time, within run-to-run
+  variation.
+- **The day before** (2026-12-20), without the three flags and the fix: 113.2 s against 443.1 s for the fox prompt (3.91x,
+  [side by side](img/m6-fox-stock-vs-fast.webp)) and 113.0 s against 443.9 s for a speech prompt (3.93x), n=3 interleaved.
 
 ### Other Mac ports of MiniMax-H3
 

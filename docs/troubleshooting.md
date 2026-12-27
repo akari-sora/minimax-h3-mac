@@ -8,7 +8,7 @@
 engineering that keeps the output bit-identical (same md5) or changes it within measured limits. See
 [Where the 4.82x comes from](optimizations.md#where-the-482x-comes-from); how the 4.82x divides between them has not been measured
 yet. The two-step clips are checked with DNSMOS (speech quality), SyncNet (lip sync), Whisper speech recognition (the
-spoken words) and by eye against the stock clip of the same seed, as in the [side-by-side](bench-method.md#new-48x-faster-on-a-24-gb-apple-m6-fast-path-opt-in).
+spoken words) and by eye against the stock clip of the same seed, as in the [side-by-side](bench-method.md#same-session-control-2026-12-21).
 
 **Why dense attention, not SolAttn?** SolAttn is what the two ComfyUI ports in the [table of other ports](bench-method.md#other-mac-ports-of-minimax-h3) use. This fork has kept
 exact dense attention so far, so that every engineering switch can be checked by md5 against the output without it.

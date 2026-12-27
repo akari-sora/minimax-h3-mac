@@ -9,7 +9,7 @@ README 在 2026-12-22（UTC+8）拆成任務分頁。每個舊章節連結都列
 |---|---|---|
 | `README.zh-TW.md#在-mac-上執行-minimax-h324gb-macbook-跑滿精度24gb-apple-m6-跑兩步快速路徑` | [首頁](../README.zh-TW.md) | [v0.1.0](https://github.com/akari-sora/minimax-h3-mac/blob/v0.1.0/README.zh-TW.md#在-mac-上執行-minimax-h324gb-macbook-跑滿精度24gb-apple-m6-跑兩步快速路徑) |
 | `README.zh-TW.md#快速上手快速路徑` | [首頁](../README.zh-TW.md#快速上手快速路徑) | [v0.1.0](https://github.com/akari-sora/minimax-h3-mac/blob/v0.1.0/README.zh-TW.md#快速上手快速路徑) |
-| `README.zh-TW.md#新增在-24gb-apple-m6-上快-48x快速路徑需主動開啟` | [測速與方法](bench-method.zh-TW.md#新增在-24gb-apple-m6-上快-48x快速路徑需主動開啟) | [v0.1.0](https://github.com/akari-sora/minimax-h3-mac/blob/v0.1.0/README.zh-TW.md#新增在-24gb-apple-m6-上快-48x快速路徑需主動開啟) |
+| `README.zh-TW.md#新增在-24gb-apple-m6-上快-48x快速路徑需主動開啟` | [測速與方法](bench-method.zh-TW.md#同一工作階段的對照2026-12-21) | [v0.1.0](https://github.com/akari-sora/minimax-h3-mac/blob/v0.1.0/README.zh-TW.md#新增在-24gb-apple-m6-上快-48x快速路徑需主動開啟) |
 | `README.zh-TW.md#482x-從哪裡來` | [最佳化](optimizations.zh-TW.md#482x-從哪裡來) | [v0.1.0](https://github.com/akari-sora/minimax-h3-mac/blob/v0.1.0/README.zh-TW.md#482x-從哪裡來) |
 | `README.zh-TW.md#其他-mac-移植` | [測速與方法](bench-method.zh-TW.md#其他-mac-移植) | [v0.1.0](https://github.com/akari-sora/minimax-h3-mac/blob/v0.1.0/README.zh-TW.md#其他-mac-移植) |
 | `README.zh-TW.md#新增配音對嘴到錄音以及圖片需主動開啟` | [選擇 Mac](start.zh-TW.md#新增配音對嘴到錄音以及圖片需主動開啟) | [v0.1.0](https://github.com/akari-sora/minimax-h3-mac/blob/v0.1.0/README.zh-TW.md#新增配音對嘴到錄音以及圖片需主動開啟) |

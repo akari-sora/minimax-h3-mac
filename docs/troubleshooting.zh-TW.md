@@ -6,7 +6,7 @@
 
 **快只是因為步數少嗎？** 不只。一部分來自需主動開啟的兩步取樣；一部分來自工程改進，輸出位元完全相同（md5 相同），或在量測過的
 門檻內改變。見 [4.82x 從哪裡來](optimizations.zh-TW.md#482x-從哪裡來)；4.82x 在它們之間怎麼分還沒量測。兩步取樣的影片用 DNSMOS（語音品質）、
-SyncNet（唇形同步）、Whisper 語音辨識（說出的字）檢查，並以肉眼對照同一 seed 的原始設定影片，就像[測速與方法](bench-method.zh-TW.md#新增在-24gb-apple-m6-上快-48x快速路徑需主動開啟)裡的並排比較。
+SyncNet（唇形同步）、Whisper 語音辨識（說出的字）檢查，並以肉眼對照同一 seed 的原始設定影片，就像[測速與方法](bench-method.zh-TW.md#同一工作階段的對照2026-12-21)裡的並排比較。
 
 **為什麼用 dense attention，不用 SolAttn？** [其他 Mac 移植表](bench-method.zh-TW.md#其他-mac-移植)裡的兩個 ComfyUI 移植用的是 SolAttn。這個 fork 到目前為止保留精確的 dense
 attention，這樣每個工程開關都能用 md5 對照不開它的輸出。這裡的實測均用 dense attention，未計入 int8 或 sparse attention 的實驗結果。
