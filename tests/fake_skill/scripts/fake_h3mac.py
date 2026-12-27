@@ -103,7 +103,7 @@ def run(manifest, profile):
         res[jid] = {"type": t, "status": "done", "file": dst.name, "seed": j.get("seed"), "seconds_used": 0.1,
                     "engine": "minimax-h3-mac@fake"}
         if t == "video":
-            res[jid]["path"] = "fast" if j.get("mode") == "text" else "standard"
+            res[jid]["path"] = "quick" if j.get("quick") else "fast" if j.get("mode") == "text" else "standard"
         if "WARNME" in prompt:
             res[jid]["warning"] = "fake warning"
     save()

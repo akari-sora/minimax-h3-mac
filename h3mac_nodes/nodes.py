@@ -18,6 +18,7 @@ CATEGORY = "MiniMax H3 (Mac)"
 RESOLUTIONS = ["480P", "720P"]   # 1080P is over the Mac canvas limit (768x1344 pixels)
 ASPECTS = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"]
 PROFILES = ["preview", "quality"]
+RECIPES = ["clean faces", "quick"]
 IMAGE_SIZES = ["1K", "1.3K", "1.6K", "2K", "2.7K"]
 SEED_MAX = 2 ** 48
 DRIVE_MAX_SECONDS = 15.0
@@ -145,20 +146,28 @@ class H3TextToVideo(io.ComfyNode):
                         "<d>[English] ...</d>: up to 5 s the picture is made without them, so that they do not come "
                         "up as subtitles.",
             inputs=[io.String.Input("prompt", multiline=True, default="")]
-                   + _video_common("The two-step fast path makes 5 to 10 s with the preview profile."),
+                   + _video_common("The two-step fast path makes 5 to 10 s with the preview profile.")
+                   # last and optional: workflows saved before this input keep working
+                   + [io.Combo.Input("recipe", options=RECIPES, default=RECIPES[0], optional=True,
+                                     tooltip="quick: a first look at a scene in about a third less time. Faces can have "
+                                             "small dark dots, the sound a low rumble, and spoken lines can come up as "
+                                             "subtitles. Only 5 s at 480P in 16:9 or 9:16 with the preview profile.")],
             outputs=[io.Video.Output(display_name="video"), io.Audio.Output(display_name="audio"),
                      io.String.Output(display_name="info")],
             is_output_node=True)
 
     @classmethod
-    def execute(cls, prompt, seconds, resolution, aspect, profile, seed):
+    def execute(cls, prompt, seconds, resolution, aspect, profile, seed, recipe=RECIPES[0]):
         if not prompt.strip():
             raise ValueError("write a prompt")
         sizes.check_canvas(aspect, resolution)
+        job = {"id": "clip", "type": "video", "mode": "text", "prompt": prompt, "seconds": seconds,
+               "resolution": resolution, "aspect": aspect, "seed": seed}
+        if recipe == "quick":
+            sizes.check_quick(seconds, resolution, aspect, profile)
+            job["quick"] = True
         d, sub = _job_dir("t2v")
-        entry = _run({"id": "clip", "type": "video", "mode": "text", "prompt": prompt, "seconds": seconds,
-                      "resolution": resolution, "aspect": aspect, "seed": seed}, d, profile)
-        return _video_out(entry, sub)
+        return _video_out(_run(job, d, profile), sub)
 
 
 class H3KeyframesToVideo(io.ComfyNode):

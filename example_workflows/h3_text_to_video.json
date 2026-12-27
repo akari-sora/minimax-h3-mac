@@ -1,5 +1,5 @@
 {
- "id": "d7edfe16-27e9-4aff-bae8-8f5b4ccc060f",
+ "id": "f0063c5c-0b2b-4211-9ed4-0e06ee86613a",
  "revision": 0,
  "last_node_id": 2,
  "last_link_id": 0,
@@ -40,7 +40,7 @@
    ],
    "size": [
     400,
-    272
+    296
    ],
    "flags": {},
    "order": 1,
@@ -151,6 +151,23 @@
       "name": "seed"
      },
      "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "recipe",
+     "locked": null,
+     "name": "recipe",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "COMBO",
+     "widget": {
+      "name": "recipe"
+     },
+     "link": null
     }
    ],
    "outputs": [
@@ -210,7 +227,8 @@
     "16:9",
     "preview",
     43,
-    "fixed"
+    "fixed",
+    "clean faces"
    ],
    "widgets_values_named": {
     "prompt": "A luminous silver-white fox runs gracefully through an ancient enchanted autumn forest at blue hour, glowing fireflies spiral between moss-covered trees, golden leaves drift slowly through soft volumetric moonlight, cinematic low-angle tracking shot, shallow depth of field, exquisite detailed fur, magical realism, rich teal and amber color grading, smooth coherent natural motion, atmospheric and elegant, no text, no watermark",
@@ -219,7 +237,8 @@
     "aspect": "16:9",
     "profile": "preview",
     "seed": 43,
-    "control_after_generate": "fixed"
+    "control_after_generate": "fixed",
+    "recipe": "clean faces"
    }
   }
  ],

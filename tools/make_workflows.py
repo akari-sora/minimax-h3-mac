@@ -54,7 +54,8 @@ WORKFLOWS = {
     "h3_mac_check": {"nodes": [("H3MacCheck", (40, 40), {})], "links": []},
     "h3_text_to_video": {
         "nodes": [("H3MacTextToVideo", (40, 40), {"prompt": FOX, "seconds": 5, "resolution": "480P",
-                                                  "aspect": "16:9", "profile": "preview", "seed": 43})],
+                                                  "aspect": "16:9", "profile": "preview", "seed": 43,
+                                                  "recipe": "clean faces"})],
         "links": []},
     "h3_keyframes_to_video": {
         "nodes": [

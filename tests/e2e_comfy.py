@@ -44,7 +44,7 @@ def queue_from_frontend(page, graph):
     page.evaluate("async (g) => { await window.app.loadGraphData(g); await window.app.queuePrompt(0, 1); }", graph)
 
 
-T2V_WIDGETS = ["prompt", "seconds", "resolution", "aspect", "profile", "seed"]
+T2V_WIDGETS = ["prompt", "seconds", "resolution", "aspect", "profile", "seed", "control_after_generate", "recipe"]
 
 
 def set_widget(node, name, value):
@@ -130,6 +130,39 @@ def main():
         if not ok:
             failures.append("canvas")
             print(msgs[:1500])
+
+        # the recipe reaches the skill, a clip it does not make is refused, and a workflow saved without the input still runs
+        def t2v_run(seed, change, saved_before=False):
+            g = json.loads((WF / "h3_text_to_video.json").read_text(encoding="utf-8"))
+            n = next(n for n in g["nodes"] if n["type"] == "H3MacTextToVideo")
+            for name, value in dict(change, seed=seed).items():   # a new seed: ComfyUI does not run the same job again
+                set_widget(n, name, value)
+            if saved_before:
+                n["inputs"] = [i for i in n["inputs"] if i["name"] != "recipe"]
+                n["widgets_values"].pop(T2V_WIDGETS.index("recipe"))
+                n.get("widgets_values_named", {}).pop("recipe", None)
+            before = set(get(f"{base}/history"))
+            queue_from_frontend(page, g)
+            h = wait_new(base, before)
+            if h["status"]["status_str"] == "error":
+                return json.dumps(h["status"].get("messages"), ensure_ascii=False)
+            clip = next(o["images"][0] for o in h["outputs"].values() if "images" in o)
+            jobs = get(f"{base}/view?type=output&filename=received.json&subfolder={clip['subfolder']}")["jobs"]
+            return get(f"{base}/view?type=output&filename=results.json&subfolder={clip['subfolder']}")["clip"]["path"], jobs[0]
+
+        for what, got, ok in (
+                ("quick reaches the skill", t2v_run(101, {"recipe": "quick"}),
+                 lambda r: r[0] == "quick" and r[1].get("quick") is True),
+                ("clean faces sends no quick", t2v_run(102, {}), lambda r: r[0] == "fast" and "quick" not in r[1]),
+                ("a workflow saved without the recipe runs", t2v_run(103, {}, saved_before=True),
+                 lambda r: r[0] == "fast" and "quick" not in r[1]),
+                ("quick for 10 s is refused", t2v_run(104, {"recipe": "quick", "seconds": 10}),
+                 lambda r: "quick makes 5 s" in r)):
+            good = ok(got)
+            print(f"{'OK ' if good else 'BAD'} {what}")
+            if not good:
+                failures.append(what)
+                print(str(got)[:1500])
 
         # an interrupt stops a running job (the fake runs until SIGTERM)
         set_prompt(node, "SLOW run")

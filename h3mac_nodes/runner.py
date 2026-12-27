@@ -189,7 +189,7 @@ def _clean_raw(job_dir):
 def run_job(job_dir, job, *, runner, profile="preview", env=None, log=print, on_progress=None,
             interrupted=lambda: False, wait_for_lock=True, poll=0.5, lock_poll=1.0, lock_poll_max=2.0, grace=60):
     """Run one job. Returns its results.json entry plus "output", the output file's absolute path (the entry's own
-    "path" is the skill's fast / standard label). Raises H3Error with the skill's own reason when the job is skipped
+    "path" is the skill's fast / quick / standard label). Raises H3Error with the skill's own reason when the job is skipped
     or fails, Interrupted when interrupted() turned true (the run is stopped first). While another H3 job holds the
     Mac's GPU lock, waits for it instead of failing."""
     job_dir = Path(job_dir)

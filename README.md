@@ -16,7 +16,7 @@ the skill's command line. This pack pins [engine v0.3.0](https://github.com/akar
 - **Cleaner faces and sound.** Text clips take a new two-step recipe with the preview profile. The old one left small dark
   dots on faces, up to eight or so in a bright close-up; at 480P that scene has none now, and of twelve later clips with
   people one had a single small dot. The low rumble under the sound is gone. A clip of 5 s at 480P takes longer for it:
-  132 s on the 24 GB M6, 85 s before.
+  132 s on the 24 GB M6, 85 s before. The old recipe is still there as `recipe` = quick.
 - **Spoken lines no longer come up as subtitles** in clips of up to 5 s: 0 of 14 text clips, 9 of the same 14 before.
 - **Clips from a picture** take three steps up to 5 s instead of four, and the face stays closer to the picture.
 - **Lip-sync no longer slides sideways** when the camera is asked to stand still. In the lip-sync clip we compared the
@@ -28,7 +28,7 @@ the skill's command line. This pack pins [engine v0.3.0](https://github.com/akar
 
 | Node | Inputs | Outputs |
 |---|---|---|
-| **H3 Text to Video (Mac)** | prompt, seconds (2-15), resolution, aspect, profile, seed | VIDEO, AUDIO, info |
+| **H3 Text to Video (Mac)** | prompt, seconds (2-15), resolution, aspect, profile, seed, recipe (clean faces or quick) | VIDEO, AUDIO, info |
 | **H3 Keyframes to Video (Mac)** | first frame and/or last frame (IMAGE), prompt, seconds, resolution, aspect (auto follows the first frame), profile, seed | VIDEO, AUDIO, info |
 | **H3 Voice Line (Mac)** | dialogue lines (`S1: ...`, `S2 (whispering): ...`) or a full prompt, language, speaker descriptions, up to 3 voice references (AUDIO), seconds (0 = from the lines), lead-in, seed | AUDIO, info |
 | **H3 Lip-sync to Audio (Mac)** | recording (AUDIO, at most 15 s), prompt, mode (text, or ref with up to 3 pictures), resolution, aspect, profile, seed | VIDEO, info |
@@ -38,10 +38,13 @@ the skill's command line. This pack pins [engine v0.3.0](https://github.com/akar
 - **Previews.** Every generation node previews its result in the graph and saves it under
   `output/h3mac/<kind>-<time>-<random>/out/`, next to the job's inputs and `manifest.json`.
 - **The info output.** It is the skill's result for the job as JSON: seed, time, size, any warning, and for video
-  `path` (`fast` or `standard`), the output file and `picture_prompt`, if the picture was made from another prompt.
+  `path` (`fast`, `quick` or `standard`), the output file and `picture_prompt`, if the picture was made from another prompt.
 - **Fast path.** With the preview profile, text to video of 5 to 10 s takes the two-step fast path at 480P and 720P. Clips
   that start or end on a picture take three steps up to 5 s and four above. Both are lossy: they make another clip than
   the stock 4-step command. Setup prepares the weights. The skill picks the recipe on its own.
+- **Quick.** `recipe` = quick makes text to video with the two-step recipe of the earlier version, for a first look at a
+  scene in about a third less time: 5 s at 480P in 16:9 or 9:16 with the preview profile. Faces can have small dark dots,
+  the sound a low rumble, and spoken lines can come up as subtitles.
 - **Spoken lines in a video.** Write them as `<d>[English] We open at nine.</d>`. Up to 5 s the skill makes the sound from
   your whole prompt and the picture from the prompt without the words, because H3 likes to write them into the picture.
   Text that should be seen, such as a shop sign, stays in. If the prompt asks for subtitles, nothing is taken out. In
@@ -151,13 +154,14 @@ when it is set.
 
 ## Speed
 
-Engine time per job. The first row is engine v0.4.0 with the profiler off, from loading the model to the finished MP4: the
-median of three runs after a warm-up. The others are from the engine's and the skill's own guides, most of the video ones
+Engine time per job. The first two rows are engine v0.4.0 with the profiler off, from loading the model to the finished
+MP4: medians of three runs taken in turn, after a warm-up each. The others are from the engine's and the skill's own guides, most of the video ones
 from a single run. A node run adds the skill's own work.
 
 | Job | Apple M6, 24 GB | Apple M5 Ultra, 256 GB |
 |---|---|---|
 | Text to video, 864x480, 5.17 s, fast path | 131.8 s (the stock 4-step command: 427.8 s) | 27.7 s (stock 118.9 s) |
+| The same clip, quick | 84.5 s | 19.1 s |
 | Text to video, 864x480, 10 s, fast path | 346 s | 70 s |
 | Text to video, 1280x704, 5.17 s, fast path | 427 s | 85 s |
 | First frame, 864x480, 5.17 s, three steps | 154 s (174 s when someone speaks) | 35 s (41 s) |
@@ -167,7 +171,7 @@ from a single run. A node run adds the skill's own work.
 | Image, 1024x1024 | 27.4 s | 6.1 s |
 | Image, 2048x2048 | 79.8 s | 17.4 s |
 
-The first row is the fox clip: [the fast path](https://github.com/akari-sora/minimax-h3-mac/blob/mac-m6/docs/first-video.md#clips-with-faces), and
+The first two rows are the fox clip: [both recipes](https://github.com/akari-sora/minimax-h3-mac/blob/mac-m6/docs/first-video.md#clips-with-faces), and
 [the stock command](https://github.com/akari-sora/minimax-h3-mac/blob/mac-m6/docs/fox-benchmark.md), timed earlier with engine v0.3.0. The
 v1.0 lip-sync adapter runs the same number of steps; on the M5 Ultra a reference clip took 56.1 s with it and 56.8 s with v0.1.
 

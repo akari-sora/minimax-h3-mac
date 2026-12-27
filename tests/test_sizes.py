@@ -1,4 +1,4 @@
-"""The canvas rule matches the skill's (h3graph.dims + MAX_PIXELS)."""
+"""The canvas and quick rules match the skill's (h3graph.dims, h3mac.MAX_PIXELS, h3mac.QUICK_ONLY)."""
 import sys
 import unittest
 from pathlib import Path
@@ -24,6 +24,14 @@ class CanvasTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "frame's shape"):
             sizes.check_canvas("auto", "720P", (2100, 900))
         sizes.check_canvas("auto", "720P", (1920, 1080))
+
+    def test_quick(self):
+        for aspect in ("16:9", "9:16"):
+            sizes.check_quick(5, "480P", aspect, "preview")
+        for other in ((6, "480P", "16:9", "preview"), (5, "720P", "16:9", "preview"), (5, "480P", "1:1", "preview"),
+                      (5, "480P", "16:9", "quality")):
+            with self.assertRaisesRegex(ValueError, "quick makes 5 s at 480P"):
+                sizes.check_quick(*other)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
-"""The skill's video canvas rule, checked before a run so the user gets an English reason up front instead of a
-skip after the model unload and the planner. Mirrors h3graph.dims and h3mac.MAX_PIXELS in the pinned skill."""
+"""The skill's rules for a video canvas and for quick clips, checked before a run so the user gets an English reason up
+front instead of a skip after the model unload and the planner, or a slower clip than asked for. Mirrors h3graph.dims,
+h3mac.MAX_PIXELS and h3mac.QUICK_ONLY in the pinned skill."""
 
 MAX_PIXELS = 768 * 1344          # H3's canvas limit on the Mac (the engine refuses more)
 ASPECTS = {"16:9": (16, 9), "9:16": (9, 16), "1:1": (1, 1), "4:3": (4, 3), "3:4": (3, 4), "21:9": (21, 9)}
@@ -27,3 +28,9 @@ def check_canvas(aspect, resolution, auto_size=None):
         raise ValueError(f"{resolution} with {what} is {w}x{h}, over the Mac canvas limit (768x1344 pixels): "
                          "use 480P or a less wide aspect")
     return w, h
+
+
+def check_quick(seconds, resolution, aspect, profile):
+    if (seconds, resolution, profile) != (5, "480P", "preview") or aspect not in ("16:9", "9:16"):
+        raise ValueError(f"quick makes 5 s at 480P in 16:9 or 9:16 with the preview profile, not {seconds} s at "
+                         f"{resolution} in {aspect} with {profile}: set recipe to clean faces")
