@@ -192,12 +192,12 @@ fits three. What the levels do, on the same seeds:
 | 1, 0.973, 0.65 and lower | sharp, but the fingers of a waving hand stick together |
 | **1, 0.973, 0.75** | **the hands and colours of four steps** |
 
-The face keeps a little closer to the picture's than with the four steps of Turbo v4: 0.65 against 0.63 (SFace cosine, mean over four clips of
-two people, made with [Singularity V3](community-models.md); closer in three of them, level in one). Fine detail comes out 8 to 23 % lower
-(variance of the Laplacian), and `--sharpen 0.15` puts it back: a 3x3 mask on the brightness while the mp4 is written, which leaves the
-frames themselves as they are. With it the four clips were +15, +6, -2 and +7 % against four steps, which had no sharpening (variance of
-the Laplacian divided by that of the brightness), without halos along hair or more noise in dark places. In the fastest moment of a wave
-the fingers can merge for a frame or two, as with four steps.
+The face stays about as close to the picture's as with the four steps of Turbo v4: 0.68 against 0.65 (SFace cosine, mean over four clips of
+two people, M5 Ultra 256 GB; one of the two came out closer, the other level). The picture is softer: fine detail was 8 to 23 % lower in the
+same four clips made with [Singularity V3](community-models.md) (variance of the Laplacian). `--sharpen 0.15` puts it back: a 3x3 mask on
+the brightness while the mp4 is written, which leaves the frames themselves as they are. With it the four clips had 3 to 6 % more detail
+than four steps, which had no sharpening (variance of the Laplacian divided by that of the brightness), without halos along hair or more
+noise in dark places. In the fastest moment of a wave the fingers can merge for a frame or two, as with four steps.
 
 To make the LoRA (a download of 2.0 GB):
 
