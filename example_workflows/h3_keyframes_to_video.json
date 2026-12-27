@@ -1,5 +1,5 @@
 {
- "id": "a061ad09-8cc5-433f-86d9-d4ce16eb44fc",
+ "id": "b41081e4-f785-4c1d-af5b-e663431fcdee",
  "revision": 0,
  "last_node_id": 3,
  "last_link_id": 1,
@@ -23,10 +23,10 @@
    "inputs": [],
    "outputs": [],
    "widgets_values": [
-    "MiniMax-H3 on this Mac (MLX). First run: queue the H3 Mac Check node; it prints the one command that installs the engine and models (about 200 GB of downloads). Prompt guide: references/prompt-guide.md in the skill."
+    "MiniMax-H3 on this Mac (MLX). First run: queue the H3 Mac Check node; it prints the one command that installs the engine and models (about 205 GB of downloads). Prompt guide: references/prompt-guide.md in the skill."
    ],
    "widgets_values_named": {
-    "text": "MiniMax-H3 on this Mac (MLX). First run: queue the H3 Mac Check node; it prints the one command that installs the engine and models (about 200 GB of downloads). Prompt guide: references/prompt-guide.md in the skill."
+    "text": "MiniMax-H3 on this Mac (MLX). First run: queue the H3 Mac Check node; it prints the one command that installs the engine and models (about 205 GB of downloads). Prompt guide: references/prompt-guide.md in the skill."
    },
    "color": "#432",
    "bgcolor": "#653"

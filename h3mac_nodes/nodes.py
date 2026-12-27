@@ -24,9 +24,6 @@ DRIVE_MAX_SECONDS = 15.0
 MAX_PICTURES = 8
 LOG = logging.getLogger("H3 Mac")
 
-KNOWN_ISSUE = ("Known issue: the reference path (Ref2VA with the v0.1 Ref2V Turbo adapter) shifts the subject "
-               "sideways; lip-sync uses that path and has no workaround yet.")
-
 
 def _say(msg):
     LOG.info(msg)
@@ -82,7 +79,7 @@ def _info(entry):
     import folder_paths
     keep = ("type", "status", "seed", "seconds_used", "seconds", "duration", "width", "height", "frames", "task",
             "path", "output", "profile", "size", "warning", "lead_cut", "audio_source", "engine", "weights",
-            "final_prompt")
+            "final_prompt", "picture_prompt")
     info = {k: entry[k] for k in keep if k in entry}
     if "output" in info:
         try:
@@ -112,10 +109,9 @@ def _seed():
                         tooltip="Same seed and inputs give the same output.")
 
 
-def _video_common(aspects=ASPECTS, default_aspect="16:9"):
+def _video_common(seconds_tip, aspects=ASPECTS, default_aspect="16:9"):
     return [
-        io.Int.Input("seconds", default=5, min=2, max=15,
-                     tooltip="Clip length. The fast path is 5 s at 480P, 16:9 or 9:16, with the preview profile."),
+        io.Int.Input("seconds", default=5, min=2, max=15, tooltip=f"Clip length. {seconds_tip}"),
         io.Combo.Input("resolution", options=RESOLUTIONS, default="480P"),
         io.Combo.Input("aspect", options=aspects, default=default_aspect),
         io.Combo.Input("profile", options=PROFILES, default="preview",
@@ -144,9 +140,12 @@ class H3TextToVideo(io.ComfyNode):
     def define_schema(cls):
         return io.Schema(
             node_id="H3MacTextToVideo", display_name="H3 Text to Video (Mac)", category=CATEGORY,
-            description="Video with sound from a prompt, on this Mac (MLX). 480P, 5 s, 16:9 or 9:16 with the "
-                        "preview profile takes the two-step fast path; the skill picks it on its own.",
-            inputs=[io.String.Input("prompt", multiline=True, default="")] + _video_common(),
+            description="Video with sound from a prompt, on this Mac (MLX). 5 to 10 s with the preview profile takes "
+                        "the two-step fast path; the skill picks it on its own. Write spoken lines as "
+                        "<d>[English] ...</d>: up to 5 s the picture is made without them, so that they do not come "
+                        "up as subtitles.",
+            inputs=[io.String.Input("prompt", multiline=True, default="")]
+                   + _video_common("The two-step fast path makes 5 to 10 s with the preview profile."),
             outputs=[io.Video.Output(display_name="video"), io.Audio.Output(display_name="audio"),
                      io.String.Output(display_name="info")],
             is_output_node=True)
@@ -168,10 +167,13 @@ class H3KeyframesToVideo(io.ComfyNode):
         return io.Schema(
             node_id="H3MacKeyframesToVideo", display_name="H3 Keyframes to Video (Mac)", category=CATEGORY,
             description="Video with sound that starts on the first frame and/or ends on the last frame (I2VA, "
-                        "FL2VA, L2VA). aspect auto follows the first frame.",
+                        "FL2VA, L2VA). aspect auto follows the first frame. With the preview profile a clip of up to "
+                        "5 s takes three steps, a longer one four. Write spoken lines as <d>[English] ...</d>: up to "
+                        "5 s the picture is made without them, so that they do not come up as subtitles.",
             inputs=[io.Image.Input("first_frame", optional=True), io.Image.Input("last_frame", optional=True),
                     io.String.Input("prompt", multiline=True, default="")]
-                   + _video_common(["auto"] + ASPECTS, "auto"),
+                   + _video_common("With the preview profile: up to 5 s three steps, longer four.",
+                                   ["auto"] + ASPECTS, "auto"),
             outputs=[io.Video.Output(display_name="video"), io.Audio.Output(display_name="audio"),
                      io.String.Output(display_name="info")],
             is_output_node=True)
@@ -268,7 +270,7 @@ class H3LipSync(io.ComfyNode):
             node_id="H3MacLipSync", display_name="H3 Lip-sync to Audio (Mac)", category=CATEGORY,
             description="Video locked to a recording (speech or singing, at most 15 s): the clip uses the recording "
                         "and can add silence at the end to match the video frame count. ref mode can start from pictures (the "
-                        "prompt names them @圖片1..); the prompt's <Audio 1> is the recording. " + KNOWN_ISSUE,
+                        "prompt names them @圖片1..); the prompt's <Audio 1> is the recording.",
             inputs=[
                 io.Audio.Input("drive_audio", tooltip="The recording, at most 15 s. Cut longer songs into phrases."),
                 io.String.Input("prompt", multiline=True, default=""),
@@ -399,7 +401,7 @@ def check_report(full_check=False):
         lines += ["", "skill check:", text]
     lines += ["", "Before setup, read the MiniMax H3 Community License and go on only if you accept it:",
               f"  {skill.LICENSE_PAGE}",
-              "", "Install or update the engine and models (about 200 GB of downloads the first time; run it in a terminal):",
+              "", "Install or update the engine and models (about 205 GB of downloads the first time; run it in a terminal):",
               f"  {skill.setup_command(root)}",
               f"Everything goes under {os.environ.get('H3MAC_HOME', '~/h3')} (H3MAC_HOME)."]
     return "\n".join(lines)

@@ -19,6 +19,10 @@ from pathlib import Path
 
 EXT = {"video": ".mp4", "tts": ".wav", "image": ".png"}
 MEDIA = {"video": "clip.mp4", "tts": "line.wav", "image": "pic.png"}
+# the skill's h3run.FIELDS: it refuses a manifest with any other field in a job
+FIELDS = ("id", "type", "prompt", "inputs", "aspect", "size", "mode", "first", "last", "from_clip", "extend", "extend_from",
+          "drive_audio", "seconds", "resolution", "intensity", "fast", "quick", "model_set", "voices", "lead_in", "pronounce",
+          "seed", "timeout")
 
 
 def caps():
@@ -29,7 +33,7 @@ def caps():
         if t in off:
             types[t]["reason"] = f"fake: {t} is off"
     print(json.dumps({"skill": "fake", "engine": "fake-engine", "engine_pin": "fake-engine", "fast_path": True,
-                      "types": types}, indent=1))
+                      "types": types, "job_fields": FIELDS}, indent=1))
 
 
 def run(manifest, profile):
@@ -41,6 +45,9 @@ def run(manifest, profile):
         sys.exit("❌ 這台 Mac 已經有一批在跑（run.lock）：24 GB 一次只能跑一段，等它做完")
     base = Path(manifest).parent
     m = json.loads(Path(manifest).read_text(encoding="utf-8"))
+    strange = [f"{j['id']}：不認得欄位 {k}" for j in m["jobs"] for k in j if k not in FIELDS]
+    if strange:
+        sys.exit("manifest 有問題，沒有開機：\n- " + "\n- ".join(strange))
     out = base / "out"
     out.mkdir(exist_ok=True)
     res = {}

@@ -60,6 +60,10 @@ class RunnerTest(unittest.TestCase):
         with self.assertRaisesRegex(runner.H3Error, "inputs/a.png"):
             self.run_job({"id": "pic", "type": "image", "prompt": "x", "inputs": ["inputs/a.png"]})
 
+    def test_an_unknown_field_is_refused_with_its_name(self):
+        with self.assertRaisesRegex(runner.H3Error, "(?s)code 1.*不認得欄位 extends"):
+            self.run_job({"id": "clip", "type": "video", "prompt": "x", "extends": "@clip"})
+
     def test_engine_error(self):
         with self.assertRaisesRegex(runner.H3Error, "fake engine failure"):
             self.run_job({"id": "line", "type": "tts", "prompt": "FAILME"})

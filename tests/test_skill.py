@@ -2,6 +2,7 @@
 import io
 import json
 import os
+import re
 import shutil
 import sys
 import tarfile
@@ -176,6 +177,10 @@ class ShippedPinTest(unittest.TestCase):
         pin = json.loads(skill.PIN_FILE.read_text())
         self.assertEqual(engine["fork_commit"], pin["engine"]["fork"]["commit"])
         self.assertEqual(engine["base"], pin["engine"]["upstream"]["base"])
+        fields = [re.search(r"^FIELDS = (\(.*?\))$", text, re.S | re.M)[1] for text in (
+            files["scripts/h3run.py"].decode("utf-8"),
+            (HERE / "fake_skill" / "scripts" / "fake_h3mac.py").read_text(encoding="utf-8"))]
+        self.assertEqual(*(set(re.findall(r'"(\w+)"', f)) for f in fields))   # the stand-in refuses what the skill refuses
 
 
 if __name__ == "__main__":
