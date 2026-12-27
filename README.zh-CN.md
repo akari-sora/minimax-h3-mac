@@ -82,7 +82,7 @@ setup 会替换版本不符的 `$H3MAC_HOME/minimax-h3-mac` 目录（默认为 `
 
    也可以解压 `ComfyUI-MiniMax-H3-Mac.zip` 或[分支 ZIP](https://github.com/akari-sora/minimax-h3-mac/archive/refs/heads/comfyui-mac.zip)，把解压后的文件夹移到
    `ComfyUI/custom_nodes/` 下并命名为 `ComfyUI-MiniMax-H3-Mac`。打开该文件夹应该就能看到 `__init__.py`。
-2. 重启 ComfyUI，打开该文件夹里的 `example_workflows/h3_mac_check.json` 并运行。首次运行会下载约 2 MB
+2. 重启 ComfyUI，打开该文件夹里的 `example_workflows/h3_mac_check.json` 并运行。首次运行会下载约 5 MB
    的 skill，逐个文件比对 `skill-manifest.sha256` 后安装到 `skill/`。也可能下载 uv 和 Python 3.12。
 3. 请先阅读[模型许可与使用政策](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE)，
    同意后才继续（[义务摘要](#模型许可证)）；setup 会下载权重。

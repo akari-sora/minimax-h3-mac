@@ -96,7 +96,7 @@ before starting it. Setup replaces a mismatched `$H3MAC_HOME/minimax-h3-mac` dir
    Or extract `ComfyUI-MiniMax-H3-Mac.zip` or the [branch ZIP](https://github.com/akari-sora/minimax-h3-mac/archive/refs/heads/comfyui-mac.zip). Move the extracted folder into
    `ComfyUI/custom_nodes/` and name it `ComfyUI-MiniMax-H3-Mac`. Its top level should contain `__init__.py`.
 2. Restart ComfyUI, open `example_workflows/h3_mac_check.json` from that folder and queue it. The first run
-   fetches the skill (about 2 MB), checks every file against `skill-manifest.sha256` and installs it in
+   fetches the skill (about 5 MB), checks every file against `skill-manifest.sha256` and installs it in
    `skill/`. It may also fetch uv and Python 3.12.
 3. Read the [model license and use policy](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE)
    and go on only if you accept them ([your obligations in short](#model-license)); setup downloads the weights. Run the setup command printed by **H3 Mac Check** in a terminal.

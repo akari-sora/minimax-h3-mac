@@ -94,7 +94,7 @@ Apple Silicon の Mac で、ComfyUI から MiniMax-H3 を使います。この�
    または `ComfyUI-MiniMax-H3-Mac.zip` か[ブランチの ZIP](https://github.com/akari-sora/minimax-h3-mac/archive/refs/heads/comfyui-mac.zip) を展開し、
    展開したフォルダーを `ComfyUI/custom_nodes/` に移して `ComfyUI-MiniMax-H3-Mac` という名前にします。その直下に `__init__.py` があれば正しい配置です。
 2. ComfyUI を再起動し、そのフォルダーの `example_workflows/h3_mac_check.json` を開いてキューに入れます。最初の実行で
-   スキル（約 2 MB）を取得し、すべてのファイルを `skill-manifest.sha256` と照合して `skill/` にインストールします。
+   スキル（約 5 MB）を取得し、すべてのファイルを `skill-manifest.sha256` と照合して `skill/` にインストールします。
    uv と Python 3.12 も取得することがあります。
 3. [モデルのライセンスと利用規定](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/12253298adb81e36757eabebb81d2ba1c0cc70cc/LICENSE)
    を読み、同意できる場合だけ先へ進んでください（[義務の要約](#モデルのライセンス)）。setup は重みをダウンロードします。**H3 Mac Check** が表示する setup コマンドをターミナルで実行します。

@@ -24,7 +24,7 @@ from pathlib import Path
 
 PACK = Path(__file__).resolve().parent.parent
 PIN_FILE = PACK / "pin.json"
-MAX_TARBALL = 64 * 1024 * 1024   # the skill is about 2 MB; anything this large is not it
+MAX_TARBALL = 64 * 1024 * 1024   # the skill is about 5 MB; anything this large is not it
 
 
 class SkillError(RuntimeError):

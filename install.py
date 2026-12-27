@@ -1,4 +1,4 @@
-"""ComfyUI-Manager runs this after cloning the pack: fetch the pinned H3 skill (about 2 MB) and check every file.
+"""ComfyUI-Manager runs this after cloning the pack: fetch the pinned H3 skill (about 5 MB) and check every file.
 The engine and the models (about 205 GB of downloads) are not installed here: run the command the H3 Mac Check node prints.
 
     python install.py [--force]
