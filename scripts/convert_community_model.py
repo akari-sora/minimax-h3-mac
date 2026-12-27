@@ -41,6 +41,7 @@ import fnmatch
 import hashlib
 import http.client
 import json
+import math
 import os
 import re
 import shutil
@@ -207,6 +208,13 @@ class Source:
                 stop(f"{f.path or f.name} is not whole: {f.size} bytes, {end} by its own header. Download or copy it again")
             self.heads.append((head, 8 + length))
         self.refuse_quantized()
+        for f, (head, _) in zip(self.files, self.heads):  # no gaps and no overlaps, every tensor as long as its shape says
+            at = 0
+            for name, meta in sorted(head.items(), key=lambda kv: kv[1]["data_offsets"]):
+                begin, end = meta["data_offsets"]
+                if begin != at or end - begin != math.prod(meta["shape"]) * DTYPES[meta["dtype"]][1]:
+                    stop(f"{f.path or f.name}: its header is damaged at {name}. Download or copy it again")
+                at = end
         return self
 
     def refuse_quantized(self) -> None:
@@ -735,6 +743,15 @@ def store_fits(folder: Path, store: Path) -> bool:
             and all((store / e["file"]).is_file() and (store / e["file"]).stat().st_size == e["bytes"] for e in blocks.values()))
 
 
+def made_by_us(folder: Path) -> str | None:
+    """What a part's folder was made from; "" where nothing would be lost (no folder, an empty one, a link), None for a folder
+    without our note."""
+    if folder.is_symlink() or not folder.is_dir() or not any(folder.iterdir()):
+        return ""
+    note = read_json(folder / "SOURCE.json") or read_json(folder / MANIFEST_NAME).get("source")
+    return (note.get("title") or note.get("file") or "unknown") if isinstance(note, dict) and note else None
+
+
 @contextlib.contextmanager
 def building(*folders: Path):
     """Work in ``<folder>.partial``; all of them take their places together at the end, none after an error."""
@@ -835,6 +852,10 @@ def main(argv: list[str] | None = None) -> int:
 
     config, p_image = DiTConfig(), models / "P-Image-OSS"
     todo, names, need = [], {}, 0
+    there = next(p for p in (models, *models.resolve().parents) if p.exists())
+    keep = args.keep_original
+    if keep and next(p for p in (keep, *keep.resolve().parents) if p.exists()).stat().st_dev != there.stat().st_dev:
+        keep = None  # the downloads go to another disk
     for part, source in sources.items():
         if source is None:
             print(f"{part:13} official")
@@ -849,6 +870,12 @@ def main(argv: list[str] | None = None) -> int:
             continue
         source.open()
         fetched, notes = sum(f.size for f in source.files if f.path is None), []
+        for old in (folder, *([root / "w8a8"] if part == "transformer" else [])):
+            made = made_by_us(old)
+            if made is None:
+                stop(f"{old} is there, but it was not made by this script. Move it away or take another name for the set")
+            if made:
+                notes.append(f"replaces {old.name}: {made}")
         if part == "transformer":
             names[part] = dit_names(source, config)
             held = held_at_most(source, names[part])
@@ -870,12 +897,11 @@ def main(argv: list[str] | None = None) -> int:
             notes.append(f"with {base.repo}, {gb(base.size)}, to find the changes")
             names[part] = image_names(source, json.loads(index.read_text())["weight_map"])
         size = result_size(part, source, names[part], args.keep_projections)
-        need += size + (fetched if args.keep_original else 0)
+        need += size + (fetched if keep else 0)
         todo.append(part)
         most = "at most " if part == "p-image" else ""  # how many weights were changed shows only when they are read
         print(f"{part:13} {source.title} ({source.licence}): download {gb(fetched)}, result {most}{gb(size)}"
               + "".join(f"\n{'':13} {n}" for n in notes))
-    there = next(p for p in (models, *models.resolve().parents) if p.exists())
     print(f"needs {gb(need)} of disk, {gb(shutil.disk_usage(there).free)} free in {models}")
     if args.dry_run:
         return 0
@@ -885,6 +911,8 @@ def main(argv: list[str] | None = None) -> int:
     with one_at_a_time(root):
         for part in (*PARTS, "w8a8"):  # what a run that was killed left behind
             shutil.rmtree(root / f"{part}.partial", ignore_errors=True)
+            if (root / part).exists():
+                shutil.rmtree(root / f"{part}.old", ignore_errors=True)
         free = shutil.disk_usage(there).free
         if need > free - 2e9:
             stop(f"not enough disk: {gb(need)} needed, {gb(free)} free")

@@ -234,6 +234,27 @@ def test_a_finished_set_is_left_alone(world, capsys):
     assert ccm.store_fits(world.out / "transformer", world.out / "w8a8")
 
 
+@pytest.mark.parametrize("part", ["transformer", "w8a8"])
+def test_a_folder_somebody_put_there_is_not_touched(world, part):
+    own = world.out / part / "my.safetensors"
+    own.parent.mkdir(parents=True)
+    own.write_bytes(b"mine")
+    said = error(world, "--dit", world.file)
+    assert str(own.parent) in said and "was not made by this script" in said
+    assert own.read_bytes() == b"mine" and [p.name for p in world.out.iterdir()] == [part]
+
+
+def test_a_set_made_from_another_file_is_replaced_and_said_so(world, capsys):
+    assert run(world, "--dit", world.file) == 0
+    other = world.tmp / "other_bf16.safetensors"
+    mx.save_safetensors(str(other), {k: v + 1 if k.endswith("k_norm.weight") else v for k, v in world.comfy.items()})
+    capsys.readouterr()
+    assert run(world, "--dit", other) == 0
+    out = capsys.readouterr().out
+    assert "replaces transformer: tiny_bf16" in out and "replaces w8a8: tiny_bf16" in out
+    assert json.loads((world.out / "transformer" / "SOURCE.json").read_text())["title"] == "other_bf16"
+
+
 def test_folders_with_a_shorter_note_are_taken_over(world, hub, monkeypatch, capsys):
     """Folders put there by hand or by an earlier tool: repository, commit and sha256 are enough, nothing is fetched."""
     monkeypatch.setitem(ccm.KNOWN, "tiny", hub.entry("transformer", [world.file]))
@@ -298,6 +319,21 @@ def test_not_enough_disk(world, monkeypatch):
     assert not list(world.out.iterdir())
 
 
+def test_downloads_that_go_to_another_disk_do_not_count(world, hub, monkeypatch):
+    """The disk has room for the result and half of the download."""
+    monkeypatch.setitem(ccm.KNOWN, "tiny", hub.entry("transformer", [world.file]))
+    source = ccm.local_source("transformer", world.file).open()
+    room = 2e9 + ccm.result_size("transformer", source, ccm.dit_names(source, world.cfg)) + world.file.stat().st_size / 2
+    monkeypatch.setattr(ccm.shutil, "disk_usage", lambda p: type("U", (), {"free": room}))
+    kept, stat = world.tmp / "kept", Path.stat
+    kept.mkdir()
+    assert "not enough disk" in error(world, "--dit", "tiny", "--keep-original", kept)
+    monkeypatch.setattr(ccm.Path, "stat", lambda self, **kw: type("S", (), {"st_dev": -1, "st_mode": 0o40755})
+                        if self == kept else stat(self, **kw))
+    assert run(world, "--dit", "tiny", "--keep-original", kept) == 0
+    assert [p.name for p in kept.rglob("*.safetensors")] == [world.file.name]
+
+
 def test_a_killed_run_does_not_take_the_space_of_the_next_one(world, monkeypatch):
     left = world.out / "transformer.partial" / "block.safetensors"
     left.parent.mkdir(parents=True)
@@ -305,6 +341,9 @@ def test_a_killed_run_does_not_take_the_space_of_the_next_one(world, monkeypatch
     monkeypatch.setattr(ccm.shutil, "disk_usage", lambda p: type("U", (), {"free": 1 if left.exists() else 10 ** 12}))
     assert run(world, "--dit", world.file, "--dry-run") == 0 and left.exists()
     assert run(world, "--dit", world.file) == 0
+    old = world.out / "w8a8.old"  # killed after the new folder took its place, before the old one was gone
+    old.mkdir()
+    assert run(world, "--dit", world.file) == 0 and not old.exists()
 
 
 def test_the_licence_comes_first(world, monkeypatch, tmp_path):
@@ -500,21 +539,48 @@ def test_changes_in_other_weights_are_named(world, picture, capsys):
 
 
 # ---------------------------------------------------------------- files that are not whole
-@pytest.mark.parametrize("change,size", [(lambda b: b[:-1], -1), (lambda b: b[:-len(b) // 4], None), (lambda b: b + b"x", 1)])
-@pytest.mark.parametrize("part", ccm.PARTS)
-def test_a_file_that_was_cut_short_is_refused(world, picture, part, change, size):
-    """A copy that broke off, for each of the three parts: its header is whole, the last tensors are not there."""
+@pytest.fixture(params=ccm.PARTS)
+def each_part(request, world, picture):
+    """(option, file) of a community model for one of the three parts, with everything official it needs in place."""
     official = world.models / "MiniMax-H3" / "FL2VA" / "text_encoder"
     official.mkdir(parents=True)
     write_official_encoder(official, Qwen3VLModel(text_config()))
     flag, file = {"transformer": ("--dit", world.file), "p-image": ("--image-encoder", picture.file),
-                  "text_encoder": ("--text-encoder", encoder_file(world, Qwen3VLModel(text_config())))}[part]
-    whole = file.read_bytes()
+                  "text_encoder": ("--text-encoder", encoder_file(world, Qwen3VLModel(text_config())))}[request.param]
     assert run(world, flag, file, "--dry-run") == 0
+    return flag, file
+
+
+@pytest.mark.parametrize("change,size", [(lambda b: b[:-1], -1), (lambda b: b[:-len(b) // 4], None), (lambda b: b + b"x", 1)])
+def test_a_file_that_was_cut_short_is_refused(world, each_part, change, size):
+    """A copy that broke off, for each of the three parts: its header is whole, the last tensors are not there."""
+    flag, file = each_part
+    whole = file.read_bytes()
     file.write_bytes(change(whole))
     said = error(world, flag, file)
     assert "is not whole" in said and f"{len(whole)} by its own header" in said and str(file) in said
     assert size is None or f"{len(whole) + size} bytes" in said
+    assert not world.out.exists()
+
+
+@pytest.mark.parametrize("change", ["the bytes of another tensor", "a shape that is too small"])
+def test_a_damaged_header_is_refused(world, each_part, change):
+    """The file has its full length, but one tensor would get wrong numbers."""
+    flag, file = each_part
+    raw = file.read_bytes()
+    length = int.from_bytes(raw[:8], "little")
+    head = json.loads(raw[8:8 + length])
+    names = sorted((k for k in head if k != "__metadata__"), key=lambda k: head[k]["data_offsets"])
+    first, second = next((a, b) for a in names for b in names[:-1] if a < b and len(head[a]["shape"]) == 2
+                         and [head[a][k] for k in ("shape", "dtype")] == [head[b][k] for k in ("shape", "dtype")])
+    if change == "the bytes of another tensor":
+        head[second]["data_offsets"] = head[first]["data_offsets"]
+    else:
+        head[second]["shape"] = [head[second]["shape"][0] - 1, head[second]["shape"][1]]
+    text = json.dumps(head).encode()
+    file.write_bytes(len(text).to_bytes(8, "little") + text + raw[8 + length:])
+    said = error(world, flag, file)
+    assert "its header is damaged at" in said and str(file) in said
     assert not world.out.exists()
 
 
