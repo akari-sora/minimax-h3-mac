@@ -105,8 +105,8 @@ A clip takes about one and a half times as long as with `fast-24gb`, and memory 
 ([times on both Macs](fox-benchmark.md)). What was compared, and where the dots come from:
 [Quality](quality.md#dots-and-strokes-on-faces).
 
-Both presets make clips from text only. A clip that starts from a picture needs other flags, because the 2-step LoRA draws another
-person: [Clips that start from a picture](quality.md#clips-that-start-from-a-picture).
+Both presets make clips from text only. A clip that starts from a picture needs other flags, because the 2-step LoRA can change the
+face: [Clips that start from a picture](quality.md#clips-that-start-from-a-picture).
 
 ---
 

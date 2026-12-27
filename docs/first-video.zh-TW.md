@@ -97,7 +97,7 @@ python scripts/generate.py "A woman behind the counter of a small shop looks int
 一支片子花的時間約是 `fast-24gb` 的一倍半，記憶體峰值 9.6 GB（[兩台 Mac 的時間](fox-benchmark.md)，英文）。
 比較過哪些片子、黑點從哪裡來：[品質](quality.zh-TW.md#臉上的黑點和筆畫)。
 
-兩個預設組合都只從文字生成影片。從一張圖開始的片子要用另一組參數，因為兩步 LoRA 會畫成另一個人：
+兩個預設組合都只從文字生成影片。從一張圖開始的片子要用另一組參數，因為兩步 LoRA 可能把臉畫得和圖片不同：
 [從一張圖開始的片子](quality.zh-TW.md#從一張圖開始的片子)。
 
 ---

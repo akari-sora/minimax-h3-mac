@@ -97,7 +97,7 @@ python scripts/generate.py "A woman behind the counter of a small shop looks int
 一段视频花的时间约是 `fast-24gb` 的一倍半，内存峰值 9.6 GB（[两台 Mac 的时间](fox-benchmark.md)，英文）。
 比较过哪些视频、黑点从哪里来：[质量](quality.zh-CN.md#脸上的黑点和笔画)。
 
-两个预设都只做文生视频。从一张图开始的视频要用另一组参数，因为两步 LoRA 会画成另一个人：
+两个预设都只做文生视频。从一张图开始的视频要用另一组参数，因为两步 LoRA 可能把脸画得和图片不同：
 [从一张图开始的视频](quality.zh-CN.md#从一张图开始的视频)。
 
 ---

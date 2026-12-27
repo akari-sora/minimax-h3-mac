@@ -106,9 +106,11 @@ never read the words. In 5 s clips in which somebody speaks:
 | from text, two steps | 9 of 14 | 0 of the same 14 |
 | from a picture, three steps | 5 of 14 | 0 of 38, the same 14 among them |
 
-Every word was still there, and the lip sync hardly changed (SyncNet confidence 6.7 instead of 7.0 over twelve pairs). The time is the
-same where the sound comes first anyway. From a picture, three steps with the sound first are still quicker than four without it
-([times](#clips-that-start-from-a-picture)). Leave text that should be seen, such as a shop sign, in both prompts.
+Six of the 14 were made with the community model [Singularity V3](community-models.md), all the other clips with the official one.
+
+Every word was still there. The time is the same where the sound comes first anyway. From a picture, three steps with the sound first are
+still quicker than four without it ([times](#clips-that-start-from-a-picture)). Leave text that should be seen, such as a shop sign, in
+both prompts.
 
 Keep it to clips of about 5 s. In 10 s with four lines to say, one clip in four from a picture and one of two from text had faint letters
 that H3 made up from the sound, worse than the subtitle with the right words. H3 also still draws shop signs of its own.
@@ -182,6 +184,10 @@ flags) and add these:
 --turbo-lora models/MiniMax-H3-FL2V-Turbo-4step-v1.3-768p-MLX --image first.png --anchor first
 ```
 
+Two models stand behind what follows. The noise levels, the loss of detail and the garbled lines across the mouth were found with the
+community model [Singularity V3](community-models.md). The likeness, the detail with `--sharpen`, the clips of 10 s, the clips that end
+on a picture and the letters after a second small step are the official model's.
+
 The LoRA is made for four steps. `--sigmas-video` gives the picture's noise level at each step instead, because no shift of the usual grid
 fits three. What the levels do, on the same seeds:
 
@@ -192,12 +198,12 @@ fits three. What the levels do, on the same seeds:
 | 1, 0.973, 0.65 and lower | sharp, but the fingers of a waving hand stick together |
 | **1, 0.973, 0.75** | **the hands and colours of four steps** |
 
-The face stays about as close to the picture's as with the four steps of Turbo v4: 0.68 against 0.65 (SFace cosine, mean over four clips of
-two people, M5 Ultra 256 GB; one of the two came out closer, the other level). The picture is softer: fine detail was 8 to 23 % lower in the
-same four clips made with [Singularity V3](community-models.md) (variance of the Laplacian). `--sharpen 0.15` puts it back: a 3x3 mask on
-the brightness while the mp4 is written, which leaves the frames themselves as they are. With it the four clips had 3 to 6 % more detail
-than four steps, which had no sharpening (variance of the Laplacian divided by that of the brightness), without halos along hair or more
-noise in dark places. In the fastest moment of a wave the fingers can merge for a frame or two, as with four steps.
+How close the face stays to the picture's shows no clear difference to the four steps of Turbo v4: 0.68 against 0.65 (SFace cosine, mean
+over four clips of two people, M5 Ultra 256 GB; one of the two came out closer, the other level). The picture is softer: fine detail was 8
+to 23 % lower (four pairs of clips, variance of the Laplacian). `--sharpen 0.15` puts it back: a 3x3 mask on the brightness while the mp4
+is written, which leaves the frames themselves as they are. With it the official model's four clips had 3 to 6 % more detail than four
+steps, which had no sharpening (variance of the Laplacian divided by that of the brightness), without halos along hair or more noise in
+dark places. In the fastest moment of a wave the fingers can merge for a frame or two, as with four steps.
 
 To make the LoRA (a download of 2.0 GB):
 
@@ -238,9 +244,8 @@ enlargement. Seven seeds of a scene with a spoken line gave white strokes across
 subtitle three times. A scene where nobody speaks and the prompt mentions no words had a garbled subtitle in one seed of six. With one
 small step the same seeds had neither, and the scene with the spoken line had neither with all four on the full canvas.
 
-**Why not the 2-step LoRA.** It draws another person. In another clip the face against the picture's was 0.66 with the four steps of
-Turbo v4 and 0.54 with two (compare these two only with each other, not with the four clips above), and the clip came out warmer and
-harder than its picture. `--picture-match-tone` corrects the colours; nothing corrects the face.
+**Why not the 2-step LoRA.** In two of the clips looked at, made with [Singularity V3](community-models.md), the face came out longer
+and harder than in the picture, and the clips warmer. `--picture-match-tone` corrects the colours; nothing corrects the face.
 
 **Why the first may be small.** It settles where things are, the others draw them. On two thirds of each side a step
 takes 18 s in place of 51 s on the M6 24 GB. What decides the picture is how the estimate comes to the full canvas:
@@ -261,9 +266,10 @@ takes 18 s in place of 51 s on the M6 24 GB. What decides the picture is how the
 | 1280x704, 5 s, four steps, draft 864x480 | 690 s | 788 s | 12.4 GB | 131 s | 157 s |
 | 864x480, 5 s, four steps, `--draft-steps 2` | 174 s | 231 s | 10.4 GB | 40 s | 53 s |
 
-The M5 Ultra's times come from different rounds. The 53, 129, 157 and 40 s are from an earlier round, in which four steps with the small
-first one took 47 s (5 s) and 117 s (10 s) in place of 44 and 107 s. A clip in which somebody speaks was also made both ways in turn, while
-that Mac had other work: 43.5 s in three steps with the sound first, 47.3 s in four. The M6's 174 s is the mean of two runs, 168 and 179 s.
+The M6's times are the official model's; on the M5 Ultra 5 s clips were timed with both models. The M5 Ultra's times come from different
+rounds. The 53, 129, 157 and 40 s are from an earlier round, in which four steps with the small first one took 47 s (5 s) and 117 s
+(10 s) in place of 44 and 107 s. A clip in which somebody speaks was also made both ways in turn, while that Mac had other work: 43.5 s in
+three steps with the sound first, 47.3 s in four. The M6's 174 s is the mean of two runs, 168 and 179 s.
 
 A latent is not a picture, so a kernel made for pictures does not fit it. `learned` reads a table
 (`minimax_h3_mlx/latent_enlarge.npz.b64`) fitted on footage encoded at both sizes: each cell of the full canvas is a linear function
