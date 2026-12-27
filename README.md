@@ -182,7 +182,7 @@ v1.0 lip-sync adapter runs the same number of steps; on the M5 Ultra a reference
 
 - Lip-sync: with the v1.0 adapter faces are a little softer in dim scenes. Prompts that ask for camera moves and clips of
   15 s have not been compared.
-- 720P clips of 10 s have not been looked at again with the final settings. Text clips above 10 s and clips of less than
+- A 720P text clip of 10 s needs up to 18.9 GB of memory: on a 24 GB Mac close other large programs first. Text clips above 10 s and clips of less than
   5 s do not take the fast path.
 
 ## Pins
