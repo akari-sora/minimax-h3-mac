@@ -15,9 +15,9 @@
 | `qwen3-vl-32b-heretic` | [Qwen3-VL-32B Ultra Heretic for H3](https://huggingface.co/ethanfel/Qwen3-VL-32B-Ultra-Heretic-H3-ComfyUI-INT8-ConvRot)，影片用的文字編碼器：[llmfan46](https://huggingface.co/llmfan46/Qwen3-VL-32B-Instruct-ultra-uncensored-heretic) 用 Heretic 這個工具修改過的 Qwen3-VL-32B-Instruct；改了什麼見該頁 | ethanfel | Apache-2.0 |
 | `qwen3-vl-4b-heretic` | [Qwen3-VL-4B Heretic](https://huggingface.co/DreamFast/Qwen3-VL-4b-Heretic)，用同一個工具修改的小模型；[P-Image-OSS](image.zh-TW.md) 的文字編碼器就是從這個小模型的原版來的 | DreamFast | Apache-2.0 |
 
-`v3` 這一組就是以上三個。每個檔案都在腳本裡固定了 commit、大小與 sha256，`--list` 會列出來。
+`v3` 這一組就是以上三個。每個檔案都在腳本裡固定了 commit、大小與 sha256；`--list` 會列出名稱、commit 與大小。
 
-每個模型沿用作者的授權。V3 和 P-Image-OSS、每一組裡的官方部分一樣，適用 MiniMax H3 Community License：見[致謝與授權](credits.zh-TW.md#授權)。
+每個模型（包括不在清單上的）都沿用作者的授權。V3 和 P-Image-OSS、每一組裡的官方部分一樣，適用 MiniMax H3 Community License：見[致謝與授權](credits.zh-TW.md#授權)。
 
 ## 轉換
 
@@ -35,7 +35,7 @@ python scripts/convert_community_model.py v3
 | 圖片的文字編碼器（`p-image`） | 8.9 GB，另外 8.9 GB 的 Qwen3-VL-4B-Instruct 用來比對 | 2.2 GB（試算顯示最多 2.5 GB），其餘是指向 P-Image-OSS 的連結 |
 
 清單上的檔案都會和公布的 sha256 比對，磁碟上只寫入結果（加上 `--keep-original DIR` 會連下載的檔案一起保留，每個來源一個資料夾）。
-中途停掉的話，再執行一次即可：它會先清掉上次留在磁碟上的半成品，再把還沒完成的部分各自從頭做完。
+中途停掉的話，再執行一次即可：它會先清掉上次留在這一組資料夾裡的半成品，再把還沒完成的部分各自從頭做完。
 網路慢時，可以先用 `hf download` 下載檔案，再把路徑交給它（只有 Qwen3-VL-4B-Instruct 一定由腳本下載）。
 轉換用 CPU 執行，依計算大約需要 6 GB 記憶體。
 
@@ -69,20 +69,16 @@ python scripts/generate.py 'A red fox trots through fresh snow at dawn, its brea
 - **參考素材：** V3 來自 Ref2VA 模型，所以把同樣兩個資料夾放進[參考素材與延伸](references.zh-TW.md)的指令就行，搭配那裡寫的 Ref2V 轉接器。
 - **從圖片開始：** 用 FL2V 轉接器跑三次前向，做法見[從一張圖開始的片子](quality.zh-TW.md#從一張圖開始的片子)。
 - **圖片：** `python -m minimax_h3_mlx.image_cli` 加上 `--p-image models/community/v3/p-image`。圖片模型本身仍是 P-Image-OSS。
-- `--transformer` 和 `--w8a8-weights` 是一對；兩者來自不同模型時，引擎會停下來。
+- `--transformer` 和 `--w8a8-weights` 是一對：其中一個是轉換來的模型，而另一個不是從同一個檔案做的，引擎就會停下來。
 
 ## 測過什麼
 
-M5 Ultra 256 GB，各跑一次，2026-12-23 與 24 日，用 AI agent skill 的指令，加上 `--memory-limit-gb 32 --dit-resident-gb 24 --sdpa-serial-heads 0`：
+都在 M5 Ultra 256 GB 上，各跑一次：
 
-| 用 V3 生成的影片 | 每步時間 |
-|---|---|
-| 一張參考圖，704x1280，124 幀，4 次前向 | 46.1 秒（不加這三個選項為 51.1 秒），整段 236 秒 |
-| 純文字，480x864，124 幀，8 次前向 | 22.8 秒（不加為 25.0 秒） |
-
-- **從圖片開始，FL2V 轉接器三次前向對 Turbo v4 四次前向：** 864x480，124 幀，兩張圖片各兩個種子，各跑一次，2026-12-25。
-  和圖片中人臉的相似度（SFace 餘弦，整段平均）.556 .555 .720 .767 對 .538 .556 .699 .736；清晰度 -2% 到 +15%；整段 36 到 41 秒對 43 到 44 秒。
-  第一次前向在 576x320，`--memory-limit-gb 16`，DiT 不留在記憶體，用的是 v0.4.0 之前的兩個開發版本。
+- **純文字：** 480x864，124 幀，8 次前向，每步 22.8 秒（不加 `--memory-limit-gb 32 --dit-resident-gb 24 --sdpa-serial-heads 0` 為 25.0 秒），2026-12-23。
+- **從圖片開始，FL2V 轉接器三次前向對 Turbo v4 四次前向：** 864x480 與 480x864，124 幀，兩張圖片各兩個種子，2026-12-25。
+  和圖片中人臉的相似度（SFace 餘弦，整段平均）.556 .555 .720 .767 對 .538 .556 .699 .736；整段 36 到 41 秒對 43 到 44 秒。
+  三次前向用的是品質頁的做法，含 `--sharpen 0.15`；兩邊的第一次前向都在長寬各三分之二的畫布上，`--memory-limit-gb 16`，DiT 不留在記憶體，用的是 v0.4.0 之前的兩個開發版本。
 - **轉換：** 用這支腳本從公布的檔案算出四個區塊和兩個文字編碼器的部分資料列，和生成上述影片所用的權重逐位元相同（99 項比對）。
 - **V3 對 Ref2VA，V3 作者的數字：** 六組影片由語言模型評分，平均 3.22 對 3.06（滿分 5）；動作、畫面與聲音較好，
   與參考圖的一致性（3.00 對 3.42）和穩定度（2.75 對 3.08）較低。

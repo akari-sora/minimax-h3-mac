@@ -15,9 +15,9 @@
 | `qwen3-vl-32b-heretic` | [Qwen3-VL-32B Ultra Heretic for H3](https://huggingface.co/ethanfel/Qwen3-VL-32B-Ultra-Heretic-H3-ComfyUI-INT8-ConvRot)，视频用的文本编码器：[llmfan46](https://huggingface.co/llmfan46/Qwen3-VL-32B-Instruct-ultra-uncensored-heretic) 用 Heretic 这个工具修改过的 Qwen3-VL-32B-Instruct；改了什么见该页 | ethanfel | Apache-2.0 |
 | `qwen3-vl-4b-heretic` | [Qwen3-VL-4B Heretic](https://huggingface.co/DreamFast/Qwen3-VL-4b-Heretic)，用同一个工具修改的小模型；[P-Image-OSS](image.zh-CN.md) 的文本编码器就来自这个小模型的原版 | DreamFast | Apache-2.0 |
 
-`v3` 这一组就是以上三个。每个文件都在脚本里固定了 commit、大小与 sha256，`--list` 会列出来。
+`v3` 这一组就是以上三个。每个文件都在脚本里固定了 commit、大小与 sha256；`--list` 会列出名称、commit 与大小。
 
-每个模型沿用作者的许可证。V3 和 P-Image-OSS、每一组里的官方部分一样，适用 MiniMax H3 Community License：见[致谢与许可](credits.zh-CN.md#许可证)。
+每个模型（包括不在列表上的）都沿用作者的许可证。V3 和 P-Image-OSS、每一组里的官方部分一样，适用 MiniMax H3 Community License：见[致谢与许可](credits.zh-CN.md#许可证)。
 
 ## 转换
 
@@ -35,7 +35,7 @@ python scripts/convert_community_model.py v3
 | 图片的文本编码器（`p-image`） | 8.9 GB，另外 8.9 GB 的 Qwen3-VL-4B-Instruct 用来比对 | 2.2 GB（试算显示最多 2.5 GB），其余是指向 P-Image-OSS 的链接 |
 
 列表上的文件都会和公布的 sha256 比对，磁盘上只写入结果（加上 `--keep-original DIR` 会连下载的文件一起保留，每个来源一个文件夹）。
-中途停掉的话，再运行一次即可：它会先清掉上次留在磁盘上的半成品，再把还没完成的部分各自从头做完。
+中途停掉的话，再运行一次即可：它会先清掉上次留在这一组文件夹里的半成品，再把还没完成的部分各自从头做完。
 网络慢时，可以先用 `hf download` 下载文件，再把路径交给它（只有 Qwen3-VL-4B-Instruct 一定由脚本下载）。
 转换用 CPU 运行，按计算大约需要 6 GB 内存。
 
@@ -69,20 +69,16 @@ python scripts/generate.py 'A red fox trots through fresh snow at dawn, its brea
 - **参考素材：** V3 来自 Ref2VA 模型，所以把同样两个文件夹放进[参考素材与续写](references.zh-CN.md)的命令就行，搭配那里写的 Ref2V 适配器。
 - **从图片开始：** 用 FL2V 适配器跑三次前向，做法见[从一张图开始的视频](quality.zh-CN.md#从一张图开始的视频)。
 - **图片：** `python -m minimax_h3_mlx.image_cli` 加上 `--p-image models/community/v3/p-image`。图片模型本身仍是 P-Image-OSS。
-- `--transformer` 和 `--w8a8-weights` 是一对；两者来自不同模型时，引擎会停下来。
+- `--transformer` 和 `--w8a8-weights` 是一对：其中一个是转换来的模型，而另一个不是从同一个文件做的，引擎就会停下来。
 
 ## 测过什么
 
-M5 Ultra 256 GB，各跑一次，2026-12-23 与 24 日，用 AI agent skill 的命令，加上 `--memory-limit-gb 32 --dit-resident-gb 24 --sdpa-serial-heads 0`：
+都在 M5 Ultra 256 GB 上，各跑一次：
 
-| 用 V3 生成的视频 | 每步时间 |
-|---|---|
-| 一张参考图，704x1280，124 帧，4 次前向 | 46.1 秒（不加这三个选项为 51.1 秒），整段 236 秒 |
-| 纯文本，480x864，124 帧，8 次前向 | 22.8 秒（不加为 25.0 秒） |
-
-- **从图片开始，FL2V 适配器三次前向对 Turbo v4 四次前向：** 864x480，124 帧，两张图片各两个种子，各跑一次，2026-12-25。
-  和图片中人脸的相似度（SFace 余弦，整段平均）.556 .555 .720 .767 对 .538 .556 .699 .736；清晰度 -2% 到 +15%；整段 36 到 41 秒对 43 到 44 秒。
-  第一次前向在 576x320，`--memory-limit-gb 16`，DiT 不留在内存，用的是 v0.4.0 之前的两个开发版本。
+- **纯文本：** 480x864，124 帧，8 次前向，每步 22.8 秒（不加 `--memory-limit-gb 32 --dit-resident-gb 24 --sdpa-serial-heads 0` 为 25.0 秒），2026-12-23。
+- **从图片开始，FL2V 适配器三次前向对 Turbo v4 四次前向：** 864x480 与 480x864，124 帧，两张图片各两个种子，2026-12-25。
+  和图片中人脸的相似度（SFace 余弦，整段平均）.556 .555 .720 .767 对 .538 .556 .699 .736；整段 36 到 41 秒对 43 到 44 秒。
+  三次前向用的是质量页的做法，含 `--sharpen 0.15`；两边的第一次前向都在长宽各三分之二的画布上，`--memory-limit-gb 16`，DiT 不留在内存，用的是 v0.4.0 之前的两个开发版本。
 - **转换：** 用这个脚本从公布的文件算出四个块和两个文本编码器的部分数据行，和生成上述视频所用的权重逐位相同（99 项比对）。
 - **V3 对 Ref2VA，V3 作者的数字：** 六组视频由语言模型评分，平均 3.22 对 3.06（满分 5）；动作、画面与声音较好，
   与参考图的一致性（3.00 对 3.42）和稳定度（2.75 对 3.08）较低。

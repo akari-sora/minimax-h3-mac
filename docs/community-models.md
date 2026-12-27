@@ -16,9 +16,9 @@ from their authors, and `scripts/convert_community_model.py` checks and converts
 | `qwen3-vl-32b-heretic` | [Qwen3-VL-32B Ultra Heretic for H3](https://huggingface.co/ethanfel/Qwen3-VL-32B-Ultra-Heretic-H3-ComfyUI-INT8-ConvRot), the text encoder of clips: Qwen3-VL-32B-Instruct edited by [llmfan46](https://huggingface.co/llmfan46/Qwen3-VL-32B-Instruct-ultra-uncensored-heretic) with the tool Heretic; the page says what was changed | ethanfel | Apache-2.0 |
 | `qwen3-vl-4b-heretic` | [Qwen3-VL-4B Heretic](https://huggingface.co/DreamFast/Qwen3-VL-4b-Heretic), the same kind of edit of the smaller model that the text encoder of [P-Image-OSS](image.md) comes from | DreamFast | Apache-2.0 |
 
-The set `v3` is all three. Each file is pinned by commit, size and sha256 in the script; `--list` prints them.
+The set `v3` is all three. Each file is pinned by commit, size and sha256 in the script; `--list` prints the names, commits and sizes.
 
-Each model keeps its author's licence. V3, like P-Image-OSS and the official parts of a set, is under the MiniMax H3 Community
+Each model keeps its author's licence, also one that is not in the list. V3, like P-Image-OSS and the official parts of a set, is under the MiniMax H3 Community
 License: [Credits and licence](credits.md#license).
 
 ## Convert
@@ -37,7 +37,7 @@ python scripts/convert_community_model.py v3
 | text encoder of pictures (`p-image`) | 8.9 GB, and 8.9 GB of Qwen3-VL-4B-Instruct to compare with | 2.2 GB (the dry run says at most 2.5), the rest are links to P-Image-OSS |
 
 The files in the list are checked against their published sha256, and only the result is written (`--keep-original DIR` keeps the downloads too,
-one folder per repository). If a run is stopped, start it again: it removes what the stopped run left on the disk and goes on
+one folder per repository). If a run is stopped, start it again: it removes what the stopped run left in the set's folder and goes on
 with the parts that are not finished, each from its first byte. On a slow line you can fetch a file with `hf download` first and
 give its path (only Qwen3-VL-4B-Instruct is always fetched by the script). The conversion runs on the CPU; by calculation it
 holds about 6 GB in memory.
@@ -76,22 +76,20 @@ python scripts/generate.py 'A red fox trots through fresh snow at dawn, its brea
 - **From a picture:** three forwards with the FL2V adapter, as in [Clips that start from a picture](quality.md#clips-that-start-from-a-picture).
 - **Pictures:** `--p-image models/community/v3/p-image` with `python -m minimax_h3_mlx.image_cli`. The picture model itself stays
   P-Image-OSS.
-- `--transformer` and `--w8a8-weights` belong together; the engine stops if they come from different models.
+- `--transformer` and `--w8a8-weights` belong together: the engine stops if one of them is a converted model and the other was not made
+  from the same file.
 
 ## What was measured
 
-On an M5 Ultra with 256 GB, one run each, 2026-12-23 and 24, the agent skill's commands with
-`--memory-limit-gb 32 --dit-resident-gb 24 --sdpa-serial-heads 0`:
+All on an M5 Ultra with 256 GB, one run each:
 
-| Clip with V3 | Time per step |
-|---|---|
-| one reference picture, 704x1280, 124 frames, 4 forwards | 46.1 s (51.1 s without these three options), 236 s for the clip |
-| from text, 480x864, 124 frames, 8 forwards | 22.8 s (25.0 s without them) |
-
-- **From a picture, three forwards with the FL2V adapter against four with Turbo v4:** 864x480, 124 frames, two pictures with two
-  seeds each, one run each, 2026-12-25. Likeness to the face in the picture (SFace cosine, mean over the clip) .556 .555 .720 .767
-  against .538 .556 .699 .736; sharpness -2 to +15 %; 36 to 41 s against 43 to 44 s for the clip. First forward on 576x320,
-  `--memory-limit-gb 16`, no resident blocks, two development builds from before v0.4.0.
+- **From text:** 480x864, 124 frames, 8 forwards, 22.8 s per step (25.0 s without `--memory-limit-gb 32 --dit-resident-gb 24
+  --sdpa-serial-heads 0`), 2026-12-23.
+- **From a picture, three forwards with the FL2V adapter against four with Turbo v4:** 864x480 and 480x864, 124 frames, two pictures with
+  two seeds each, 2026-12-25. Likeness to the face in the picture (SFace cosine, mean over the clip) .556 .555 .720 .767 against
+  .538 .556 .699 .736; 36 to 41 s against 43 to 44 s for the clip. The three forwards are the recipe of the quality page, with
+  `--sharpen 0.15`; both ran with the first forward on two thirds of each side, `--memory-limit-gb 16`, no resident blocks, and two
+  development builds from before v0.4.0.
 - **The conversion:** rows of four blocks and of both text encoders, computed by this script from the published files, are bit for
   bit those of the weights these clips were made with (99 comparisons).
 - **V3 against Ref2VA, by V3's author:** six pairs of clips with a language model as the judge, 3.22 against 3.06 of 5 on average;
