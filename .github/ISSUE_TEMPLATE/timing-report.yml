@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Thanks for measuring. The README's numbers come from an Apple M6 with 24 GB and an M5 Ultra with 256 GB, so
-        every other chip and memory size helps. To compare with the README's 91.5 s, run the command on
+        every other chip and memory size helps. To compare with the README's table, run the command on
         [Your first video](https://github.com/akari-sora/minimax-h3-mac/blob/mac-m6/docs/first-video.md) as written
         (fox prompt, seed 43) and time it with `/usr/bin/time -l`. Please run it at least twice and report every run:
         the first run builds caches.
@@ -73,8 +73,10 @@ body:
     attributes:
       label: Output check (optional)
       description: >-
-        For the fast-path command, the md5 of the mp4 (`md5 out/fox-fast.mp4`). On the README's M6 every run gave
-        259629a781a296bb05424e4647cd76e6; another chip may differ. Also any warnings or errors.
+        For `--preset fast-24gb`, the md5 of the picture:
+        `ffmpeg -v error -i out/fox-fast.mp4 -map 0:v -c copy -f md5 -`. The value to compare with is on the
+        [benchmark page](https://github.com/akari-sora/minimax-h3-mac/blob/mac-m6/docs/fox-benchmark.md#reproduce-the-m5-ultra-commands);
+        another chip may differ. Also any warnings or errors.
   - type: textarea
     id: notes
     attributes:

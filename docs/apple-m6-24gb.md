@@ -19,7 +19,7 @@ every layer that carries a LoRA (`... and lora is None` in `dit.py`), which with
 
 | setting | NFE | s / NFE | total | peak | result |
 |---|---:|---:|---:|---:|---|
-| `--steps 9` (README recipe) | 8 | 70.0 | 650 s | 13.2 GB | same composition and motion as the README sample (M4 Pro, 1,378 s); pixels differ, PSNR 18.6 dB / SSIM 0.57 |
+| `--steps 9` ([INT8 recipe](int8.md#3-production-int8--native-mlx-turbo-command)) | 8 | 70.0 | 650 s | 13.2 GB | same composition and motion as the sample of that recipe (M4 Pro, 1,378 s); pixels differ, PSNR 18.6 dB / SSIM 0.57 |
 | `--steps 5` | 4 | 70.7 | 373 s | 13.4 GB | clean, softer, less motion |
 | `--steps 4` | 3 | 70.6 | 302 s | 13.4 GB | stripe artifacts in fur (below the Turbo LoRA's 4-step minimum) |
 | `--steps 13` | 12 | 69.9 | 929 s | 13.7 GB | no visible gain over 8 |

@@ -22,7 +22,7 @@ output (not re-encoded), md5 `259629a781a296bb05424e4647cd76e6`, sha256 in `SHA2
 prompt and seed, from the same session: 441.3 s median (441.29, 441.37, 440.22 s), every repeat the same file. Same
 format, md5 `bbe70b798306fb2cee767f3922403b8b`, sha256 in `SHA256SUMS`.
 
-The side-by-side in the README ([`docs/img/m6-fox-same-session.webp`](../../docs/img/m6-fox-same-session.webp)) is
+The side-by-side on [Benchmarks and method](../../docs/bench-method.md) ([`docs/img/m6-fox-same-session.webp`](../../docs/img/m6-fox-same-session.webp)) is
 these two clips, built with `scripts/make_fox_compare.sh` (see
 [Reproducing the figures](../../docs/bench-method.md#reproducing-the-figures)).
 

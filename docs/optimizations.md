@@ -21,9 +21,10 @@ against stock) has not been measured yet, so no share is given here.
 
 ![Audio quality: DNSMOS SIG and OVRL](img/perf-audio.svg)
 
-The full preset command, the weights (official links only), the per-switch A/B, the stage breakdown, the quality
-method and the limits are in **[docs/performance.en.md](performance.en.md)**. All of it was measured on one
-device with one seed for timing; the stock path is unchanged.
+Below: the [stage breakdown](#where-the-time-goes), the [full preset command and the weights](#preset) (official links only)
+and the [per-switch A/B](#the-switches). How quality was judged is in [Quality checks](quality.md#how-quality-was-judged),
+the timing method and its limits in [Benchmarks and method](bench-method.md#method). One seed was used for timing; the
+stock path is unchanged.
 
 ## What the fast path is
 

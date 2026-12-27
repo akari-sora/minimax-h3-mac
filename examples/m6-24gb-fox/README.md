@@ -1,6 +1,7 @@
 # One fox, three modes, on a 24 GB Apple M6
 
-Mac mini, Apple M6 (12-core GPU), 24 GB, branch `mac-m6`. Same route as the README's INT8 recipe:
+Mac mini, Apple M6 (12-core GPU), 24 GB, branch `mac-m6`. Same route as the
+[INT8 recipe](../../docs/int8.md#3-production-int8--native-mlx-turbo-command):
 Argus calibrated INT8 DiT, 4-bit streamed text encoder, native MLX Turbo v4, `--low-memory --stream-blocks
 --memory-pressure-guard`, MLX 0.32.0, seed 42. Times are wall clock from `/usr/bin/time -l`, memory its
 "peak memory footprint". No run increased swap.
@@ -26,7 +27,8 @@ ffmpeg -i t2va-768x448-8nfe.mp4 -vf "select=eq(n\,123)" -frames:v 1 last.png
 
 ## Commands
 
-Text clip: the README's INT8 command (`prompt-t2va.txt`, `--steps 9`).
+Text clip: the command of the [INT8 recipe](../../docs/int8.md#3-production-int8--native-mlx-turbo-command)
+(`prompt-t2va.txt`, `--steps 9`).
 
 Keyframe clips (`prompt-i2va.txt` / `prompt-fl2va.txt`):
 

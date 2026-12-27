@@ -1,3 +1,5 @@
+[Home](../README.md) / [Architecture](architecture.md) / Clips in a kept worker · English only
+
 # Clips in a kept worker
 
 `scripts/generate_worker.py` runs `scripts/generate.py`'s clips in one process, so what every clip loads again (the

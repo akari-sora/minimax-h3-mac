@@ -3,6 +3,7 @@
 # Moved sections
 
 The README was split into task pages on 2026-12-22 (UTC+8). Each old section link is listed here with its new place and the v0.1.0 permalink.
+Old links into the performance page still open [that page](performance.en.md); each of its headings names the new place.
 
 | Old README section | Now | As published in v0.1.0 |
 |---|---|---|
