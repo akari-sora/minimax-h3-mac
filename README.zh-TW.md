@@ -21,7 +21,7 @@
 | M5 Ultra，256 GB | 2026-12-22，v0.3.0 | 118.9 秒 | **18.2 秒** (6.5×) | – |
 | M5 Ultra，256 GB | 2026-12-26，v0.4.0 | – | 19.1 秒 | **27.7 秒** |
 
-每列是一個場次，時間只能在同一列裡比；5.0× 和 6.5× 是對同一列的原始指令。時間是暖機一次後輪流跑三次的中位數，不開效能分析；狐狸影片：864×480，5.17 秒立體聲，seed 43。兩個預設組合都是有損的：種子相同，影片也和原始指令的不同。M1–M4 晶片和記憶體未滿 24 GB 的 Mac 尚無同條件實測。[原始時間、指令與雜湊](docs/fox-benchmark.md)（英文）
+每列一個場次，時間只能在同一列裡比；倍數是對同一列的原始指令。M5 Ultra 後一場較慢，v0.3.0 也是。時間是暖機一次後輪流跑三次的中位數，不開效能分析；狐狸影片：864×480，5.17 秒立體聲，seed 43。兩個預設組合都是有損的：種子相同，影片也和原始指令的不同。M1–M4 晶片和記憶體未滿 24 GB 的 Mac 尚無同條件實測。[原始時間、指令與雜湊](docs/fox-benchmark.md)（英文）
 
 **與 [vpipe](https://github.com/tgo-app-dev/vpipe) 同機比較**：<!-- gen:compare-vpipe -->在一台 Apple M5 Ultra 上（256 GB；同一個提示詞、同一場次，各跑 3 次取中位數），我們 v0.3.0 的快速路徑（有損）18.19 秒；我們把 vpipe 的 pi-H3 圖改成這支影片的設定，不開 int8 開關（D）29.21 秒，打開（D8，在 M5 上是較接近的比較對象，vpipe 文件列為有損）23.12 秒。兩邊的權重和取樣器不同，畫面也就不同：[方法、記憶體與限制](docs/compare-vpipe.zh-TW.md)。<!-- /gen:compare-vpipe -->
 
@@ -60,7 +60,7 @@ python scripts/generate.py "A woman behind the counter of a small shop looks int
 
 ## 整體架構
 
-本儲存庫是引擎。另外兩個專案會用到它，各自指定引擎版本：
+本儲存庫是引擎。另外兩個專案會用到它：
 
 - **[ComfyUI 節點](https://github.com/akari-sora/minimax-h3-mac/blob/comfyui-mac/README.zh-TW.md)**（GPL-3.0）：六個工作流，經由 skill 執行
 - **[Agent skill](https://github.com/akari-sora/h3-colab-skill/tree/mac-mlx)**（h3-colab-skill，MIT）：裝引擎與權重，用命令列、本機網頁或 AI agent 執行工作

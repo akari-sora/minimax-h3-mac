@@ -21,7 +21,7 @@ Generate video with stereo sound locally on Apple Silicon. [v0.4.0 release](http
 | M5 Ultra, 256 GB | 2026-12-22, v0.3.0 | 118.9 s | **18.2 s** (6.5×) | – |
 | M5 Ultra, 256 GB | 2026-12-26, v0.4.0 | – | 19.1 s | **27.7 s** |
 
-Each row is one session: compare times only within a row; 5.0× and 6.5× are against that row's stock command. All times are medians of three runs taken in turn after a warm-up, profiler off, for the fox clip: 864×480, 5.17 s of stereo audio, seed 43. Both presets of the fast path are lossy: from the same seed they make a different clip than stock. We have no comparable timings for M1–M4 chips or Macs with less than 24 GB. [Raw runs, commands and checksums](docs/fox-benchmark.md)
+Each row is one session: compare times only within a row; 5.0× and 6.5× are against that row's stock command. The later M5 Ultra session was slower with v0.3.0 too. Medians of three runs in turn after a warm-up, profiler off, for the fox clip: 864×480, 5.17 s of stereo audio, seed 43. Both presets are lossy: the same seed gives a different clip than stock. We have no comparable timings for M1–M4 chips or Macs with less than 24 GB. [Raw runs, commands and checksums](docs/fox-benchmark.md)
 
 **Same Mac as [vpipe](https://github.com/tgo-app-dev/vpipe):** <!-- gen:compare-vpipe -->on one Apple M5 Ultra (256 GB; this prompt, one session, median of 3 runs each), our v0.3.0 fast path (lossy) took 18.19 s; our adaptation of vpipe's pi-H3 graph took 29.21 s without its int8 switch (D) and 23.12 s with it (D8, the closer comparison on an M5; lossy per vpipe's docs). Weights and samplers differ, so the pictures do too: [method, memory and caveats](docs/compare-vpipe.md).<!-- /gen:compare-vpipe -->
 
