@@ -110,9 +110,9 @@ All on an M5 Ultra with 256 GB, one run each:
   A picture made alone takes about 2 s more at 1344x768. The official model ran on the optional merged store that
   `scripts/build_p_image_w8a8.py` makes. We looked at each picture once. The faces are good on both sides, except the small one in the
   picture made from two, which both models drew badly. Faults of V3: three people instead of four in the group picture, a Simplified
-  character on the Traditional Chinese poster, no bookshelves in the library that a person was put into, and a wrong last
-  character on a shop sign (an extra picture, not one of the seven). The official model got these four right; the hands in its group
-  picture are smeared.
+  character on the Traditional Chinese poster, no bookshelves in the library that a person was put into, a view about 12 %
+  closer in the edit that should only change the colour of a coat, and a wrong last character on a shop sign (an extra picture, not one
+  of the seven). The official model got these five right; the hands in its group picture are smeared.
 - **V3 against Ref2VA, by V3's author:** six pairs of clips with a language model as the judge, 3.22 against 3.06 of 5 on average;
   better in motion, look and sound, lower in staying true to the reference (3.00 against 3.42) and in stability (2.75 against 3.08).
 - **Known issue, not V3's alone:** dense swarms of tiny lights, such as fireflies, can turn into a regular pattern of dots in clips from
