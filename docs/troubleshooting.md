@@ -75,6 +75,12 @@ change, checks the diff and its claims. Single-run figures, such as the per-swit
   MiniMax's own decoder draws the same dots from it. Turning off our quantized activations and fused kernels did not remove it. The
   cause is not found yet. More steps or 720P did not reliably prevent it. Another seed can help: whether it shows depends mostly on
   whether the clip draws such a swarm. Look at such a clip before you use it.
+- **A clip made from reference pictures (Ref2VA) reads its own description aloud:** this happens when the description is written in
+  Chinese: 23 of 25 clips without lines, at 480p with Ref2V Turbo in 4 steps. Adding that nobody speaks did not help (two clips
+  tried, both read it). Write the description in English and only the spoken lines in Chinese, inside `<d>…</d>`. Then 16 of 16
+  clips with lines said only their lines (two with one word wrong), and in 50 clips without lines we found no description read
+  aloud; three takes of one scene, where somebody waves at the camera, had a short hello. Checked with speech recognition and by
+  looking at the spectra, not by ear, so a short word under loud music could be missed.
 - **A reference-mode subject drifts sideways:** a known issue of the default v0.1 adapter
   ([References and extend](references.md)).
 
