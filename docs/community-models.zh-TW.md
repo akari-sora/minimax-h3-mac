@@ -70,7 +70,16 @@ python scripts/generate.py 'A red fox trots through fresh snow at dawn, its brea
 
 - **參考素材：** V3 來自 Ref2VA 模型，所以把同樣兩個資料夾放進[參考素材與延伸](references.zh-TW.md)的指令就行，搭配那裡寫的 Ref2V 轉接器。
 - **從圖片開始：** 只有首圖時，用 FL2V 轉接器跑三次前向，做法和什麼時候要走四次見[從一張圖開始的片子](quality.zh-TW.md#從一張圖開始的片子)。
-- **圖片：** `python -m minimax_h3_mlx.image_cli` 加上 `--p-image models/community/v3/p-image`。圖片模型本身仍是 P-Image-OSS。
+- **圖片：** 也由 V3 來畫，加上把 H3 變成圖片模型的 LoRA（[圖片](image.zh-TW.md)那一頁會準備好）：
+
+  ```bash
+  python -m minimax_h3_mlx.image_cli --prompt 'A red fox in the snow.' --width 1024 --height 1024 --seed 7 --out fox.png \
+    --p-image models/community/v3/p-image --checkpoint models/MiniMax-H3/FL2VA \
+    --transformer models/community/v3/transformer --w8a8-weights models/community/v3/w8a8 \
+    --lora models/P-Image-OSS-LoRA-PEFT/p-image-oss-lora-peft.safetensors
+  ```
+
+  合併了 P-Image-OSS LoRA 的 W8A8 權重檔是用官方影片模型做的，不能和 V3 一起用。這個指令沒有加[加速開關](p-image.md#speed-switches)（英文）。[圖片編輯](image-edit.zh-TW.md)也換同樣的資料夾。
 - `--transformer` 和 `--w8a8-weights` 是一對：其中一個是轉換來的模型，而另一個不是從同一個檔案做的，引擎就會停下來。
 
 ## 測過什麼
@@ -82,11 +91,17 @@ python scripts/generate.py 'A red fox trots through fresh snow at dawn, its brea
   和圖片中人臉的相似度（SFace 餘弦，整段平均）.556 .555 .720 .767 對 .538 .556 .699 .736；整段 36 到 41 秒對 43 到 44 秒。
   只有三次前向的片子加了 `--sharpen 0.15`；加了之後，清晰度和四次相比是 +15、+6、-2、+7 %（拉普拉斯變異數除以亮度的變異數）。兩邊的第一次前向都在長寬各三分之二的畫布上，`--memory-limit-gb 16`，DiT 不留在記憶體，用的是 v0.4.0 之前的兩個開發版本。
 - **轉換：** 用這支腳本從公布的檔案做出整組，和我們先前用另一個工具做的、生成上述影片所用的那一組逐位元相同（全部 2,051 個張量），2026-12-27。
+- **圖片，V3 對官方模型：** 每張圖的秒數，兩個模型各把七張圖放在同一批跑，提示詞和種子相同，2026-12-28。人像 2K 16.0 對 14.9，海報 5.7 對 5.5，多人合照 4.6 對 4.3，動漫 4.6 對 4.3，
+  改一張圖 16.3（其中 2.9 秒是只做一次的表）對 13.0，把人放到另一個地方 13.3 對 12.7，兩張圖合成一張 23.5 對 23.0。
+  單獨做一張 1344x768 會多約 2 秒。官方模型用的是 `scripts/build_p_image_w8a8.py` 做的那份合併權重檔（選用）。
+  我們每張看過一次。兩邊的臉都畫得好，只有兩張圖合成的那張，臉很小，兩個模型都畫壞了。
+  V3 的毛病：合照該有四個人，只畫了三個；繁體海報有一個字寫成簡體；把人放到圖書館的那張沒有書架；另外做的一張店招牌（不在這七張裡），最後一個字寫錯。
+  這四處官方模型都畫對了，但它那張合照的手糊掉了。
 - **V3 對 Ref2VA，V3 作者的數字：** 六組影片由語言模型評分，平均 3.22 對 3.06（滿分 5）；動作、畫面與聲音較好，
   與參考圖的一致性（3.00 對 3.42）和穩定度（2.75 對 3.08）較低。
 - **已知問題，不是只有 V3**：純文字的影片裡，成群的小亮點（例如螢火蟲）可能變成規則的點狀紋路；V3 和官方模型、兩步和四步都出現過（864x480、5 秒，各三個種子），
   2026-12-27。換一個 seed 可能有用。目前排除了什麼：見[排錯](troubleshooting.zh-TW.md)
-- 我們還沒測：V3 對官方模型的比較，以及 V3 在 24 GB Mac 上的表現。
+- 我們還沒測：V3 和官方模型的影片比較，以及 V3 在 24 GB Mac 上的表現，影片和圖片都沒有。
 
 ---
 

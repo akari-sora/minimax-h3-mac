@@ -77,8 +77,17 @@ python scripts/generate.py 'A red fox trots through fresh snow at dawn, its brea
   [References and extend](references.md), with the Ref2V adapter named there.
 - **From a picture:** with a first picture only, three forwards with the FL2V adapter, as in
   [Clips that start from a picture](quality.md#clips-that-start-from-a-picture); that page also says when to take four.
-- **Pictures:** `--p-image models/community/v3/p-image` with `python -m minimax_h3_mlx.image_cli`. The picture model itself stays
-  P-Image-OSS.
+- **Pictures:** V3 draws them too, with the LoRA that makes a picture model of H3 ([Images](image.md) prepares it):
+
+  ```bash
+  python -m minimax_h3_mlx.image_cli --prompt 'A red fox in the snow.' --width 1024 --height 1024 --seed 7 --out fox.png \
+    --p-image models/community/v3/p-image --checkpoint models/MiniMax-H3/FL2VA \
+    --transformer models/community/v3/transformer --w8a8-weights models/community/v3/w8a8 \
+    --lora models/P-Image-OSS-LoRA-PEFT/p-image-oss-lora-peft.safetensors
+  ```
+
+  The merged W8A8 store of P-Image-OSS holds the official video model, so it does not go with V3. The command leaves out the
+  [speed switches](p-image.md#speed-switches). [Edits](image-edit.md) take the same folders.
 - `--transformer` and `--w8a8-weights` belong together: the engine stops if one of them is a converted model and the other was not made
   from the same file.
 
@@ -95,12 +104,21 @@ All on an M5 Ultra with 256 GB, one run each:
   forward on two thirds of each side, `--memory-limit-gb 16`, no resident blocks, and two development builds from before v0.4.0.
 - **The conversion:** the whole set, made by this script from the published files, is bit for bit the one we had made earlier with
   another tool and used for these clips (all 2,051 tensors), 2026-12-27.
+- **Pictures, V3 against the official model:** seconds per picture, one batch of seven pictures per model, same prompts and seeds,
+  2026-12-28. Portrait at 2K 16.0 against 14.9, poster 5.7 against 5.5, group 4.6 against 4.3, anime 4.6 against 4.3, one edit 16.3 (2.9 of
+  it for a table that is made once) against 13.0, a person put in another place 13.3 against 12.7, two pictures into one 23.5 against 23.0.
+  A picture made alone takes about 2 s more at 1344x768. The official model ran on the optional merged store that
+  `scripts/build_p_image_w8a8.py` makes. We looked at each picture once. The faces are good on both sides, except the small one in the
+  picture made from two, which both models drew badly. Faults of V3: three people instead of four in the group picture, a Simplified
+  character on the Traditional Chinese poster, no bookshelves in the library that a person was put into, and a wrong last
+  character on a shop sign (an extra picture, not one of the seven). The official model got these four right; the hands in its group
+  picture are smeared.
 - **V3 against Ref2VA, by V3's author:** six pairs of clips with a language model as the judge, 3.22 against 3.06 of 5 on average;
   better in motion, look and sound, lower in staying true to the reference (3.00 against 3.42) and in stability (2.75 against 3.08).
 - **Known issue, not V3's alone:** dense swarms of tiny lights, such as fireflies, can turn into a regular pattern of dots in clips from
   text, with V3 and with the official model, in two and in four steps (864x480, 5 s, three seeds each), 2026-12-27. Another seed can
   help. What we ruled out so far: [Troubleshooting](troubleshooting.md)
-- Not measured by us: V3 against the official model, and V3 on a 24 GB Mac.
+- Not measured by us: clips of V3 against the official model's, and V3 on a 24 GB Mac, clips or pictures.
 
 ---
 
